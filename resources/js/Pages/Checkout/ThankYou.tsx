@@ -147,9 +147,25 @@ export default function ThankYouPage({ order }: { order: any }) {
 
                                             <div className="text-sm text-gray-500 flex items-center justify-between mt-auto">
                                                 <span>Qty: {item.quantity}</span>
-                                                <span className="font-bold text-gray-900">
-                                                    {formatPrice(parseFloat(item.price || "0") * item.quantity)}
-                                                </span>
+                                                {(() => {
+                                                    const itemTotal = parseFloat(item.price || "0") * item.quantity;
+                                                    const orderSub = order.items.reduce((s: number, it: any) => s + parseFloat(it.price || "0") * it.quantity, 0);
+                                                    const couponDisc = parseFloat(order.coupon_discount_amount || "0") > 0
+                                                        ? parseFloat(order.coupon_discount_amount || "0")
+                                                        : (parseFloat(order.prepaid_discount_amount || "0") === 0 && parseFloat(order.gift_card_discount_amount || "0") === 0
+                                                            ? parseFloat(order.discount_amount || "0")
+                                                            : 0);
+                                                    const itemDisc = orderSub > 0 ? (itemTotal / orderSub) * couponDisc : 0;
+                                                    const purchasedPrice = Math.max(0, Math.round(itemTotal - itemDisc));
+                                                    return itemDisc > 0 ? (
+                                                        <span className="flex items-baseline gap-1.5">
+                                                            <span className="font-bold text-gray-900">{formatPrice(purchasedPrice)}</span>
+                                                            <span className="text-xs text-gray-400 line-through">{formatPrice(itemTotal)}</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="font-bold text-gray-900">{formatPrice(itemTotal)}</span>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
                                     </div>

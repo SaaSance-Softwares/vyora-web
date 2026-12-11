@@ -31,7 +31,23 @@ export default function ProductCarousel({ data, isFluid, settings }: { data: any
             });
     }, [data.collection]);
 
-    if (loading) return <div className="py-12 text-center">Loading products...</div>;
+    if (loading) {
+        return (
+            <section className="bg-white overflow-hidden">
+                <div className={isFluid ? 'w-full px-4 md:px-8' : 'container mx-auto px-4'}>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 py-8 min-h-[420px]">
+                        {[1, 2, 3, 4].map((i) => (
+                            <div key={i} className="space-y-3 animate-pulse">
+                                <div className="aspect-[3/4] bg-gray-100 rounded-xl" />
+                                <div className="h-4 bg-gray-100 rounded w-3/4" />
+                                <div className="h-3 bg-gray-100 rounded w-1/2" />
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </section>
+        );
+    }
     if (products.length === 0) return null;
 
     return (

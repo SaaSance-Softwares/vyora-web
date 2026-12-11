@@ -73,9 +73,15 @@ class CouponService
                 if (in_array((string) $item['product_id'], $applicableProductIds)) {
                     $isEligible = true;
                 }
-                // (Assumes category is passed in cart or fetched)
-                if (isset($item['category_id']) && in_array((string) $item['category_id'], $applicableCategoryIds)) {
-                    $isEligible = true;
+                if (! $isEligible && ! empty($applicableCategoryIds)) {
+                    if (isset($item['category_id']) && in_array((string) $item['category_id'], $applicableCategoryIds)) {
+                        $isEligible = true;
+                    } elseif (! empty($item['product_id'])) {
+                        $productCatIds = \App\Models\Product::find($item['product_id'])?->categories()->pluck('categories.id')->map(fn ($id) => (string) $id)->toArray() ?? [];
+                        if (! empty(array_intersect($productCatIds, array_map('strval', $applicableCategoryIds)))) {
+                            $isEligible = true;
+                        }
+                    }
                 }
             }
 

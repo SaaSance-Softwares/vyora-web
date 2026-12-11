@@ -40,6 +40,7 @@ export function CartDrawer() {
     const recommendationsTitle = sharedSettings?.cart_drawer_recommendations_title || 'Pairs Well With';
 
     const [milestones, setMilestones] = useState<MilestoneCoupon[]>([]);
+    const [magicCoupons, setMagicCoupons] = useState<any[]>([]);
     const [recommendedProducts, setRecommendedProducts] = useState<RecommendedProduct[]>([]);
     const [nextMilestoneData, setNextMilestoneData] = useState<any>(null);
     const [loadingRecommendations, setLoadingRecommendations] = useState(false);
@@ -145,13 +146,14 @@ export function CartDrawer() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen, showSizeChart, selectedProduct, handleClose]);
 
-    // Fetch Milestone coupons
+    // Fetch Milestone & Magic coupons
     useEffect(() => {
         if (!showMilestones) return;
         api.get('/api/coupons/public')
             .then(res => {
                 const fetchedMilestones: MilestoneCoupon[] = res.data.milestone_coupons || [];
                 setMilestones(fetchedMilestones);
+                setMagicCoupons(res.data.magic_coupons || []);
             })
             .catch(() => {});
     }, [showMilestones]);
@@ -239,10 +241,11 @@ export function CartDrawer() {
         const bestMilestone = eligibleMilestones[0];
         const currentCode = cart.appliedCoupon?.code?.toUpperCase();
         const isCurrentAMilestone = (milestones || []).some(m => m.code?.toUpperCase() === currentCode);
+        const isCurrentAMagic = (magicCoupons || []).some(mc => mc.code?.toUpperCase() === currentCode);
 
         // Case A: Best milestone available
         if (bestMilestone) {
-            if (!cart.appliedCoupon || isCurrentAMilestone) {
+            if (!cart.appliedCoupon || isCurrentAMilestone || isCurrentAMagic) {
                 if (currentCode !== bestMilestone.code.toUpperCase()) {
                     // Upgrade or downgrade to best milestone
                     const autoApply = async () => {

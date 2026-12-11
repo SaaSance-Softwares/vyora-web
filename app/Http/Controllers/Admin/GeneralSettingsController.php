@@ -165,6 +165,28 @@ class GeneralSettingsController extends Controller
 
     public function update(Request $request)
     {
+        // Validate self-hosted font uploads (.woff2 / .woff only)
+        foreach (['heading_font_file' => 'Heading Font', 'body_font_file' => 'Body Font'] as $field => $label) {
+            if ($request->hasFile($field)) {
+                $file = $request->file($field);
+                if (! $file->isValid()) {
+                    return redirect()->back()->withErrors([$field => "{$label} upload failed."])->withInput();
+                }
+                if ($file->getSize() > 2 * 1024 * 1024) {
+                    return redirect()->back()->withErrors([$field => "{$label} must be 2 MB or smaller."])->withInput();
+                }
+                $ext = strtolower($file->getClientOriginalExtension());
+                if (! in_array($ext, ['woff2', 'woff'], true)) {
+                    return redirect()->back()->withErrors([$field => "{$label} must be a .woff2 or .woff font file."])->withInput();
+                }
+                $header = @file_get_contents($file->getRealPath(), false, null, 0, 4);
+                $expectedMagic = $ext === 'woff2' ? 'wOF2' : 'wOFF';
+                if ($header !== $expectedMagic) {
+                    return redirect()->back()->withErrors([$field => "{$label} is not a valid {$ext} font file."])->withInput();
+                }
+            }
+        }
+
         // Auto-detect gst_registered_state from tax_id if state not explicitly chosen
         $gstState = trim((string) $request->input('gst_registered_state', ''));
         if ($gstState === '' && $request->filled('tax_id')) {
@@ -197,7 +219,11 @@ class GeneralSettingsController extends Controller
         }
 
         // 2. Save dynamic theme settings (colors, typography)
-        $dynamicData = $request->except(array_merge(['_token', '_method', 'logos'], self::KEYS));
+        $dynamicData = $request->except(array_merge([
+            '_token', '_method', 'logos',
+            'heading_font_file', 'body_font_file',
+            'remove_heading_font_file', 'remove_body_font_file',
+        ], self::KEYS));
         foreach ($dynamicData as $key => $value) {
             ThemeSetting::updateOrCreate(
                 ['key' => $key],
@@ -206,6 +232,39 @@ class GeneralSettingsController extends Controller
                     'group' => $this->getGroupForKey($key),
                 ]
             );
+        }
+
+        // 2b. Handle Self-Hosted Font Uploads & Removals
+        foreach (['heading_font_file', 'body_font_file'] as $fontField) {
+            if ($request->boolean("remove_{$fontField}")) {
+                $existing = ThemeSetting::where('key', $fontField)->value('value');
+                if ($existing && file_exists(public_path($existing))) {
+                    @unlink(public_path($existing));
+                }
+                ThemeSetting::where('key', $fontField)->delete();
+            }
+
+            if ($request->hasFile($fontField)) {
+                $file = $request->file($fontField);
+                $ext = strtolower($file->getClientOriginalExtension());
+                $fileName = time() . '_' . $fontField . '.' . $ext;
+                $relativePath = 'uploads/fonts';
+                $backendPath = public_path($relativePath);
+                if (! file_exists($backendPath)) {
+                    mkdir($backendPath, 0755, true);
+                }
+
+                $existing = ThemeSetting::where('key', $fontField)->value('value');
+                if ($existing && file_exists(public_path($existing))) {
+                    @unlink(public_path($existing));
+                }
+
+                $file->move($backendPath, $fileName);
+                ThemeSetting::updateOrCreate(
+                    ['key' => $fontField],
+                    ['value' => "{$relativePath}/{$fileName}", 'group' => 'typography']
+                );
+            }
         }
 
         // 3. Handle File Uploads (Logos)

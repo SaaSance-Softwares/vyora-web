@@ -112,6 +112,7 @@ class OrderController extends Controller
             'payment_method' => 'nullable|string|in:online,cod,prepaid',
             'coupon_code' => 'nullable|string|max:255',
             'gift_card_code' => 'nullable|string|max:255',
+            'referral_code' => 'nullable|string|max:32',
             'cart_token' => 'nullable|string|max:255',
         ]);
 
@@ -409,6 +410,16 @@ class OrderController extends Controller
                         $appliedCouponModel->increment('times_used');
                     } catch (\Throwable $e) {
                         Log::warning('Failed to increment coupon times_used: '.$e->getMessage());
+                    }
+                }
+
+                // Attribute URL-based referral if present
+                $refCode = $request->input('referral_code') ?: $request->cookie('vyora_ref');
+                if ($refCode) {
+                    try {
+                        app(\App\Services\ReferralService::class)->attributeOrder($order, $refCode);
+                    } catch (\Throwable $e) {
+                        Log::warning('Referral attribution failed for order '.$order->id.': '.$e->getMessage());
                     }
                 }
 

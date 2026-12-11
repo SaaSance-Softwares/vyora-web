@@ -5,6 +5,8 @@ declare global {
         gtag: (...args: any[]) => void;
         fbq: (...args: any[]) => void;
         snaptr: (...args: any[]) => void;
+        __pendingFbqEvents?: Array<[string, string, any, { eventID: string }]>;
+        __pendingSnapEvents?: Array<[string, string, any]>;
     }
 }
 
@@ -56,10 +58,8 @@ export const getCookie = (name: string): string | null => {
     return null;
 };
 
-// Safely call gtag if defined and consented
+// Call gtag if defined (Google Consent Mode v2 handles cookieless modeling when denied)
 export const gtag = (...args: any[]) => {
-    if (!hasGoogleConsent()) return;
-
     if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
         window.gtag(...args);
     } else if (typeof window !== 'undefined' && window.dataLayer) {
@@ -83,8 +83,13 @@ export const fbq = (action: string, eventName: string, eventData: any = {}, user
 
     const eventId = customEventId || generateEventId();
 
-    if (typeof window !== 'undefined' && typeof window.fbq === 'function') {
-        window.fbq(action, eventName, eventData, { eventID: eventId });
+    if (typeof window !== 'undefined') {
+        if (typeof window.fbq === 'function') {
+            window.fbq(action, eventName, eventData, { eventID: eventId });
+        } else {
+            window.__pendingFbqEvents = window.__pendingFbqEvents || [];
+            window.__pendingFbqEvents.push([action, eventName, eventData, { eventID: eventId }]);
+        }
     }
 
     // Trigger Server-side CAPI for Standard Events
@@ -122,8 +127,14 @@ export const snaptr = (action: string, eventName: string, eventData: any = {}) =
 
     const eventId = generateEventId();
 
-    if (typeof window !== 'undefined' && typeof window.snaptr === 'function') {
-        window.snaptr(action, eventName, { ...eventData, client_dedup_id: eventId });
+    if (typeof window !== 'undefined') {
+        const payload = { ...eventData, client_dedup_id: eventId };
+        if (typeof window.snaptr === 'function') {
+            window.snaptr(action, eventName, payload);
+        } else {
+            window.__pendingSnapEvents = window.__pendingSnapEvents || [];
+            window.__pendingSnapEvents.push([action, eventName, payload]);
+        }
     }
 
     // Trigger Server-side CAPI for Standard Events

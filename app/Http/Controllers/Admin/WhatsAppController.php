@@ -14,11 +14,20 @@ class WhatsAppController extends Controller
 {
     public function index()
     {
-        $conversations = WhatsappConversation::orderBy('last_message_at', 'desc')->get();
+        $conversations = WhatsappConversation::withCount(['messages' => function ($query) {
+            $query->where('direction', 'inbound')->where('status', '!=', 'read');
+        }])->orderBy('last_message_at', 'desc')->get();
         WhatsappConversation::enrichConversations($conversations);
         $templates = WhatsappTemplate::where('status', 'APPROVED')->get();
 
-        return view('admin.whatsapp.index', compact('conversations', 'templates'));
+        $kpis = [
+            'total_conversations' => $conversations->count(),
+            'unread_messages' => (int) $conversations->sum('messages_count'),
+            'approved_templates' => $templates->count(),
+            'messages_today' => WhatsappMessage::whereDate('created_at', today())->count(),
+        ];
+
+        return view('admin.whatsapp.index', compact('conversations', 'templates', 'kpis'));
     }
 
     public function conversations()

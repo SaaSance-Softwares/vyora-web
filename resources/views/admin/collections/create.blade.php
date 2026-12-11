@@ -11,7 +11,7 @@
             <a href="{{ route('admin.collections.index') }}" class="text-sm text-gray-500 hover:text-black font-medium">Cancel</a>
         </div>
 
-        <form action="{{ route('admin.collections.store') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-6">
+        <form action="{{ route('admin.collections.store') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-6" onsubmit="const btn = document.getElementById('create-collection-btn'); if (btn) { btn.disabled = true; btn.querySelector('.btn-spinner')?.classList.remove('hidden'); const lbl = btn.querySelector('.btn-label'); if (lbl) lbl.textContent = 'Saving...'; }">
             @csrf
 
             <div class="flex flex-col gap-6">
@@ -106,8 +106,12 @@
 
             @include('admin.partials.faqs-editor')
             <div class="pt-6 border-t border-gray-100 flex justify-end">
-                <button type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors">
-                    Add Collection
+                <button id="create-collection-btn" type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+                    <svg class="btn-spinner hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <span class="btn-label">Add Collection</span>
                 </button>
             </div>
         </form>

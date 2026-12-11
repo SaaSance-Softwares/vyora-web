@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import api from '@/lib/api';
 import { useCartStore } from '@/store/cart';
 import { useWishlistStore } from '@/store/wishlist';
+import { useUserActivityStore } from '@/store/userActivity';
 
 interface User {
     id: number;
@@ -30,6 +31,7 @@ export const useAuthStore = create<AuthState>()(
                 api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
                 useCartStore.getState().fetchFromServer(true);
                 useWishlistStore.getState().fetchFromServer(true);
+                useUserActivityStore.getState().syncWithServer();
             },
             logout: () => {
                 set({ token: null, user: null });
@@ -46,6 +48,7 @@ export const useAuthStore = create<AuthState>()(
                     set({ user: res.data });
                     useCartStore.getState().fetchFromServer(false);
                     useWishlistStore.getState().fetchFromServer(false);
+                    useUserActivityStore.getState().syncWithServer();
                 } catch (error) {
                     set({ token: null, user: null });
                 }

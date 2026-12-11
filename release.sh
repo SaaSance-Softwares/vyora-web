@@ -1,5 +1,5 @@
 #!/bin/bash
-VERSION="2.6.0"
+VERSION="2.11.0"
 OUTPUT="release-v${VERSION}.zip"
 
 echo "Building frontend..."
@@ -37,6 +37,7 @@ zip -r "$OUTPUT" . \
   -x "*.bak" \
   -x ".phpunit.result.cache" \
   -x "*scratch*" \
+  -x "*DESIGN_SOP*" \
   -x "brain.md" \
   -x ".gemini/*"
 

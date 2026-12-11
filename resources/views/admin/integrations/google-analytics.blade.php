@@ -61,6 +61,30 @@
                     </div>
                 </div>
 
+                {{-- Google Consent Mode v2 Info --}}
+                <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-gray-900">Google Consent Mode v2 (DPDP)</h2>
+                        <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">Active</span>
+                    </div>
+                    <div class="p-6 space-y-3 text-xs text-gray-600 leading-relaxed">
+                        <div>
+                            <p class="font-bold text-gray-900 mb-1">What to do in GA4</p>
+                            <p>
+                                In Google Analytics 4, go to <span class="font-semibold text-gray-800">Admin → Data collection and modification → Consent settings</span> and keep
+                                <span class="font-semibold text-gray-800">"No. Do not automatically mark this data as consented."</span> selected. Your store automatically sends Consent Mode v2 signals that override it.
+                            </p>
+                        </div>
+                        <div>
+                            <p class="font-bold text-gray-900 mb-1">What will happen</p>
+                            <ul class="list-disc pl-4 space-y-1">
+                                <li><span class="font-semibold text-gray-800">Before consent:</span> GA4 loads with <code class="text-[11px] bg-gray-100 px-1 py-0.5 rounded">denied</code> signals and sends cookieless pings for behavioral modeling (DPDP-compliant).</li>
+                                <li><span class="font-semibold text-gray-800">After consent:</span> Clicking <em>Accept</em> triggers <code class="text-[11px] bg-gray-100 px-1 py-0.5 rounded">consent update</code> (<code class="text-[11px] bg-gray-100 px-1 py-0.5 rounded">granted</code>) for full analytics &amp; conversion tracking.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
                 {{-- Action Buttons --}}
                 <div class="flex items-center gap-3 pt-2">
                     <button type="submit" class="px-8 py-3 bg-yellow-500 hover:bg-yellow-600 text-white text-sm font-bold rounded-xl transition-all shadow-sm shadow-yellow-200">

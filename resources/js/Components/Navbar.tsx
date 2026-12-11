@@ -92,6 +92,7 @@ export default function Navbar({ settings }: { settings?: any }) {
     const [forceOpenMenuId, setForceOpenMenuId] = useState<string | null>(null);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [activeMobileMenuId, setActiveMobileMenuId] = useState<string | null>(null);
+    const [selectedDesign2TabId, setSelectedDesign2TabId] = useState<string | null>(null);
 
     const isMegaMenu = settings?.navbar_style === 'mega_menu';
     const isCustom = settings?.navbar_style === 'custom';
@@ -146,6 +147,25 @@ export default function Navbar({ settings }: { settings?: any }) {
 
     const storeName = settings?.store_name || "VYORA";
     const logoRelPath = settings?.main_logo;
+    const mobileNavPosition = settings?.mobile_nav_position || 'bottom';
+    const showMobileTopBar = mobileNavPosition === 'top' || mobileNavPosition === 'both';
+    const showMobileBottomBar = mobileNavPosition === 'bottom' || mobileNavPosition === 'both';
+    const mobileTopLogoMode = settings?.mobile_top_logo_mode || 'same';
+    const mobileTopShortLogo = settings?.mobile_top_short_logo;
+    const mobileHeaderLogo = (showMobileTopBar && mobileTopLogoMode === 'short' && mobileTopShortLogo)
+        ? mobileTopShortLogo
+        : logoRelPath;
+    const mobileMenuDesign = settings?.mobile_menu_design || 'design1';
+
+    let mobileTopButtonsOrder: string[] = ['search', 'user', 'wishlist', 'cart', 'menu'];
+    try {
+        const parsedOrder = typeof settings?.mobile_top_buttons_order === 'string'
+            ? JSON.parse(settings.mobile_top_buttons_order)
+            : settings?.mobile_top_buttons_order;
+        if (Array.isArray(parsedOrder) && parsedOrder.length > 0) {
+            mobileTopButtonsOrder = parsedOrder;
+        }
+    } catch (e) {}
 
     const authAppearance = typeof settings?.auth_appearance === 'string'
         ? JSON.parse(settings.auth_appearance)
@@ -375,15 +395,110 @@ export default function Navbar({ settings }: { settings?: any }) {
         </div>
     );
 
+    const renderMobileTopButton = (btnKey: string) => {
+        if (btnKey === 'search') {
+            return (
+                <button key="search" type="button" onClick={openSearch} aria-label="Search" className="p-2 text-gray-900 hover:text-gray-600">
+                    <Search className="w-5 h-5" />
+                </button>
+            );
+        }
+        if (btnKey === 'user') {
+            if (user) {
+                return (
+                    <Link key="user" href="/account" aria-label="Account" className="p-2 text-gray-900 hover:text-gray-600">
+                        <User className="w-5 h-5" />
+                    </Link>
+                );
+            }
+            return isModalMode ? (
+                <button key="user" type="button" onClick={() => openAuthModal('login')} aria-label="Sign in" className="p-2 text-gray-900 hover:text-gray-600">
+                    <User className="w-5 h-5" />
+                </button>
+            ) : (
+                <Link key="user" href="/login" aria-label="Sign in" className="p-2 text-gray-900 hover:text-gray-600">
+                    <User className="w-5 h-5" />
+                </Link>
+            );
+        }
+        if (btnKey === 'wishlist') {
+            return (
+                <Link
+                    key="wishlist"
+                    href={user ? "/wishlist" : "#"}
+                    onClick={(e) => { if (!user) { e.preventDefault(); openAuthModal(); } }}
+                    aria-label="Wishlist"
+                    className="relative p-2 text-gray-900 hover:text-gray-600"
+                >
+                    <Heart className="w-5 h-5" />
+                    {wishlistItems.length > 0 && (
+                        <span className="absolute top-0.5 right-0.5 bg-black text-white text-[9px] w-3.5 h-3.5 flex items-center justify-center rounded-full font-bold">
+                            {wishlistItems.length}
+                        </span>
+                    )}
+                </Link>
+            );
+        }
+        if (btnKey === 'cart') {
+            return (
+                <Link
+                    key="cart"
+                    href="/cart"
+                    onClick={(e) => {
+                        if ((settings?.cart_drawer_enabled ?? '1') !== '0') {
+                            e.preventDefault();
+                            useCartDrawerStore.getState().openCartDrawer();
+                        }
+                    }}
+                    aria-label="Cart"
+                    className="relative p-2 text-gray-900 hover:text-gray-600"
+                >
+                    <ShoppingBag className="w-5 h-5" />
+                    {cart.items.length > 0 && (
+                        <span className="absolute top-0.5 right-0.5 bg-primary text-white text-[9px] w-3.5 h-3.5 flex items-center justify-center rounded-full font-bold">
+                            {cart.items.length}
+                        </span>
+                    )}
+                </Link>
+            );
+        }
+        if (btnKey === 'menu') {
+            return (
+                <button
+                    key="menu"
+                    type="button"
+                    onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                    aria-label="Menu"
+                    className="p-2 -mr-1 text-gray-900 hover:text-gray-600"
+                >
+                    {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                </button>
+            );
+        }
+        return null;
+    };
+
+    const design2RootItems = isCustom ? menuItems : (isMegaMenu ? categories : []);
+    const activeDesign2Root = design2RootItems.find((r: any) => String(r.id) === String(selectedDesign2TabId)) || design2RootItems[0] || null;
+
     return (
         <header className={`bg-white sticky top-0 shadow-sm relative ${isMobileMenuOpen ? 'z-[105]' : 'z-50'}`}>
             {/* Top Bar / Inline Position */}
-            <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-center md:justify-between relative">
-                <div className="flex items-center gap-4 absolute left-1/2 -translate-x-1/2 md:relative md:left-0 md:translate-x-0">
+            <div className={`max-w-7xl mx-auto px-4 h-16 flex items-center relative ${showMobileTopBar ? 'justify-between' : 'justify-center md:justify-between'}`}>
+                <div className={`flex items-center gap-4 ${showMobileTopBar ? 'relative' : 'absolute left-1/2 -translate-x-1/2 md:relative md:left-0 md:translate-x-0'}`}>
                     {/* Logo */}
                     <Link href="/" className="flex items-center gap-2 shrink-0">
-                        {logoRelPath ? (
-                            <img src={`/${logoRelPath}`} alt={storeName} className="h-8 w-auto object-contain" />
+                        {mobileHeaderLogo ? (
+                            <>
+                                <img src={`/${mobileHeaderLogo}`} alt={storeName} className="h-8 w-auto object-contain md:hidden" />
+                                {logoRelPath ? (
+                                    <img src={`/${logoRelPath}`} alt={storeName} className="h-8 w-auto object-contain hidden md:block" />
+                                ) : (
+                                    <span className="text-xl font-bold tracking-tighter hidden md:inline" style={{ fontFamily: 'var(--font-heading)' }}>
+                                        {storeName}
+                                    </span>
+                                )}
+                            </>
                         ) : (
                             <span className="text-xl font-bold tracking-tighter" style={{ fontFamily: 'var(--font-heading)' }}>
                                 {storeName}
@@ -391,6 +506,13 @@ export default function Navbar({ settings }: { settings?: any }) {
                         )}
                     </Link>
                 </div>
+
+                {/* Mobile Top Bar Right Actions */}
+                {showMobileTopBar && (
+                    <div className="flex md:hidden items-center gap-0.5">
+                        {mobileTopButtonsOrder.map(btnKey => renderMobileTopButton(btnKey))}
+                    </div>
+                )}
 
                 {/* Inline Nav Links */}
                 {position === 'inline' && (
@@ -475,9 +597,9 @@ export default function Navbar({ settings }: { settings?: any }) {
                 aria-hidden="true"
             />
 
-            {/* Mobile Menu Side Drawer (90% width) */}
+            {/* Mobile Menu Side Drawer (Full Screen Width) */}
             <div 
-                className={`md:hidden fixed inset-y-0 left-0 z-[110] w-[90vw] max-w-sm bg-white shadow-2xl flex flex-col h-full transform transition-transform duration-300 ease-in-out ${
+                className={`md:hidden fixed inset-0 z-[110] w-full max-w-none bg-white shadow-2xl flex flex-col h-full transform transition-transform duration-300 ease-in-out ${
                     isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
                 }`}
                 role="dialog"
@@ -506,7 +628,116 @@ export default function Navbar({ settings }: { settings?: any }) {
                     </button>
                 </div>
 
-                {/* Drawer Scrollable Content */}
+                {/* Menu Design 2: Horizontal Root Tabs on Top */}
+                {mobileMenuDesign === 'design2' && design2RootItems.length > 0 ? (
+                    <div className="flex-1 flex flex-col min-h-0">
+                        <div className="flex items-center gap-6 overflow-x-auto border-b border-gray-200 px-5 shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                            {design2RootItems.map((rootItem: any) => {
+                                const label = isCustom ? rootItem.label : rootItem.name;
+                                const isActive = activeDesign2Root && String(activeDesign2Root.id) === String(rootItem.id);
+                                return (
+                                    <button
+                                        key={rootItem.id}
+                                        type="button"
+                                        onClick={() => setSelectedDesign2TabId(String(rootItem.id))}
+                                        className={`relative py-3.5 text-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${getHoverClasses(true)} ${
+                                            isActive
+                                                ? 'font-bold text-black border-b-2 border-black -mb-[1px]'
+                                                : 'font-medium text-gray-500 hover:text-black'
+                                        }`}
+                                    >
+                                        {label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto px-5 py-5 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-6">
+                            {activeDesign2Root && isCustom && (
+                                activeDesign2Root.type === 'mega_menu' ? (
+                                    <div className="space-y-6">
+                                        {activeDesign2Root.layout_columns?.map((col: any) => (
+                                            <div key={col.id || Math.random()} className="space-y-5">
+                                                {col.blocks?.map((block: any) => (
+                                                    <div key={block.id || Math.random()}>
+                                                        {block.type === 'image' ? (
+                                                            <div className="w-full max-w-[220px]" onClick={() => setIsMobileMenuOpen(false)}>
+                                                                {renderDynamicLink(block, true)}
+                                                            </div>
+                                                        ) : (
+                                                            <div>
+                                                                {block.label && (
+                                                                    <div className="font-bold text-gray-900 text-xs uppercase tracking-wider mb-2.5 pb-1.5 border-b border-gray-100" onClick={() => setIsMobileMenuOpen(false)}>
+                                                                        {block.link ? (
+                                                                            <Link href={block.link} className={`relative inline-block ${getHoverClasses(true)}`}>
+                                                                                {block.label}
+                                                                            </Link>
+                                                                        ) : block.label}
+                                                                    </div>
+                                                                )}
+                                                                {block.links && (
+                                                                    <div className="flex flex-col gap-2.5">
+                                                                        {block.links.map((link: any) => (
+                                                                            <div key={link.id || Math.random()} onClick={() => setIsMobileMenuOpen(false)}>
+                                                                                {renderDynamicLink(link, true)}
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="py-2" onClick={() => setIsMobileMenuOpen(false)}>
+                                        {renderDynamicLink(activeDesign2Root, true)}
+                                    </div>
+                                )
+                            )}
+
+                            {activeDesign2Root && isMegaMenu && (
+                                <div className="space-y-5">
+                                    <Link
+                                        href={`/shop?category=${activeDesign2Root.slug}`}
+                                        onClick={() => setIsMobileMenuOpen(false)}
+                                        className={`relative inline-block font-bold text-sm text-black pb-1 ${getHoverClasses(true)}`}
+                                    >
+                                        Shop All {activeDesign2Root.name}
+                                    </Link>
+                                    {activeDesign2Root.children?.map((sub: any) => (
+                                        <div key={sub.id}>
+                                            <Link
+                                                href={`/shop?category=${sub.slug}`}
+                                                className={`relative inline-block font-bold text-gray-900 text-xs uppercase tracking-wider mb-2 pb-1 ${getHoverClasses(true)}`}
+                                                onClick={() => setIsMobileMenuOpen(false)}
+                                            >
+                                                {sub.name}
+                                            </Link>
+                                            {sub.children && sub.children.length > 0 && (
+                                                <div className="flex flex-col gap-2 mt-1">
+                                                    {sub.children.map((deep: any) => (
+                                                        <Link
+                                                            key={deep.id}
+                                                            href={`/shop?category=${deep.slug}`}
+                                                            className={`relative inline-block text-gray-600 text-sm hover:text-black py-1 w-fit ${getHoverClasses(true)}`}
+                                                            onClick={() => setIsMobileMenuOpen(false)}
+                                                        >
+                                                            {deep.name}
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                ) : (
+                /* Menu Design 1: Classic Accordion List */
                 <div className="flex-1 overflow-y-auto px-5 py-4 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-4">
                     {isMegaMenu && categories.map((cat) => (
                         <div key={cat.id} className="border-b border-gray-100 pb-2">
@@ -602,6 +833,7 @@ export default function Navbar({ settings }: { settings?: any }) {
                         </Link>
                     )}
                 </div>
+                )}
             </div>
 
             {/* Search Modal Overlay */}
@@ -616,6 +848,7 @@ export default function Navbar({ settings }: { settings?: any }) {
             )}
 
             {/* Mobile Bottom Navigation */}
+            {showMobileBottomBar && (
             <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-[100] pb-[env(safe-area-inset-bottom)]">
                 <div className="flex items-center justify-between px-1 h-14">
                     <Link href="/" className="flex flex-col items-center justify-center w-full gap-1 text-gray-500 hover:text-black">
@@ -693,6 +926,7 @@ export default function Navbar({ settings }: { settings?: any }) {
                     </button>
                 </div>
             </div>
+            )}
         </header>
     );
 }

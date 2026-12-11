@@ -32,7 +32,7 @@ export default function HeroSlider({ data, sectionSettings }: { data: any, secti
 
     
     return (
-        <div className={`w-full relative group/hero ${selectedHeight}`}>
+        <div className={`w-full relative group/hero ${selectedHeight} ${isAutoHeight ? 'min-h-[320px] md:min-h-[480px]' : ''}`}>
             <Swiper
                 modules={[Navigation, Pagination, Autoplay]}
                 spaceBetween={0}
@@ -57,26 +57,30 @@ export default function HeroSlider({ data, sectionSettings }: { data: any, secti
                             <img
                                 src={slide.image || '/placeholder.jpg'}
                                 alt={slide.title || "Banner"}
+                                fetchPriority={index === 0 ? "high" : "auto"}
+                                loading={index === 0 ? "eager" : "lazy"}
+                                decoding={index === 0 ? "sync" : "async"}
                                 className={`w-full block ${isAutoHeight ? 'h-auto object-cover' : 'h-full ' + selectedFit}`}
                             />
-                            {/* Gradient Overlay for better text readability */}
-                            <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-black/10 to-transparent flex items-center px-6 md:px-20 lg:px-32">
-                                <div className="max-w-3xl text-white">
-                                    <div className="space-y-6 mb-10">
+                            {(slide.title || slide.subtitle) && (
+                                <div className="absolute inset-0 flex items-center px-6 md:px-20 lg:px-32">
+                                    <div className="max-w-3xl text-white">
                                         {slide.title && (
-                                            <h2 className="text-4xl md:text-8xl font-heading font-black leading-[0.95] animate-in fade-in slide-in-from-left-12 duration-1000">
-                                                {slide.title}
-                                            </h2>
+                                            <div className="space-y-6 mb-10">
+                                                <h2 className="text-4xl md:text-8xl font-heading font-black leading-[0.95] animate-in fade-in slide-in-from-left-12 duration-1000">
+                                                    {slide.title}
+                                                </h2>
+                                            </div>
+                                        )}
+                                        
+                                        {slide.subtitle && (
+                                            <p className="text-base md:text-xl mb-12 text-white/80 font-medium leading-relaxed max-w-lg animate-in fade-in slide-in-from-left-12 duration-1000 delay-200">
+                                                {slide.subtitle}
+                                            </p>
                                         )}
                                     </div>
-                                    
-                                    {slide.subtitle && (
-                                        <p className="text-base md:text-xl mb-12 text-white/80 font-medium leading-relaxed max-w-lg animate-in fade-in slide-in-from-left-12 duration-1000 delay-200">
-                                            {slide.subtitle}
-                                        </p>
-                                    )}
                                 </div>
-                            </div>
+                            )}
                         </div>
                     );
 

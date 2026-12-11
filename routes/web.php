@@ -237,6 +237,10 @@ Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('frontend.
 // Store Locator
 Route::get('/stores', [\App\Http\Controllers\Frontend\StoreLocatorController::class, 'index'])->name('frontend.stores');
 
+// Refer & Earn public tracking redirect & creator mini store
+Route::get('/r/{code}', [\App\Http\Controllers\ReferralRedirectController::class, 'track'])->name('referrals.track');
+Route::get('/s/{code}', [\App\Http\Controllers\ReferralRedirectController::class, 'miniStore'])->name('referrals.mini-store');
+
 Route::get('/gift-cards', function () {
     $favicon = \App\Models\ThemeSetting::where('key', 'favicon')->value('value');
     $logo = \App\Models\ThemeSetting::where('key', 'main_logo')->value('value');
@@ -591,6 +595,18 @@ Route::prefix($adminPath)->name('admin.')->middleware(\App\Http\Middleware\Admin
                 Route::delete('/delete-by-date', [SearchQueryController::class, 'deleteByDate'])->name('deleteByDate');
             });
 
+            // Marketing / WhatsApp Marketing Campaigns
+            Route::prefix('marketing/whatsapp')->name('marketing.whatsapp.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Admin\WhatsAppMarketingController::class, 'index'])->name('index');
+                Route::get('/create', [\App\Http\Controllers\Admin\WhatsAppMarketingController::class, 'create'])->name('create');
+                Route::post('/', [\App\Http\Controllers\Admin\WhatsAppMarketingController::class, 'store'])->name('store');
+                Route::post('/send-test', [\App\Http\Controllers\Admin\WhatsAppMarketingController::class, 'sendTest'])->name('send-test');
+                Route::get('/{campaign}', [\App\Http\Controllers\Admin\WhatsAppMarketingController::class, 'show'])->name('show');
+                Route::post('/{campaign}/dispatch', [\App\Http\Controllers\Admin\WhatsAppMarketingController::class, 'dispatchNow'])->name('dispatch');
+                Route::post('/{campaign}/toggle-pause', [\App\Http\Controllers\Admin\WhatsAppMarketingController::class, 'togglePause'])->name('toggle-pause');
+                Route::delete('/{campaign}', [\App\Http\Controllers\Admin\WhatsAppMarketingController::class, 'destroy'])->name('destroy');
+            });
+
             // Gift Cards – Templates
             Route::prefix('gift-cards')->name('gift-cards.')->group(function () {
                 Route::get('/', [GiftCardController::class, 'index'])->name('index');
@@ -605,6 +621,19 @@ Route::prefix($adminPath)->name('admin.')->middleware(\App\Http\Middleware\Admin
                 // Issued card actions
                 Route::get('/cards/{card}', [GiftCardController::class, 'showCard'])->name('cards.show');
                 Route::post('/cards/{card}/withdraw', [GiftCardController::class, 'withdraw'])->name('cards.withdraw');
+            });
+
+            // Refer & Earn
+            Route::prefix('referrals')->name('referrals.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Admin\ReferralController::class, 'index'])->name('index');
+                Route::get('/settings', [\App\Http\Controllers\Admin\ReferralController::class, 'settings'])->name('settings');
+                Route::post('/settings', [\App\Http\Controllers\Admin\ReferralController::class, 'updateSettings'])->name('settings.update');
+                Route::post('/invite', [\App\Http\Controllers\Admin\ReferralController::class, 'invite'])->name('invite');
+                Route::post('/unlock-now', [\App\Http\Controllers\Admin\ReferralController::class, 'unlockNow'])->name('unlock-now');
+                Route::post('/redemptions/{redemption}/process', [\App\Http\Controllers\Admin\ReferralController::class, 'processCashout'])->name('redemptions.process');
+                Route::get('/{referrer}', [\App\Http\Controllers\Admin\ReferralController::class, 'show'])->name('show');
+                Route::post('/{referrer}/status', [\App\Http\Controllers\Admin\ReferralController::class, 'updateStatus'])->name('status');
+                Route::post('/{referrer}/commission', [\App\Http\Controllers\Admin\ReferralController::class, 'updateCommission'])->name('commission');
             });
 
             // CMS Pages (Placeholder for next step)
@@ -646,8 +675,29 @@ Route::prefix($adminPath)->name('admin.')->middleware(\App\Http\Middleware\Admin
         Route::get('/newsletter-subscribers/export', [\App\Http\Controllers\Admin\NewsletterSubscriberController::class, 'export'])->name('newsletter-subscribers.export');
         Route::delete('/newsletter-subscribers/{subscriber}', [\App\Http\Controllers\Admin\NewsletterSubscriberController::class, 'destroy'])->name('newsletter-subscribers.destroy');
 
-        // Mobile App
-        Route::get('/mobile-app', [MobileAppController::class, 'index'])->name('mobile-app');
+        // Mobile App Management
+        Route::redirect('/mobile-app-legacy', '/occ/mobile-app/keys')->name('mobile-app');
+        Route::prefix('mobile-app')->name('mobile-app.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Admin\MobileAppController::class, 'keys'])->name('index');
+            Route::get('/keys', [\App\Http\Controllers\Admin\MobileAppController::class, 'keys'])->name('keys');
+            Route::post('/keys/generate', [\App\Http\Controllers\Admin\MobileAppController::class, 'generateKey'])->name('keys.generate');
+            Route::post('/keys/regenerate', [\App\Http\Controllers\Admin\MobileAppController::class, 'regenerateKey'])->name('keys.regenerate');
+            Route::post('/keys/revoke', [\App\Http\Controllers\Admin\MobileAppController::class, 'revokeKey'])->name('keys.revoke');
+            Route::post('/settings', [\App\Http\Controllers\Admin\MobileAppController::class, 'updateSettings'])->name('settings.update');
+
+            // Gated Pages (Unlocked once App Build is enabled)
+            Route::get('/dashboard', [\App\Http\Controllers\Admin\MobileAppController::class, 'dashboard'])->name('dashboard');
+            Route::get('/analytics', [\App\Http\Controllers\Admin\MobileAppController::class, 'analytics'])->name('analytics');
+            Route::get('/ui-customisation', [\App\Http\Controllers\Admin\MobileAppController::class, 'uiCustomisation'])->name('ui');
+            Route::post('/ui-customisation/save', [\App\Http\Controllers\Admin\MobileAppController::class, 'saveUiConfig'])->name('ui.save');
+            Route::post('/ui-customisation/publish', [\App\Http\Controllers\Admin\MobileAppController::class, 'publishUiConfig'])->name('ui.publish');
+
+            // Dedicated Mobile App Home Page Designer (OTA Page Studio)
+            Route::get('/home-designer', [\App\Http\Controllers\Admin\MobileAppController::class, 'homeDesigner'])->name('home-designer');
+            Route::post('/home-designer/save', [\App\Http\Controllers\Admin\MobileAppController::class, 'saveHomeDesigner'])->name('home-designer.save');
+            Route::post('/home-designer/publish', [\App\Http\Controllers\Admin\MobileAppController::class, 'publishHomeDesigner'])->name('home-designer.publish');
+            Route::post('/upload-image', [\App\Http\Controllers\Admin\MobileAppController::class, 'uploadImage'])->name('upload-image');
+        });
 
         // Admin Settings Section
         Route::prefix('settings')->name('settings.')->group(function () {
@@ -663,7 +713,9 @@ Route::prefix($adminPath)->name('admin.')->middleware(\App\Http\Middleware\Admin
 
             Route::get('/vyora', [AdminSettingController::class, 'vyora'])->name('vyora');
             Route::get('/logs', [\App\Http\Controllers\Admin\LogController::class, 'index'])->name('logs');
+            Route::get('/logs/download', [\App\Http\Controllers\Admin\LogController::class, 'download'])->name('logs.download');
             Route::post('/logs/clear', [\App\Http\Controllers\Admin\LogController::class, 'clear'])->name('logs.clear');
+            Route::delete('/logs/delete', [\App\Http\Controllers\Admin\LogController::class, 'destroy'])->name('logs.delete');
 
             // System Updates
             Route::get('/update', [SystemUpdateController::class, 'index'])->name('update.index');
@@ -683,6 +735,7 @@ use App\Http\Controllers\Auth\SocialLoginController;
 // Social Login Routes
 Route::middleware('throttle.auth.backoff')->group(function () {
     Route::get('/auth/social/consent', [SocialLoginController::class, 'showConsent'])->name('social.consent.show');
+    Route::post('/auth/social/consent/send-otp', [SocialLoginController::class, 'sendConsentOtp'])->name('social.consent.send-otp');
     Route::post('/auth/social/consent', [SocialLoginController::class, 'processConsent'])->name('social.consent.process');
     Route::get('/auth/{provider}/redirect', [SocialLoginController::class, 'redirect'])->name('social.redirect');
     Route::get('/auth/{provider}/callback', [SocialLoginController::class, 'callback'])->name('social.callback');

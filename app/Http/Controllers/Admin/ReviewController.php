@@ -8,13 +8,60 @@ use Illuminate\Http\Request;
 
 class ReviewController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $reviews = Review::with(['product', 'user', 'images'])
-            ->latest()
-            ->paginate(20);
+        $query = Review::with(['product', 'user', 'images']);
 
-        return view('admin.reviews.index', compact('reviews'));
+        if ($status = $request->input('status')) {
+            if ($status === 'approved') {
+                $query->where('is_approved', true);
+            } elseif ($status === 'pending') {
+                $query->where('is_approved', false);
+            }
+        }
+
+        if ($rating = $request->input('rating')) {
+            $query->where('rating', (int) $rating);
+        }
+
+        if ($request->input('has_images') === '1') {
+            $query->has('images');
+        }
+
+        if ($search = trim((string) $request->input('search'))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('comment', 'like', "%{$search}%")
+                    ->orWhere('admin_reply', 'like', "%{$search}%")
+                    ->orWhereHas('product', function ($pq) use ($search) {
+                        $pq->where('name', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('user', function ($uq) use ($search) {
+                        $uq->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $reviews = $query->latest()->paginate(20)->withQueryString();
+
+        $totalReviews = Review::count();
+        $approvedCount = Review::where('is_approved', true)->count();
+        $pendingCount = Review::where('is_approved', false)->count();
+
+        $stats = [
+            'all' => $totalReviews,
+            'approved' => $approvedCount,
+            'pending' => $pendingCount,
+        ];
+
+        $kpis = [
+            'total_reviews' => $totalReviews,
+            'avg_rating' => $totalReviews > 0 ? round((float) Review::avg('rating'), 1) : 0.0,
+            'pending_approval' => $pendingCount,
+            'with_photos' => Review::has('images')->count(),
+        ];
+
+        return view('admin.reviews.index', compact('reviews', 'stats', 'kpis'));
     }
 
     public function reply(Request $request, Review $review)

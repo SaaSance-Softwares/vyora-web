@@ -5,7 +5,7 @@ import { router, Link, usePage } from '@inertiajs/react';
 import { useCartDrawerStore } from '@/store/cartDrawer';
 import { formatPrice } from '@/lib/utils';
 import { trackAddToCart } from '@/lib/tracking';
-import { X, Ruler } from 'lucide-react';
+import { X, Ruler, AlertCircle } from 'lucide-react';
 
 export default function QuickViewModal() {
     const { settings } = usePage<any>().props;
@@ -14,12 +14,14 @@ export default function QuickViewModal() {
 
     const [selectedColor, setSelectedColor] = useState<string | null>(null);
     const [selectedSize, setSelectedSize] = useState<string | null>(null);
+    const [selectionError, setSelectionError] = useState<string | null>(null);
 
     // Reset selection when product changes
     useEffect(() => {
         if (product) {
             setSelectedColor(null);
             setSelectedSize(null);
+            setSelectionError(null);
         }
     }, [product]);
 
@@ -45,8 +47,6 @@ export default function QuickViewModal() {
 
     const currentVariant = useMemo(() => {
         if (!product) return null;
-    
-    const isPDP = typeof window !== 'undefined' && window.location.pathname.startsWith('/product/');
         
         if (colors.length > 0 && !selectedColor) return null;
         if (sizes.length > 0 && !selectedSize) return null;
@@ -75,8 +75,35 @@ export default function QuickViewModal() {
     
     const isPDP = typeof window !== 'undefined' && window.location.pathname.startsWith('/product/');
 
+    const activeCouponPrice = currentVariant ? currentVariant.coupon_price : product.coupon_price;
+    const buyNowPrice = activeCouponPrice ?? (currentVariant ? currentVariant.price : product.price);
+
     const handleAction = () => {
-        if (!currentVariant) return alert('Please select all options.');
+        const missingColor = colors.length > 0 && !selectedColor;
+        const missingSize = sizes.length > 0 && !selectedSize;
+
+        if (missingColor && missingSize) {
+            setSelectionError('Please select a color and size before continuing.');
+            return;
+        }
+        if (missingColor) {
+            setSelectionError('Please select a color before continuing.');
+            return;
+        }
+        if (missingSize) {
+            setSelectionError('Please select a size before continuing.');
+            return;
+        }
+        if (!currentVariant) {
+            setSelectionError('Selected option is currently unavailable.');
+            return;
+        }
+        if (currentVariant.stock <= 0) {
+            setSelectionError('This variant is currently out of stock.');
+            return;
+        }
+
+        setSelectionError(null);
         const colorObj = colors.find(c => c.value === selectedColor);
         
         let variantLabel = '';
@@ -143,13 +170,18 @@ export default function QuickViewModal() {
                         {/* Colors */}
                         {colors.length > 0 && (
                         <div>
-                            <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Color</p>
+                            <p className={`text-xs font-bold uppercase tracking-widest mb-3 ${selectionError && !selectedColor ? 'text-red-600' : 'text-gray-400'}`}>
+                                Color{selectionError && !selectedColor ? ' *' : ''}
+                            </p>
                             <div className="flex flex-wrap gap-2">
                                 {colors.map(c => (
                                     <button 
                                         key={c.value}
-                                        onClick={() => setSelectedColor(c.value)}
-                                        className={`w-10 h-10 rounded-full border-2 transition-all ${selectedColor === c.value ? 'border-black ring-2 ring-black/20 scale-110' : 'border-gray-200 hover:border-gray-400'}`}
+                                        onClick={() => {
+                                            setSelectedColor(c.value);
+                                            setSelectionError(null);
+                                        }}
+                                        className={`w-10 h-10 rounded-full border-2 transition-all ${selectedColor === c.value ? 'border-black ring-2 ring-black/20 scale-110' : selectionError && !selectedColor ? 'border-red-300 hover:border-red-500' : 'border-gray-200 hover:border-gray-400'}`}
                                         style={{ backgroundColor: c.meta || '#ccc' }}
                                         title={c.value}
                                     />
@@ -162,8 +194,8 @@ export default function QuickViewModal() {
                     {sizes.length > 0 && (
                         <div>
                             <div className="flex items-center justify-between mb-3">
-                                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">
-                                    Size
+                                <p className={`text-xs font-bold uppercase tracking-widest ${selectionError && !selectedSize ? 'text-red-600' : 'text-gray-400'}`}>
+                                    Size{selectionError && !selectedSize ? ' *' : ''}
                                 </p>
                                 {product.size_chart && (
                                     <Link href={`/product/${product.slug}`} onClick={closeQuickView} className="text-[10px] font-bold text-gray-500 underline uppercase tracking-wider hover:text-black transition-colors underline-offset-4 flex items-center gap-1">
@@ -184,12 +216,16 @@ export default function QuickViewModal() {
                                         <button 
                                             key={s}
                                             onClick={() => {
-                                                if (inStock) setSelectedSize(s);
+                                                if (inStock) {
+                                                    setSelectedSize(s);
+                                                    setSelectionError(null);
+                                                }
                                             }}
                                             disabled={!inStock}
                                             className={`min-w-[3rem] h-10 px-3 rounded-xl border font-bold text-sm transition-all
                                                 ${selectedSize === s ? 'border-black bg-black text-white' : 
                                                   !inStock ? 'opacity-30 border-gray-200 cursor-not-allowed bg-gray-50' : 
+                                                  selectionError && !selectedSize ? 'border-red-300 hover:border-black text-gray-700 bg-white' :
                                                   'border-gray-200 hover:border-black text-gray-700 bg-white'}`}
                                         >
                                             {s}
@@ -202,36 +238,56 @@ export default function QuickViewModal() {
                     </div>
                 </div>
                 
-                <div className="p-4 border-t bg-gray-50 flex items-center justify-between gap-4 shrink-0">
-                    <div className="flex flex-col">
+                {selectionError && (
+                    <div
+                        role="alert"
+                        aria-live="polite"
+                        className="px-4 py-2.5 bg-red-50 border-t border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2 shrink-0"
+                    >
+                        <AlertCircle size={15} className="shrink-0 text-red-600" />
+                        <span>{selectionError}</span>
+                    </div>
+                )}
+
+                <div className="p-4 border-t bg-gray-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 shrink-0">
+                    <div className="flex flex-col min-w-0">
                         <div className="flex items-baseline gap-2">
                             <span className="text-xl font-black text-gray-900 leading-none">{formatPrice(currentVariant ? currentVariant.price : product.price)}</span>
                             {(currentVariant ? currentVariant.mrp : product.mrp) > (currentVariant ? currentVariant.price : product.price) && (
                                 <span className="text-xs font-semibold text-gray-400 line-through">{formatPrice(currentVariant ? currentVariant.mrp : product.mrp)}</span>
                             )}
                         </div>
-                        {product.coupon_price && (
-                            <div className="text-[10px] text-gray-500 mt-1 font-medium bg-green-50/50 px-1.5 py-0.5 rounded border border-green-100/50 inline-block w-max">
-                                Best Price <span className="text-green-700 font-bold">{formatPrice(product.coupon_price)}</span> with coupon
+                        {activeCouponPrice && (
+                            <div className="text-[10px] text-gray-600 mt-1 font-medium bg-green-50/70 px-1.5 py-0.5 rounded border border-green-200/70 inline-block w-fit max-w-full">
+                                ✓ Best Price <span className="text-green-700 font-bold">{formatPrice(activeCouponPrice)}</span> · Auto-applied
                             </div>
                         )}
                     </div>
-                    <div className="flex gap-2 flex-1 max-w-[360px]">
+                    <div className="flex gap-2 w-full sm:w-auto sm:flex-1 sm:max-w-[360px] min-w-0">
                         {!isPDP && (
                             <Link 
                                 href={`/product/${product.slug}`}
                                 onClick={closeQuickView}
-                                className="flex-1 bg-white border border-gray-300 text-gray-800 px-4 py-3 rounded-xl font-bold tracking-widest text-[10px] hover:bg-gray-50 text-center uppercase flex items-center justify-center whitespace-nowrap"
+                                className="flex-1 min-w-0 bg-white border border-gray-300 text-gray-800 px-3 sm:px-4 py-3 rounded-xl font-bold tracking-widest text-[10px] hover:bg-gray-50 text-center uppercase flex items-center justify-center whitespace-nowrap"
                             >
                                 View Details
                             </Link>
                         )}
                         <button 
                             onClick={handleAction}
-                            disabled={!currentVariant || currentVariant.stock <= 0}
-                            className="flex-1 bg-black text-white px-4 py-3 rounded-xl font-bold uppercase tracking-widest text-[10px] hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                            disabled={Boolean(currentVariant && currentVariant.stock <= 0)}
+                            className="flex-1 min-w-0 bg-black text-white px-2.5 sm:px-4 py-3 rounded-xl font-bold uppercase tracking-widest text-[10px] hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex items-center justify-center gap-1"
                         >
-                            {action === 'buy' ? 'Buy Now' : 'Add to Cart'}
+                            {currentVariant && currentVariant.stock <= 0 ? (
+                                'Out of Stock'
+                            ) : action === 'buy' ? (
+                                <>
+                                    <span>Buy Now @</span>
+                                    <span className="text-xs font-black tracking-normal">{formatPrice(buyNowPrice)}</span>
+                                </>
+                            ) : (
+                                'Add to Cart'
+                            )}
                         </button>
                     </div>
                 </div>

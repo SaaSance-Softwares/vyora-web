@@ -37,6 +37,7 @@ class CollectionController extends Controller
             'meta_keywords' => 'nullable|string|max:1000',
             'aeo_use_case' => 'nullable|string|max:255',
             'social_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'banner_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:4096',
             'products' => 'nullable|array',
             'products.*' => 'string|max:255',
             'faqs' => 'nullable|array',
@@ -44,7 +45,7 @@ class CollectionController extends Controller
             'faqs.*.answer' => 'required_with:faqs|string',
         ]);
 
-        $data = $request->except(['social_image', 'faqs']);
+        $data = $request->except(['social_image', 'banner_image', 'faqs']);
         $data['is_active'] = $request->has('is_active');
         if ($request->filled('meta_description') || $request->filled('social_description')) {
             $data['social_description'] = $request->input('meta_description', $request->input('social_description'));
@@ -95,6 +96,8 @@ class CollectionController extends Controller
             'meta_keywords' => 'nullable|string|max:1000',
             'aeo_use_case' => 'nullable|string|max:255',
             'social_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'banner_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:4096',
+            'remove_banner_image' => 'nullable|boolean',
             'products' => 'nullable|array',
             'products.*' => 'string|max:255',
             'faqs' => 'nullable|array',
@@ -128,6 +131,12 @@ class CollectionController extends Controller
                 if (file_exists($oldPath)) @unlink($oldPath);
             }
             $data['banner_image'] = $this->uploadImageAsWebp($request->file('banner_image'), 'banner', 'storage/collections');
+        } elseif ($request->boolean('remove_banner_image')) {
+            if ($collection->banner_image) {
+                $oldPath = public_path("/{$collection->banner_image}");
+                if (file_exists($oldPath)) @unlink($oldPath);
+            }
+            $data['banner_image'] = null;
         }
         $collection->update($data);
 

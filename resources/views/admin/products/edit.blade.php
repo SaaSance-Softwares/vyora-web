@@ -3,59 +3,99 @@
 @section('header', 'Edit Product')
 
 @section('content')
-    <div class="pb-24">
+    <div class="w-full space-y-6 pb-24">
         <form id="edit-product-form" action="{{ route('admin.products.update', $product) }}" method="POST"
-            enctype="multipart/form-data">
+            enctype="multipart/form-data" class="space-y-6">
             @csrf
             @method('PUT')
             <input type="hidden" name="redirect_tab" id="redirect-tab" value="info">
 
-            <!-- Sticky Header for Tabs & Actions -->
-            <div class="sticky top-0 z-30 bg-gray-50/80 backdrop-blur-md border-b border-gray-200 -mx-4 px-4 py-2 mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
-                <nav class="flex space-x-6" aria-label="Tabs">
-                    <button type="button" class="tab-button border-b-2 border-black text-black py-3 px-1 text-sm font-bold transition-all" data-tab="info">Product Info</button>
-                    <button type="button" class="tab-button border-b-2 border-transparent text-gray-400 hover:text-black py-3 px-1 text-sm font-bold transition-all" data-tab="seo">SEO and AEO</button>
-                    <button type="button" class="tab-button border-b-2 border-transparent text-gray-400 hover:text-black py-3 px-1 text-sm font-bold transition-all" data-tab="organization">Organization</button>
-                    <button type="button" class="tab-button border-b-2 border-transparent text-gray-400 hover:text-black py-3 px-1 text-sm font-bold transition-all" data-tab="media">Media Gallery</button>
-                    <button type="button" class="tab-button border-b-2 border-transparent text-gray-400 hover:text-black py-3 px-1 text-sm font-bold transition-all" data-tab="skus">SKUs & Variants</button>
-                    <button type="button" class="tab-button border-b-2 border-transparent text-gray-400 hover:text-black py-3 px-1 text-sm font-bold transition-all" data-tab="publishing">Publishing</button>
-                    <button type="button" class="tab-button border-b-2 border-transparent text-gray-400 hover:text-black py-3 px-1 text-sm font-bold transition-all" data-tab="shortlinks">Share / Shortlinks</button>
-                </nav>
-                <div class="flex items-center gap-3">
-                    <a href="{{ route('admin.products.index') }}" class="text-xs font-bold text-gray-500 hover:text-black">Cancel</a>
-                    <button type="submit" form="edit-product-form" class="bg-black text-white px-6 py-2 rounded-lg text-xs font-bold hover:bg-gray-800 transition-all shadow-lg active:scale-95">Update Product</button>
+            {{-- ===== SOP HEADER ===== --}}
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="flex items-center gap-4 min-w-0">
+                    <a href="{{ route('admin.products.index') }}"
+                       class="w-10 h-10 rounded-xl bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors flex items-center justify-center shadow-sm shrink-0">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                    </a>
+                    @if($product->preview_image)
+                        <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="w-12 h-12 rounded-xl object-cover border border-gray-200 shrink-0">
+                    @endif
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h1 class="text-2xl font-black tracking-tight text-gray-900 truncate">{{ $product->name }}</h1>
+                            @if($product->is_active)
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-emerald-100 text-emerald-800">Active</span>
+                            @else
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-gray-100 text-gray-600">Draft</span>
+                            @endif
+                        </div>
+                        <p class="text-sm text-gray-500 mt-0.5 font-mono truncate">/{{ $product->slug }} · {{ $product->skus->count() }} {{ Str::plural('variant', $product->skus->count()) }}</p>
+                    </div>
                 </div>
+
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <a href="{{ url('/p/' . $product->slug) }}" target="_blank"
+                       class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm">
+                        View Storefront
+                    </a>
+                    <a href="{{ route('admin.products.index') }}"
+                       class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm">
+                        Cancel
+                    </a>
+                    <button type="submit" form="edit-product-form"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white rounded-xl text-xs font-bold hover:bg-black transition-colors shadow-sm">
+                        Update Product
+                    </button>
+                </div>
+            </div>
+
+            {{-- ===== SOP STICKY TAB BAR ===== --}}
+            <div class="sticky top-2 z-30 bg-white/95 backdrop-blur-md border border-gray-100 rounded-2xl p-2 shadow-sm">
+                <nav class="flex items-center gap-1.5 overflow-x-auto" aria-label="Tabs">
+                    <button type="button" class="tab-button px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all bg-gray-900 text-white shadow-sm" data-tab="info">Product Info</button>
+                    <button type="button" class="tab-button px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all text-gray-600 hover:bg-gray-50" data-tab="seo">SEO & AEO</button>
+                    <button type="button" class="tab-button px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all text-gray-600 hover:bg-gray-50" data-tab="organization">Organization</button>
+                    <button type="button" class="tab-button px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all text-gray-600 hover:bg-gray-50" data-tab="media">Media Gallery</button>
+                    <button type="button" class="tab-button px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all text-gray-600 hover:bg-gray-50" data-tab="skus">SKUs & Variants</button>
+                    <button type="button" class="tab-button px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all text-gray-600 hover:bg-gray-50" data-tab="publishing">Publishing</button>
+                    <button type="button" class="tab-button px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all text-gray-600 hover:bg-gray-50" data-tab="shortlinks">Share / Shortlinks</button>
+                </nav>
             </div>
 
             <!-- Tab Content: Product Info -->
             <div id="tab-info" class="tab-content flex flex-col gap-6">
                 <!-- Basic Info -->
-                <div class="bg-white rounded-lg shadow p-6">
-                    <h3 class="text-lg font-medium text-gray-900 mb-4">Basic Information</h3>
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6">
+                    <div class="mb-5 pb-4 border-b border-gray-100">
+                        <h3 class="text-base font-bold text-gray-900">Basic Information</h3>
+                        <p class="text-xs text-gray-500 mt-0.5">Core product title, URL slug, garment specifications, and rich descriptions.</p>
+                    </div>
 
-                    <div class="space-y-4">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700">Product Name</label>
-                            <input type="text" name="name" value="{{ old('name', $product->name) }}"
-                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-black focus:border-black sm:text-sm border p-2">
-                        </div>
-
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700">Slug</label>
-                            <input type="text" name="slug" id="slug" value="{{ old('slug', $product->slug) }}"
-                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-black focus:border-black sm:text-sm border p-2">
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-4">
+                    <div class="space-y-5">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-sm font-medium text-gray-700">Brand Name</label>
-                                <input type="text" name="brand_name" value="{{ old('brand_name', $product->brand_name) }}"
-                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-black focus:border-black sm:text-sm border p-2">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Product Name</label>
+                                <input type="text" name="name" value="{{ old('name', $product->name) }}"
+                                    class="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
                             </div>
-                            
+
                             <div>
-                                <label class="block text-sm font-medium text-gray-700">Size Chart</label>
-                                <select name="size_chart_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-black focus:border-black sm:text-sm border p-2">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">URL Slug</label>
+                                <input type="text" name="slug" id="slug" value="{{ old('slug', $product->slug) }}"
+                                    class="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Brand Name</label>
+                                <input type="text" name="brand_name" value="{{ old('brand_name', $product->brand_name) }}"
+                                    class="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Size Chart</label>
+                                <select name="size_chart_id" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white">
                                     <option value="">No Size Chart</option>
                                     @foreach($sizeCharts as $chart)
                                         <option value="{{ $chart->id }}" {{ old('size_chart_id', $product->sizeChart->first()->id ?? '') == $chart->id ? 'selected' : '' }}>
@@ -64,10 +104,10 @@
                                     @endforeach
                                 </select>
                             </div>
-                            
+
                             <div>
-                                <label class="block text-sm font-medium text-gray-700">Fit</label>
-                                <select name="fit_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-black focus:border-black sm:text-sm border p-2">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Fit</label>
+                                <select name="fit_id" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white">
                                     <option value="">No Fit</option>
                                     @foreach($fits as $fit)
                                         <option value="{{ $fit->id }}" {{ old('fit_id', $product->fit_id) == $fit->id ? 'selected' : '' }}>
@@ -78,8 +118,8 @@
                             </div>
 
                             <div>
-                                <label class="block text-sm font-medium text-gray-700">Fabric</label>
-                                <select name="fabric_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-black focus:border-black sm:text-sm border p-2">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Fabric</label>
+                                <select name="fabric_id" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white">
                                     <option value="">No Fabric</option>
                                     @foreach($fabrics as $fabric)
                                         <option value="{{ $fabric->id }}" {{ old('fabric_id', $product->fabric_id) == $fabric->id ? 'selected' : '' }}>
@@ -91,9 +131,9 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Short Description</label>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Short Description</label>
                             <div id="short-description-editor"
-                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-black focus:border-black sm:text-sm border p-2 bg-white min-h-[100px]">
+                                class="w-full border border-gray-200 rounded-xl p-2 bg-white min-h-[100px]">
                                 {!! old('short_description', $product->short_description) !!}
                             </div>
                             <textarea name="short_description"
@@ -101,9 +141,9 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Long Description (HTML Support)</label>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Long Description (HTML Support)</label>
                             <div id="long-description-editor"
-                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-black focus:border-black sm:text-sm border p-2 bg-white min-h-[200px]">
+                                class="w-full border border-gray-200 rounded-xl p-2 bg-white min-h-[200px]">
                                 {!! old('long_description', $product->long_description) !!}
                             </div>
                             <textarea name="long_description"
@@ -848,11 +888,11 @@
                 if (redirectInput) redirectInput.value = tabName;
 
                 tabButtons.forEach(btn => {
-                    btn.classList.remove('border-black', 'text-black');
-                    btn.classList.add('border-transparent', 'text-gray-500');
+                    btn.classList.remove('bg-gray-900', 'text-white', 'shadow-sm');
+                    btn.classList.add('text-gray-600', 'hover:bg-gray-50');
                     if (btn.dataset.tab === tabName) {
-                        btn.classList.remove('border-transparent', 'text-gray-500');
-                        btn.classList.add('border-black', 'text-black');
+                        btn.classList.remove('text-gray-600', 'hover:bg-gray-50');
+                        btn.classList.add('bg-gray-900', 'text-white', 'shadow-sm');
                     }
                 });
 

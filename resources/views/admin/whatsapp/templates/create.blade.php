@@ -156,16 +156,22 @@
                                     <div>
                                         <label class="block text-[10px] font-bold text-gray-500 mb-1">Button Type</label>
                                         <select x-model="btn.type" :name="'buttons['+index+'][type]'" class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 rounded-lg px-3 py-2 text-xs text-gray-900">
+                                            <option value="URL">Click to Visit Website / Shop (URL)</option>
+                                            <option value="PHONE_NUMBER">Click to Call (Phone Number)</option>
+                                            <option value="COPY_CODE">Copy Offer / Coupon Code</option>
                                             <option value="QUICK_REPLY">Quick Reply</option>
-                                            <option value="URL">Visit Website (URL)</option>
-                                            <option value="PHONE_NUMBER">Call Phone Number</option>
                                             <option value="OTP">Authentication (OTP - Copy Code)</option>
                                         </select>
                                     </div>
-                                    <div>
+                                    <div x-show="btn.type !== 'COPY_CODE'">
                                         <label class="block text-[10px] font-bold text-gray-500 mb-1">Button Text</label>
-                                        <input type="text" x-model="btn.text" :name="'buttons['+index+'][text]'" required
-                                            class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 rounded-lg px-3 py-2 text-xs text-gray-900" placeholder="e.g. Track Order">
+                                        <input type="text" x-model="btn.text" :name="'buttons['+index+'][text]'" :required="btn.type !== 'COPY_CODE'"
+                                            class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 rounded-lg px-3 py-2 text-xs text-gray-900" placeholder="e.g. Shop Now / Visit Website">
+                                    </div>
+                                    <div x-show="btn.type === 'COPY_CODE'" style="display: none;">
+                                        <label class="block text-[10px] font-bold text-gray-500 mb-1">Sample Coupon Code</label>
+                                        <input type="text" x-model="btn.coupon_code" :name="'buttons['+index+'][coupon_code]'" maxlength="15"
+                                            class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 rounded-lg px-3 py-2 text-xs font-mono text-gray-900" placeholder="e.g. DOPE20">
                                     </div>
                                 </div>
 
@@ -196,8 +202,41 @@
                     </div>
                 </div>
                 
-                {{-- Sidebar Cheat Sheet --}}
+                {{-- Sidebar: Live WhatsApp Preview + Dynamic Variables --}}
                 <div class="w-full lg:w-80 space-y-6">
+                    {{-- Live WhatsApp Preview --}}
+                    <div class="bg-[#EFEAE2] rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                        <div class="bg-[#075E54] text-white px-4 py-2.5 flex items-center gap-2.5">
+                            <div class="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center font-bold text-[11px]">DS</div>
+                            <div>
+                                <div class="text-xs font-bold">Dope Style</div>
+                                <div class="text-[10px] text-white/75">Template Preview</div>
+                            </div>
+                        </div>
+                        <div class="p-3.5">
+                            <div class="bg-white rounded-xl rounded-tl-sm shadow-sm overflow-hidden">
+                                <template x-if="headerType === 'IMAGE'">
+                                    <div class="h-32 bg-gray-100 flex items-center justify-center text-gray-400 text-xs border-b border-gray-100">
+                                        [Header Image Banner]
+                                    </div>
+                                </template>
+                                <div class="p-3 space-y-1.5">
+                                    <template x-if="headerType === 'TEXT' && headerText">
+                                        <div class="font-bold text-xs text-gray-900" x-text="headerText"></div>
+                                    </template>
+                                    <div class="text-xs text-gray-800 whitespace-pre-line leading-relaxed" x-text="bodyText || 'Your template message body will appear here...'"></div>
+                                </div>
+                                <template x-if="buttons.length > 0">
+                                    <div class="border-t border-gray-100 divide-y divide-gray-100 bg-gray-50/50">
+                                        <template x-for="(b, bIdx) in buttons" :key="bIdx">
+                                            <div class="py-2 px-3 text-center text-xs font-bold text-[#00A5F4]" x-text="b.type === 'COPY_CODE' ? ('Copy Offer Code (' + (b.coupon_code || 'CODE') + ')') : (b.text || b.type)"></div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="bg-blue-50 border border-blue-100 rounded-2xl p-5">
                         <h3 class="text-xs font-black uppercase tracking-widest text-blue-800 mb-3">Dynamic Variables</h3>
                         <p class="text-xs text-blue-900/80 mb-4">Use these variables in your template to inject real data automatically.</p>
@@ -281,7 +320,7 @@ document.addEventListener('alpine:init', () => {
 
         addButton() {
             if (this.buttons.length < 3) {
-                this.buttons.push({ type: 'QUICK_REPLY', text: '', url: '', phone_number: '' });
+                this.buttons.push({ type: 'URL', text: '', url: '', phone_number: '', coupon_code: '' });
             }
         },
 

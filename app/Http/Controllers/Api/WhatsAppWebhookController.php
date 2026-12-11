@@ -46,7 +46,7 @@ class WhatsAppWebhookController extends Controller
 
                 foreach ($payload['entry'] as $entry) {
                     foreach ($entry['changes'] as $change) {
-                        if (isset($change['value']['messaging_product']) && strtolower($change['value']['messaging_product']) === 'whatsapp') {
+                        if (! isset($change['value']['messaging_product']) || strtolower($change['value']['messaging_product']) === 'whatsapp') {
 
                             // Check if it's an incoming message
                             if (isset($change['value']['messages'])) {
@@ -61,6 +61,95 @@ class WhatsAppWebhookController extends Controller
                                 foreach ($messages as $message) {
                                     $customerPhone = $message['from'];
                                     app(WhatsAppService::class)->processIncomingMessage($message, $customerPhone, $customerName);
+
+                                    // DPDP Opt-Out Handling: if user replies STOP or UNSUBSCRIBE, revoke WhatsApp marketing consent
+                                    $incomingText = strtoupper(trim($message['text']['body'] ?? $message['button']['text'] ?? ''));
+                                    if (in_array($incomingText, ['STOP', 'UNSUBSCRIBE', 'STOP PROMOTIONS', 'OPTOUT', 'OPT OUT'], true)) {
+                                        $digits = preg_replace('/[^0-9]/', '', $customerPhone);
+                                        $last10 = strlen($digits) >= 10 ? substr($digits, -10) : $digits;
+                                        if ($last10) {
+                                            $users = \App\Models\User::where('phone', 'like', "%{$last10}")->get();
+                                            foreach ($users as $u) {
+                                                $prefs = is_array($u->marketing_preferences) ? $u->marketing_preferences : [];
+                                                $prefs['whatsapp'] = false;
+                                                $prefs['whatsapp_revoked_at'] = now()->toIso8601String();
+                                                $u->marketing_preferences = $prefs;
+                                                $u->save();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Check if it's a message delivery/read status update
+                            if (isset($change['value']['statuses']) && is_array($change['value']['statuses'])) {
+                                foreach ($change['value']['statuses'] as $statusObj) {
+                                    $wamid = $statusObj['id'] ?? null;
+                                    $statusVal = strtolower($statusObj['status'] ?? ''); // sent, delivered, read, failed
+                                    if (! $wamid || ! $statusVal) {
+                                        continue;
+                                    }
+
+                                    if ($statusVal === 'failed') {
+                                        \Illuminate\Support\Facades\Log::warning('WhatsApp Delivery Failed', [
+                                            'wamid' => $wamid,
+                                            'recipient' => $statusObj['recipient_id'] ?? null,
+                                            'errors' => $statusObj['errors'] ?? [],
+                                        ]);
+                                    }
+
+                                    // 1. Update WhatsappMessage status in chat log
+                                    \App\Models\WhatsappMessage::where('message_id', $wamid)->update([
+                                        'status' => $statusVal,
+                                    ]);
+
+                                    // 2. Update Campaign Recipient status & counters (prevent out-of-order downgrades)
+                                    $recipient = \App\Models\WhatsappCampaignRecipient::where('meta_message_id', $wamid)->first();
+                                    if ($recipient) {
+                                        $rank = [
+                                            'pending' => 0,
+                                            'sending' => 1,
+                                            'sent' => 2,
+                                            'delivered' => 3,
+                                            'read' => 4,
+                                        ];
+                                        $currentRank = $rank[$recipient->status] ?? 0;
+                                        $incomingRank = $rank[$statusVal] ?? null;
+
+                                        $updates = [];
+                                        if ($statusVal === 'failed') {
+                                            if ($currentRank < 3) {
+                                                $updates['status'] = 'failed';
+                                            }
+                                            $errObj = $statusObj['errors'][0] ?? [];
+                                            $errTitle = $errObj['title'] ?? ($errObj['message'] ?? 'Delivery failed');
+                                            $errDetails = $errObj['error_data']['details'] ?? '';
+                                            $errCode = $errObj['code'] ?? '';
+                                            $msg = trim(($errCode ? "(#{$errCode}) " : '') . $errTitle . ($errDetails ? " — {$errDetails}" : ''));
+                                            $updates['error_message'] = $msg;
+                                        } elseif ($incomingRank !== null && $incomingRank >= $currentRank) {
+                                            $updates['status'] = $statusVal;
+                                            if ($statusVal === 'sent' && ! $recipient->sent_at) {
+                                                $updates['sent_at'] = now();
+                                            } elseif ($statusVal === 'delivered' && ! $recipient->delivered_at) {
+                                                $updates['delivered_at'] = now();
+                                            } elseif ($statusVal === 'read') {
+                                                if (! $recipient->delivered_at) {
+                                                    $updates['delivered_at'] = now();
+                                                }
+                                                if (! $recipient->read_at) {
+                                                    $updates['read_at'] = now();
+                                                }
+                                            }
+                                        }
+
+                                        if (! empty($updates)) {
+                                            $recipient->update($updates);
+                                            if ($recipient->campaign) {
+                                                $recipient->campaign->refreshCounters();
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

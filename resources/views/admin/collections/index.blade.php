@@ -30,7 +30,7 @@
                 <thead class="bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase">
                     <tr>
                         <th class="px-6 py-4">Collection Title</th>
-                        <th class="px-6 py-4">URL Slug</th>
+                        <th class="px-6 py-4">Collection URL</th>
                         <th class="px-6 py-4 text-center">Visibility</th>
                         <th class="px-6 py-4 text-right">Actions</th>
                     </tr>
@@ -42,7 +42,19 @@
                                 <div class="font-bold text-gray-900 not-italic">{{ $collection->name }}</div>
                                 <div class="text-[10px] text-gray-400 mt-0.5">{{ Str::limit(strip_tags($collection->description), 50) ?: 'No description' }}</div>
                             </td>
-                            <td class="px-6 py-4 text-gray-500 font-mono text-xs">/{{ $collection->slug }}</td>
+                            <td class="px-6 py-4 not-italic">
+                                @php $collectionUrl = route('frontend.collection', $collection->slug); @endphp
+                                <div class="flex items-center gap-2">
+                                    <a href="{{ $collectionUrl }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs font-mono text-indigo-600 hover:text-indigo-800 hover:underline">
+                                        <span>/collection/{{ $collection->slug }}</span>
+                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                                    </a>
+                                    <button type="button" onclick="copyCollectionUrl(this, @js($collectionUrl))" title="Copy collection URL" class="p-1.5 rounded-md text-gray-400 hover:text-black hover:bg-gray-100 transition-colors">
+                                        <svg class="w-3.5 h-3.5 copy-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                                        <span class="hidden text-[10px] font-bold text-green-600 copied-label">Copied!</span>
+                                    </button>
+                                </div>
+                            </td>
                             <td class="px-6 py-4 text-center">
                                 @if($collection->is_active)
                                     <span class="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold uppercase rounded">Visible</span>
@@ -74,4 +86,18 @@
         </div>
     </div>
 </div>
+<script>
+function copyCollectionUrl(btn, url) {
+    navigator.clipboard.writeText(url).then(() => {
+        const icon = btn.querySelector('.copy-icon');
+        const label = btn.querySelector('.copied-label');
+        icon.classList.add('hidden');
+        label.classList.remove('hidden');
+        setTimeout(() => {
+            icon.classList.remove('hidden');
+            label.classList.add('hidden');
+        }, 1500);
+    });
+}
+</script>
 @endsection

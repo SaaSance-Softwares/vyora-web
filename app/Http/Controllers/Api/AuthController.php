@@ -90,6 +90,7 @@ class AuthController extends Controller
             'password' => 'required|string|min:8|max:128|confirmed',
             'has_consented_to_terms' => 'required|boolean|accepted',
             'has_consented_to_marketing' => 'nullable|boolean',
+            'marketing_preferences' => 'nullable|array',
         ]);
 
         $phone = $request->phone;

@@ -11,7 +11,7 @@
             <a href="{{ route('admin.collections.index') }}" class="text-sm text-gray-500 hover:text-black">Cancel</a>
         </div>
 
-        <form id="edit-collection-form" action="{{ route('admin.collections.update', $collection) }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-8">
+        <form id="edit-collection-form" action="{{ route('admin.collections.update', $collection) }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-8" onsubmit="const btn = document.getElementById('save-collection-btn'); if (btn) { btn.disabled = true; btn.querySelector('.btn-spinner')?.classList.remove('hidden'); const lbl = btn.querySelector('.btn-label'); if (lbl) lbl.textContent = 'Saving...'; }">
             @csrf @method('PUT')
 
             <div class="flex flex-col gap-6">
@@ -80,8 +80,8 @@
                                     <div class="flex items-center gap-3">
                                         <input type="hidden" name="products[]" value="{{ $product->id }}">
                                         <div class="w-10 h-10 bg-gray-50 rounded overflow-hidden">
-                                            @if($product->preview_image)
-                                                <img src="/{{ $product->preview_image }}" class="w-full h-full object-cover">
+                                            @if($product->image_url)
+                                                <img src="{{ $product->image_url }}" alt="{{ $product->name }}" class="w-full h-full object-cover">
                                             @endif
                                         </div>
                                         <span class="text-sm font-medium text-gray-900">{{ $product->name }}</span>
@@ -147,8 +147,12 @@
 
             @include('admin.partials.faqs-editor', ['model' => $collection])
             <div class="pt-6 border-t border-gray-100 flex justify-end">
-                <button type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors">
-                    Save Collection
+                <button id="save-collection-btn" type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+                    <svg class="btn-spinner hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <span class="btn-label">Save Collection</span>
                 </button>
             </div>
         </form>

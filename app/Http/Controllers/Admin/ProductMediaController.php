@@ -39,12 +39,7 @@ class ProductMediaController extends Controller
         // Move to backend
         $file->move($backendPath, $fileName);
 
-        try {
-            $image = Image::read($backendPath.'/'.$fileName);
-            $image->toWebp(85)->save($backendPath.'/'.$fileName);
-        } catch (\Exception $e) {
-            \Log::warning('WebP conversion failed: '.$e->getMessage());
-        }
+        $this->optimizeSavedWebp($backendPath.'/'.$fileName);
 
         $product->update(['preview_image' => "/{$relativePath}/{$fileName}"]);
 
@@ -123,12 +118,7 @@ class ProductMediaController extends Controller
             $fileName = time().'_'.pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME).'.webp';
             $file->move($backendPath, $fileName);
 
-            try {
-                $image = Image::read($backendPath.'/'.$fileName);
-                $image->toWebp(85)->save($backendPath.'/'.$fileName);
-            } catch (\Exception $e) {
-                \Log::warning('WebP conversion failed: '.$e->getMessage());
-            }
+            $this->optimizeSavedWebp($backendPath.'/'.$fileName);
         }
 
         ProductCategoryMasterImage::updateOrCreate(
@@ -253,14 +243,7 @@ class ProductMediaController extends Controller
                     // Save original first to backend
                     $file->move($backendPath, $fileName);
 
-                    // Optional WebP conversion
-                    try {
-                        $image = Image::read($backendPath.'/'.$fileName);
-                        $image->toWebp(85)->save($backendPath.'/'.$fileName);
-
-                    } catch (\Exception $e) {
-                        \Log::warning('WebP conversion failed: '.$e->getMessage());
-                    }
+                    $this->optimizeSavedWebp($backendPath.'/'.$fileName);
                 } catch (\Exception $e) {
                     \Log::error('Product media upload failed: '.$e->getMessage());
 
@@ -341,5 +324,20 @@ class ProductMediaController extends Controller
         }
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Downscale oversized product images to 900px max width and encode as WebP.
+     */
+    private function optimizeSavedWebp(string $filePath): void
+    {
+        try {
+            Image::read($filePath)
+                ->scaleDown(width: 900)
+                ->toWebp(80)
+                ->save($filePath);
+        } catch (\Exception $e) {
+            \Log::warning('WebP conversion failed: '.$e->getMessage());
+        }
     }
 }

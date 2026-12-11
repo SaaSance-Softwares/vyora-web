@@ -387,16 +387,21 @@
         </div>
 
         {{-- ── TYPOGRAPHY ────────────────────────────────── --}}
+        @php
+            $typographySettings = $themeSettings->get('typography', collect());
+            $headingFontFile = $typographySettings->where('key', 'heading_font_file')->first()->value ?? '';
+            $bodyFontFile = $typographySettings->where('key', 'body_font_file')->first()->value ?? '';
+        @endphp
         <div class="bg-white rounded-lg shadow p-6">
             <h3 class="text-lg font-semibold text-gray-900 mb-1">Typography</h3>
-            <p class="text-sm text-gray-500 mb-6">Choose fonts for headings and body text.</p>
+            <p class="text-sm text-gray-500 mb-6">Choose Google Fonts or upload self-hosted <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">.woff2</code> / <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">.woff</code> files for zero external font requests.</p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Heading Font</label>
                     <select name="heading_font" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-black">
                         @foreach($googleFonts as $font)
-                            <option value="{{ $font }}" {{ ($themeSettings->get('typography', collect())->where('key', 'heading_font')->first()->value ?? 'Inter') == $font ? 'selected' : '' }}>{{ $font }}</option>
+                            <option value="{{ $font }}" {{ ($typographySettings->where('key', 'heading_font')->first()->value ?? 'Inter') == $font ? 'selected' : '' }}>{{ $font }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -404,9 +409,45 @@
                     <label class="block text-sm font-medium text-gray-700 mb-1">Body Font</label>
                     <select name="body_font" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-black">
                         @foreach($googleFonts as $font)
-                            <option value="{{ $font }}" {{ ($themeSettings->get('typography', collect())->where('key', 'body_font')->first()->value ?? 'Open Sans') == $font ? 'selected' : '' }}>{{ $font }}</option>
+                            <option value="{{ $font }}" {{ ($typographySettings->where('key', 'body_font')->first()->value ?? 'Open Sans') == $font ? 'selected' : '' }}>{{ $font }}</option>
                         @endforeach
                     </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Self-Hosted Heading Font (.woff2 / .woff)</label>
+                    <input type="file" name="heading_font_file" accept=".woff2,.woff" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200">
+                    <p class="text-xs text-gray-500 mt-1">Recommended: <code>.woff2</code> (max 2 MB). Overrides Google Fonts for headings.</p>
+                    @error('heading_font_file')
+                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                    @enderror
+                    @if($headingFontFile)
+                        <div class="mt-2 flex items-center justify-between bg-gray-50 border border-gray-200 rounded px-3 py-1.5 text-xs">
+                            <span class="text-gray-700 truncate">Active: <code>{{ basename($headingFontFile) }}</code></span>
+                            <label class="inline-flex items-center gap-1.5 text-red-600 cursor-pointer shrink-0 ml-2">
+                                <input type="checkbox" name="remove_heading_font_file" value="1" class="rounded border-gray-300">
+                                Remove
+                            </label>
+                        </div>
+                    @endif
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Self-Hosted Body Font (.woff2 / .woff)</label>
+                    <input type="file" name="body_font_file" accept=".woff2,.woff" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200">
+                    <p class="text-xs text-gray-500 mt-1">Recommended: <code>.woff2</code> (max 2 MB). Overrides Google Fonts for body text.</p>
+                    @error('body_font_file')
+                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                    @enderror
+                    @if($bodyFontFile)
+                        <div class="mt-2 flex items-center justify-between bg-gray-50 border border-gray-200 rounded px-3 py-1.5 text-xs">
+                            <span class="text-gray-700 truncate">Active: <code>{{ basename($bodyFontFile) }}</code></span>
+                            <label class="inline-flex items-center gap-1.5 text-red-600 cursor-pointer shrink-0 ml-2">
+                                <input type="checkbox" name="remove_body_font_file" value="1" class="rounded border-gray-300">
+                                Remove
+                            </label>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>

@@ -21,3 +21,5 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('cart:abandoned-emails')->everyFifteenMinutes();
 Schedule::command('qikink:sync-orders')->everyTenMinutes();
 Schedule::command('qikink:push-orders')->everyMinute();
+Schedule::command('whatsapp:dispatch-campaigns')->everyMinute()->withoutOverlapping();
+Schedule::command('referrals:unlock-commissions')->hourly()->withoutOverlapping();

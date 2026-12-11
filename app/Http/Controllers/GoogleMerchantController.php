@@ -70,7 +70,7 @@ class GoogleMerchantController extends Controller
 
                     $groupId = (string) $product->id;
                     $name = trim((string) $product->name) ?: 'Product #'.$groupId;
-                    $description = trim(strip_tags((string) ($product->description ?: $product->short_description ?: $name)));
+                    $description = trim(strip_tags((string) ($product->short_description ?: $product->long_description ?: $name)));
                     $description = mb_substr($description !== '' ? $description : $name.' - Available at '.$storeName, 0, 4900);
                     $brand = trim((string) $product->brand_name) ?: $storeName;
                     $link = $appUrl.'/product/'.rawurlencode($slug);

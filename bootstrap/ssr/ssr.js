@@ -1,18 +1,48 @@
+var __defProp = Object.defineProperty;
+var __defProps = Object.defineProperties;
+var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
+var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __propIsEnum = Object.prototype.propertyIsEnumerable;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __spreadValues = (a, b) => {
+  for (var prop in b || (b = {}))
+    if (__hasOwnProp.call(b, prop))
+      __defNormalProp(a, prop, b[prop]);
+  if (__getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(b)) {
+      if (__propIsEnum.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    }
+  return a;
+};
+var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
+var __objRest = (source, exclude) => {
+  var target = {};
+  for (var prop in source)
+    if (__hasOwnProp.call(source, prop) && exclude.indexOf(prop) < 0)
+      target[prop] = source[prop];
+  if (source != null && __getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(source)) {
+      if (exclude.indexOf(prop) < 0 && __propIsEnum.call(source, prop))
+        target[prop] = source[prop];
+    }
+  return target;
+};
 import { jsxs, jsx, Fragment } from "react/jsx-runtime";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import axios from "axios";
-import React, { useState, useRef, useEffect, useCallback, Suspense, useMemo, useId } from "react";
-import { Link, usePage, router, useForm, Head, useRemember, createInertiaApp } from "@inertiajs/react";
-import { ChevronDown, Search, User, ArrowRight, LogOut, Lock, MapPin, Package, Gift, Shield, ChevronRight, Wallet, AlertCircle, Check, EyeOff, Eye, Plus, Pencil, Trash2, Minus, Star, StarHalf, Mail, Phone, Sparkles, ShoppingBag, Heart, X, RefreshCcw, RotateCcw, Loader2, SlidersHorizontal, Filter, Tag, Ticket, CheckCircle, Truck, CreditCard, Zap, Smartphone, History, LayoutGrid, Clock, Copy, MessageCircle, TrendingUp, TrendingDown, Share2, BarChart2, Ruler, ChevronUp, ShieldCheck, Camera, Calendar, PhoneCall, Home as Home$1, Menu, Landmark, Settings, Cookie, ArrowLeft } from "lucide-react";
-import clsx$1, { clsx } from "clsx";
+import React, { useState, useRef, useEffect, useCallback, Suspense, useMemo, useId, lazy } from "react";
+import { usePage, Link, router, useForm, Head, useRemember, createInertiaApp } from "@inertiajs/react";
+import { ChevronDown, Search, Share2, Gift, Check, Copy, Link2, IndianRupee, Clock, MousePointerClick, ShoppingBag, Tag, ShieldAlert, ExternalLink, User, ArrowRight, LogOut, Lock, MapPin, Package, Shield, ChevronRight, Wallet, AlertCircle, EyeOff, Eye, Plus, Pencil, Trash2, Minus, Star, StarHalf, Mail, Phone, Sparkles, Heart, X, RefreshCcw, RotateCcw, Loader2, SlidersHorizontal, Filter, Ticket, Home as Home$1, ChevronUp, CheckCircle, Truck, CreditCard, Zap, Smartphone, History, LayoutGrid, MessageCircle, BarChart2, Ruler, RefreshCw, ShieldCheck, Camera, TrendingUp, Calendar, PhoneCall, Menu } from "lucide-react";
+import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation, Pagination, Autoplay } from "swiper/modules";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
-import { ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, Line } from "recharts";
 import createServer from "@inertiajs/react/server";
 import { renderToString } from "react-dom/server";
 const api = axios.create({
@@ -23,6 +53,136 @@ const api = axios.create({
   },
   withCredentials: true
 });
+function setBrowserCookie(name, value, days = 30) {
+  if (typeof document === "undefined") return;
+  const expires = new Date(Date.now() + days * 864e5).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+}
+function getOrInitVisitorToken() {
+  if (typeof window === "undefined") return "";
+  try {
+    const existing = localStorage.getItem("vyora_visitor_token");
+    if (existing) {
+      setBrowserCookie("vyora_visitor_token", existing, 365);
+      return existing;
+    }
+    const token = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "v_" + Math.random().toString(36).substring(2) + Date.now().toString(36);
+    localStorage.setItem("vyora_visitor_token", token);
+    setBrowserCookie("vyora_visitor_token", token, 365);
+    return token;
+  } catch (e) {
+    return "";
+  }
+}
+const useUserActivityStore = create()(
+  persist(
+    (set, get) => ({
+      visitorToken: getOrInitVisitorToken(),
+      viewedProductIds: [],
+      cartProductIds: [],
+      trackView: (productId, skuId, metadata) => {
+        if (!productId) return;
+        const token = get().visitorToken || getOrInitVisitorToken();
+        const updatedViews = [
+          productId,
+          ...get().viewedProductIds.filter((id) => id !== productId)
+        ].slice(0, 30);
+        set({ visitorToken: token, viewedProductIds: updatedViews });
+        setBrowserCookie("vyora_recent_views", JSON.stringify(updatedViews.slice(0, 15)), 30);
+        api.post("/api/user-activity/track", {
+          visitor_token: token,
+          product_id: productId,
+          sku_id: skuId,
+          action: "view",
+          metadata
+        }).catch(() => {
+        });
+      },
+      trackAddToCart: (productId, skuId, metadata) => {
+        if (!productId) return;
+        const token = get().visitorToken || getOrInitVisitorToken();
+        const updatedCartIds = [
+          productId,
+          ...get().cartProductIds.filter((id) => id !== productId)
+        ].slice(0, 30);
+        const updatedViews = [
+          productId,
+          ...get().viewedProductIds.filter((id) => id !== productId)
+        ].slice(0, 30);
+        set({
+          visitorToken: token,
+          cartProductIds: updatedCartIds,
+          viewedProductIds: updatedViews
+        });
+        setBrowserCookie("vyora_recent_views", JSON.stringify(updatedViews.slice(0, 15)), 30);
+        api.post("/api/user-activity/track", {
+          visitor_token: token,
+          product_id: productId,
+          sku_id: skuId,
+          action: "add_to_cart",
+          metadata
+        }).catch(() => {
+        });
+      },
+      trackRemoveFromCart: (productId) => {
+        if (!productId) return;
+        const token = get().visitorToken || getOrInitVisitorToken();
+        const updatedCartIds = get().cartProductIds.filter((id) => id !== productId);
+        set({ cartProductIds: updatedCartIds });
+        api.post("/api/user-activity/track", {
+          visitor_token: token,
+          product_id: productId,
+          action: "remove_from_cart"
+        }).catch(() => {
+        });
+      },
+      trackPurchase: (productIds) => {
+        const token = get().visitorToken || getOrInitVisitorToken();
+        const remainingCart = get().cartProductIds.filter((id) => !productIds.includes(id));
+        set({ cartProductIds: remainingCart });
+        productIds.forEach((pid) => {
+          api.post("/api/user-activity/track", {
+            visitor_token: token,
+            product_id: pid,
+            action: "purchase"
+          }).catch(() => {
+          });
+        });
+      },
+      syncWithServer: async () => {
+        var _a;
+        try {
+          const state = get();
+          const token = state.visitorToken || getOrInitVisitorToken();
+          const res = await api.post("/api/user-activity/sync", {
+            visitor_token: token,
+            viewed_ids: state.viewedProductIds,
+            cart_ids: state.cartProductIds
+          });
+          if ((_a = res.data) == null ? void 0 : _a.viewed_ids) {
+            const mergedViews = Array.from(
+              /* @__PURE__ */ new Set([...res.data.viewed_ids, ...state.viewedProductIds])
+            ).slice(0, 30);
+            const mergedCart = Array.from(
+              /* @__PURE__ */ new Set([...res.data.cart_ids || [], ...state.cartProductIds])
+            ).slice(0, 30);
+            set({
+              visitorToken: token,
+              viewedProductIds: mergedViews,
+              cartProductIds: mergedCart
+            });
+            setBrowserCookie("vyora_recent_views", JSON.stringify(mergedViews.slice(0, 15)), 30);
+          }
+        } catch (e) {
+        }
+      }
+    }),
+    {
+      name: "vyora-user-activity",
+      storage: createJSONStorage(() => localStorage)
+    }
+  )
+);
 let syncTimeout$1;
 const useCartStore = create()(
   persist(
@@ -65,25 +225,44 @@ const useCartStore = create()(
         }
       },
       addItem: (newItem) => set((state) => {
+        if (newItem.productId) {
+          useUserActivityStore.getState().trackAddToCart(newItem.productId, newItem.skuId, {
+            name: newItem.name,
+            slug: newItem.slug,
+            price: newItem.price,
+            variant: newItem.variant
+          });
+        }
         const existing = state.items.find((i) => i.skuId === newItem.skuId);
         if (existing) {
           return {
             items: state.items.map(
-              (i) => i.skuId === newItem.skuId ? { ...i, quantity: i.quantity + newItem.quantity, price: newItem.price, mrp: newItem.mrp } : i
+              (i) => i.skuId === newItem.skuId ? __spreadProps(__spreadValues({}, i), { quantity: i.quantity + newItem.quantity, price: newItem.price, mrp: newItem.mrp }) : i
             )
           };
         }
         return { items: [...state.items, newItem] };
       }),
-      removeItem: (skuId) => set((state) => ({
-        items: state.items.filter((i) => i.skuId !== skuId)
-      })),
+      removeItem: (skuId) => set((state) => {
+        const removed = state.items.find((i) => i.skuId === skuId);
+        const remaining = state.items.filter((i) => i.skuId !== skuId);
+        if ((removed == null ? void 0 : removed.productId) && !remaining.some((i) => i.productId === removed.productId)) {
+          useUserActivityStore.getState().trackRemoveFromCart(removed.productId);
+        }
+        return { items: remaining };
+      }),
       updateQuantity: (skuId, quantity) => set((state) => ({
         items: state.items.map(
-          (i) => i.skuId === skuId ? { ...i, quantity } : i
+          (i) => i.skuId === skuId ? __spreadProps(__spreadValues({}, i), { quantity }) : i
         )
       })),
-      clearCart: () => set({ items: [], appliedCoupon: null }),
+      clearCart: () => set((state) => {
+        const purchasedProductIds = Array.from(new Set(state.items.map((i) => i.productId).filter(Boolean)));
+        if (purchasedProductIds.length > 0) {
+          useUserActivityStore.getState().trackPurchase(purchasedProductIds);
+        }
+        return { items: [], appliedCoupon: null };
+      }),
       total: () => {
         return get().items.reduce((sum, item) => sum + item.price * item.quantity, 0);
       }
@@ -115,7 +294,7 @@ const useWishlistStore = create()(
         const existing = state.items.find((i) => i.productId === newItem.productId);
         if (existing) return state;
         return {
-          items: [{ ...newItem, addedAt: (/* @__PURE__ */ new Date()).toISOString() }, ...state.items]
+          items: [__spreadProps(__spreadValues({}, newItem), { addedAt: (/* @__PURE__ */ new Date()).toISOString() }), ...state.items]
         };
       }),
       removeItem: (productId) => set((state) => ({
@@ -173,6 +352,7 @@ const useAuthStore = create()(
         api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
         useCartStore.getState().fetchFromServer(true);
         useWishlistStore.getState().fetchFromServer(true);
+        useUserActivityStore.getState().syncWithServer();
       },
       logout: () => {
         set({ token: null, user: null });
@@ -188,6 +368,7 @@ const useAuthStore = create()(
           set({ user: res.data });
           useCartStore.getState().fetchFromServer(false);
           useWishlistStore.getState().fetchFromServer(false);
+          useUserActivityStore.getState().syncWithServer();
         } catch (error) {
           set({ token: null, user: null });
         }
@@ -208,7 +389,8 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    var _a;
+    if (((_a = error.response) == null ? void 0 : _a.status) === 401) {
       useAuthStore.getState().logout();
     }
     return Promise.reject(error);
@@ -439,6 +621,1162 @@ function formatPrice(price) {
     maximumFractionDigits: 0
   }).format(num);
 }
+function ReferEarnSection() {
+  var _a, _b, _c, _d, _e, _f, _g, _h;
+  const { settings: pageSettings } = usePage().props;
+  const storeName = (pageSettings == null ? void 0 : pageSettings.store_name) || "Vyora";
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(null);
+  const getInitialMainTab = () => {
+    if (typeof window !== "undefined") {
+      const s = new URLSearchParams(window.location.search).get("section");
+      if (s === "mini-store" || s === "payout-details" || s === "earnings") {
+        return s;
+      }
+    }
+    return "earnings";
+  };
+  const [mainTab, setMainTab] = useState(getInitialMainTab);
+  const [historyTab, setHistoryTab] = useState("commissions");
+  const [redeemAmount, setRedeemAmount] = useState("");
+  const [rewardType, setRewardType] = useState("cashout");
+  const [payoutMethod, setPayoutMethod] = useState("upi");
+  const [payoutForm, setPayoutForm] = useState({
+    upi_id: "",
+    bank_account_name: "",
+    bank_account_number: "",
+    bank_ifsc: "",
+    bank_name: ""
+  });
+  const [savingPayout, setSavingPayout] = useState(false);
+  const [editingCode, setEditingCode] = useState(false);
+  const [customCode, setCustomCode] = useState("");
+  const [codeCheck, setCodeCheck] = useState({
+    checking: false,
+    available: null,
+    message: null
+  });
+  const [savingCode, setSavingCode] = useState(false);
+  const [miniStoreForm, setMiniStoreForm] = useState({
+    store_title: "",
+    store_bio: "",
+    mini_store_enabled: true,
+    category_ids: [],
+    product_ids: []
+  });
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [bannerFile, setBannerFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState(null);
+  const [bannerPreview, setBannerPreview] = useState(null);
+  const [storeOptions, setStoreOptions] = useState({ loaded: false, categories: [], products: [] });
+  const [productSearch, setProductSearch] = useState("");
+  const [savingMiniStore, setSavingMiniStore] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const loadDashboard = async () => {
+    var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i, _j;
+    setLoading(true);
+    try {
+      const res = await api.get("/api/referrals/dashboard");
+      setData(res.data);
+      if ((_a2 = res.data) == null ? void 0 : _a2.referral_code) {
+        setCustomCode(res.data.referral_code);
+      }
+      if ((_b2 = res.data) == null ? void 0 : _b2.mini_store) {
+        setMiniStoreForm({
+          store_title: res.data.mini_store.store_title || "",
+          store_bio: res.data.mini_store.store_bio || "",
+          mini_store_enabled: Boolean(res.data.mini_store.enabled),
+          category_ids: res.data.mini_store.category_ids || [],
+          product_ids: res.data.mini_store.product_ids || []
+        });
+        setAvatarPreview(res.data.mini_store.avatar_url || null);
+        setBannerPreview(res.data.mini_store.banner_url || null);
+      }
+      if ((_c2 = res.data) == null ? void 0 : _c2.payout_details) {
+        setPayoutForm({
+          upi_id: res.data.payout_details.upi_id || "",
+          bank_account_name: res.data.payout_details.bank_account_name || "",
+          bank_account_number: res.data.payout_details.bank_account_number || "",
+          bank_ifsc: res.data.payout_details.bank_ifsc || "",
+          bank_name: res.data.payout_details.bank_name || ""
+        });
+      }
+      if (((_e2 = (_d2 = res.data) == null ? void 0 : _d2.stats) == null ? void 0 : _e2.available_balance) >= ((_g2 = (_f2 = res.data) == null ? void 0 : _f2.settings) == null ? void 0 : _g2.payout_threshold)) {
+        setRedeemAmount(String(Math.floor(res.data.stats.available_balance)));
+      } else if ((_i = (_h2 = res.data) == null ? void 0 : _h2.settings) == null ? void 0 : _i.payout_threshold) {
+        setRedeemAmount(String(res.data.settings.payout_threshold));
+      }
+      if ((_j = res.data) == null ? void 0 : _j.settings) {
+        if (res.data.settings.allow_cashout) {
+          setRewardType("cashout");
+        } else if (res.data.settings.allow_gift_card) {
+          setRewardType("gift_card");
+        } else if (res.data.settings.allow_coupon) {
+          setRewardType("coupon");
+        }
+      }
+    } catch (e) {
+      setFeedback({ type: "error", text: "Unable to load Refer & Earn details." });
+    } finally {
+      setLoading(false);
+    }
+  };
+  const handleMainTabChange = (tab) => {
+    setMainTab(tab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("section", tab);
+      window.history.replaceState({}, "", url.toString());
+    }
+    if (tab === "mini-store") {
+      loadMiniStoreOptions();
+    }
+  };
+  useEffect(() => {
+    loadDashboard();
+    if (mainTab === "mini-store") {
+      loadMiniStoreOptions();
+    }
+  }, []);
+  const copyText = (text, codeKey) => {
+    navigator.clipboard.writeText(text);
+    if (codeKey) {
+      setCopiedCode(codeKey);
+      setTimeout(() => setCopiedCode(null), 2e3);
+    } else {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2e3);
+    }
+  };
+  const handleAcceptInvite = async () => {
+    var _a2, _b2;
+    setActionLoading(true);
+    setFeedback(null);
+    try {
+      const res = await api.post("/api/referrals/accept-invite");
+      setFeedback({ type: "success", text: res.data.message || "Referral link activated!" });
+      await loadDashboard();
+    } catch (err) {
+      setFeedback({ type: "error", text: ((_b2 = (_a2 = err.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Could not accept invite." });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+  const handleRequestAccess = async (e) => {
+    var _a2, _b2;
+    if (e) e.preventDefault();
+    const trimmed = customCode.trim().toUpperCase();
+    if (trimmed.length > 0 && (trimmed.length < 4 || trimmed.length > 20 || !/^[A-Z0-9_-]+$/.test(trimmed))) {
+      setCodeCheck({
+        checking: false,
+        available: false,
+        message: "Referral code must be 4–20 characters (letters, numbers, - and _ only)."
+      });
+      return;
+    }
+    setActionLoading(true);
+    setFeedback(null);
+    try {
+      const res = await api.post("/api/referrals/request-access", {
+        code: trimmed || void 0
+      });
+      setFeedback({ type: "success", text: res.data.message || "Application submitted!" });
+      await loadDashboard();
+    } catch (err) {
+      setFeedback({ type: "error", text: ((_b2 = (_a2 = err.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Could not submit request." });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+  const handleCodeInputChange = (value) => {
+    const sanitized = value.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    setCustomCode(sanitized);
+    if (sanitized.length > 0 && sanitized.length < 4) {
+      setCodeCheck({ checking: false, available: false, message: "Must be at least 4 characters (4–20 chars)." });
+    } else {
+      setCodeCheck({ checking: false, available: null, message: null });
+    }
+  };
+  const handleCheckCodeAvailability = async () => {
+    var _a2, _b2, _c2, _d2;
+    const trimmed = customCode.trim().toUpperCase();
+    if (trimmed.length < 4 || trimmed.length > 20) {
+      setCodeCheck({ checking: false, available: false, message: "Referral code must be 4 to 20 characters." });
+      return;
+    }
+    if (!/^[A-Z0-9_-]+$/.test(trimmed)) {
+      setCodeCheck({ checking: false, available: false, message: "Only letters, numbers, - and _ are allowed." });
+      return;
+    }
+    setCodeCheck({ checking: true, available: null, message: null });
+    try {
+      const res = await api.get(`/api/referrals/check-code?code=${encodeURIComponent(trimmed)}`);
+      setCodeCheck({
+        checking: false,
+        available: Boolean((_a2 = res.data) == null ? void 0 : _a2.available),
+        message: ((_b2 = res.data) == null ? void 0 : _b2.message) || null
+      });
+    } catch (err) {
+      setCodeCheck({
+        checking: false,
+        available: false,
+        message: ((_d2 = (_c2 = err.response) == null ? void 0 : _c2.data) == null ? void 0 : _d2.message) || "Unable to check availability."
+      });
+    }
+  };
+  const handleSaveCustomCode = async (e) => {
+    var _a2, _b2;
+    e.preventDefault();
+    if (!codeCheck.available) return;
+    setSavingCode(true);
+    setFeedback(null);
+    try {
+      const res = await api.post("/api/referrals/update-code", { code: customCode });
+      setFeedback({ type: "success", text: res.data.message || "Referral code updated!" });
+      setEditingCode(false);
+      setCodeCheck({ checking: false, available: null, message: null });
+      await loadDashboard();
+    } catch (err) {
+      setCodeCheck({
+        checking: false,
+        available: false,
+        message: ((_b2 = (_a2 = err.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Could not update referral code."
+      });
+    } finally {
+      setSavingCode(false);
+    }
+  };
+  const loadMiniStoreOptions = async () => {
+    var _a2, _b2, _c2, _d2;
+    if (storeOptions.loaded) return;
+    try {
+      const res = await api.get("/api/referrals/mini-store/options");
+      setStoreOptions({
+        loaded: true,
+        categories: ((_a2 = res.data) == null ? void 0 : _a2.categories) || [],
+        products: ((_c2 = (_b2 = res.data) == null ? void 0 : _b2.products) == null ? void 0 : _c2.data) || ((_d2 = res.data) == null ? void 0 : _d2.products) || []
+      });
+    } catch (e) {
+      setFeedback({ type: "error", text: "Unable to load categories and products." });
+    }
+  };
+  const toggleCategory = (id) => {
+    setMiniStoreForm((prev) => __spreadProps(__spreadValues({}, prev), {
+      category_ids: prev.category_ids.includes(id) ? prev.category_ids.filter((c) => c !== id) : [...prev.category_ids, id]
+    }));
+  };
+  const toggleProduct = (id) => {
+    setMiniStoreForm((prev) => __spreadProps(__spreadValues({}, prev), {
+      product_ids: prev.product_ids.includes(id) ? prev.product_ids.filter((p) => p !== id) : [...prev.product_ids, id]
+    }));
+  };
+  const handleSaveMiniStore = async (e) => {
+    var _a2, _b2;
+    e.preventDefault();
+    setSavingMiniStore(true);
+    setFeedback(null);
+    try {
+      const fd = new FormData();
+      fd.append("store_title", miniStoreForm.store_title);
+      fd.append("store_bio", miniStoreForm.store_bio);
+      fd.append("mini_store_enabled", miniStoreForm.mini_store_enabled ? "1" : "0");
+      miniStoreForm.category_ids.forEach((id) => fd.append("category_ids[]", String(id)));
+      miniStoreForm.product_ids.forEach((id) => fd.append("product_ids[]", String(id)));
+      if (avatarFile) fd.append("avatar", avatarFile);
+      if (bannerFile) fd.append("banner", bannerFile);
+      const res = await api.post("/api/referrals/mini-store", fd, {
+        headers: { "Content-Type": "multipart/form-data" }
+      });
+      setFeedback({ type: "success", text: res.data.message || "Mini Store saved!" });
+      setAvatarFile(null);
+      setBannerFile(null);
+      await loadDashboard();
+    } catch (err) {
+      setFeedback({ type: "error", text: ((_b2 = (_a2 = err.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Could not save Mini Store." });
+    } finally {
+      setSavingMiniStore(false);
+    }
+  };
+  const handleSavePayoutDetails = async (e) => {
+    var _a2, _b2;
+    e.preventDefault();
+    setSavingPayout(true);
+    setFeedback(null);
+    try {
+      const res = await api.post("/api/referrals/payout-details", payoutForm);
+      setFeedback({ type: "success", text: res.data.message || "Payout details saved!" });
+      await loadDashboard();
+    } catch (err) {
+      setFeedback({ type: "error", text: ((_b2 = (_a2 = err.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Could not save payout details." });
+    } finally {
+      setSavingPayout(false);
+    }
+  };
+  const handleRedeem = async (e) => {
+    var _a2, _b2, _c2;
+    e.preventDefault();
+    setActionLoading(true);
+    setFeedback(null);
+    try {
+      const res = await api.post("/api/referrals/redeem", {
+        amount: Number(redeemAmount),
+        reward_type: rewardType,
+        payout_method: rewardType === "cashout" ? payoutMethod : void 0
+      });
+      setFeedback({
+        type: "success",
+        text: res.data.message,
+        code: ((_a2 = res.data.redemption) == null ? void 0 : _a2.reward_code) || void 0
+      });
+      await loadDashboard();
+    } catch (err) {
+      setFeedback({ type: "error", text: ((_c2 = (_b2 = err.response) == null ? void 0 : _b2.data) == null ? void 0 : _c2.message) || "Redemption failed." });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+  if (loading) {
+    return /* @__PURE__ */ jsx("div", { className: "py-12 flex justify-center", children: /* @__PURE__ */ jsx("div", { className: "w-6 h-6 border-2 border-gray-300 border-t-black rounded-full animate-spin" }) });
+  }
+  if (!data || !data.program_enabled) {
+    return /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl border border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.04)] overflow-hidden", children: [
+      /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3 px-6 py-4 border-b border-gray-50", children: [
+        /* @__PURE__ */ jsx("div", { className: "w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center", children: /* @__PURE__ */ jsx(Share2, { className: "w-4 h-4 text-gray-700" }) }),
+        /* @__PURE__ */ jsx("h2", { className: "text-sm font-bold text-gray-900 uppercase tracking-wider", children: "Refer & Earn" })
+      ] }),
+      /* @__PURE__ */ jsx("div", { className: "px-6 py-10 text-center", children: /* @__PURE__ */ jsx("p", { className: "text-sm font-medium text-gray-500", children: "The Refer & Earn program is currently paused." }) })
+    ] });
+  }
+  const rateText = data.settings.commission_type === "flat" ? `₹${data.settings.commission_value} per qualifying order` : `${data.settings.commission_value}% commission on every referred order`;
+  if (!data.enrolled) {
+    return /* @__PURE__ */ jsxs("div", { className: "space-y-6", children: [
+      feedback && /* @__PURE__ */ jsx("div", { className: `px-4 py-3 rounded-xl text-sm font-medium ${feedback.type === "success" ? "bg-emerald-50 text-emerald-800 border border-emerald-200" : "bg-red-50 text-red-800 border border-red-200"}`, children: feedback.text }),
+      /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl border border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.04)] overflow-hidden", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3 px-6 py-4 border-b border-gray-50", children: [
+          /* @__PURE__ */ jsx("div", { className: "w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center", children: /* @__PURE__ */ jsx(Share2, { className: "w-4 h-4 text-gray-700" }) }),
+          /* @__PURE__ */ jsx("h2", { className: "text-sm font-bold text-gray-900 uppercase tracking-wider", children: "Refer & Earn" })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "px-6 py-6", children: [
+          /* @__PURE__ */ jsx("h3", { className: "text-lg font-bold text-gray-900 mb-1.5", children: "Share Your Style, Earn Rewards" }),
+          /* @__PURE__ */ jsxs("p", { className: "text-sm text-gray-500 max-w-xl mb-6", children: [
+            "Earn ",
+            /* @__PURE__ */ jsx("strong", { className: "text-gray-900", children: rateText }),
+            " when friends shop through your personal referral link. Once their order passes the ",
+            data.settings.return_window_days,
+            "-day return window and you reach ₹",
+            data.settings.payout_threshold,
+            ", convert your earnings into a Gift Card, Coupon, or UPI/Bank Cashout."
+          ] }),
+          /* @__PURE__ */ jsxs("form", { onSubmit: handleRequestAccess, className: "max-w-xl space-y-4", children: [
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5", children: "Choose Your Referral Name / Code (One-Time)" }),
+              /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row gap-2", children: [
+                /* @__PURE__ */ jsx(
+                  "input",
+                  {
+                    type: "text",
+                    value: customCode,
+                    onChange: (e) => handleCodeInputChange(e.target.value),
+                    minLength: 4,
+                    maxLength: 20,
+                    pattern: "[A-Za-z0-9_-]{4,20}",
+                    placeholder: "e.g. KARAN_24 (optional, 4-20 chars)",
+                    className: "flex-1 px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-gray-900 placeholder:text-gray-400 text-sm font-mono uppercase focus:outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900"
+                  }
+                ),
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: handleCheckCodeAvailability,
+                    disabled: codeCheck.checking || customCode.length < 4,
+                    className: "px-4 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 text-xs font-bold uppercase tracking-wider rounded-xl transition disabled:opacity-50 shrink-0",
+                    children: codeCheck.checking ? "Checking..." : "Check Availability"
+                  }
+                )
+              ] }),
+              codeCheck.message && /* @__PURE__ */ jsx("p", { className: `text-xs font-medium mt-1.5 ${codeCheck.available ? "text-emerald-600" : "text-rose-600"}`, children: codeCheck.message }),
+              /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-400 mt-1.5", children: "4–20 characters (letters, numbers, - and _). Once set, it is permanently locked." })
+            ] }),
+            /* @__PURE__ */ jsx(
+              "button",
+              {
+                type: "submit",
+                disabled: actionLoading || customCode.trim().length > 0 && codeCheck.available === false,
+                className: "px-6 py-2.5 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-gray-800 transition-all disabled:opacity-50 active:scale-[0.98]",
+                children: actionLoading ? "Submitting..." : "Request Referral Access"
+              }
+            )
+          ] })
+        ] })
+      ] })
+    ] });
+  }
+  if (data.status === "invited") {
+    return /* @__PURE__ */ jsxs("div", { className: "bg-blue-50 border border-blue-200 rounded-2xl p-6 space-y-4", children: [
+      /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 text-blue-900 font-bold text-lg", children: [
+        /* @__PURE__ */ jsx(Gift, { className: "w-5 h-5" }),
+        " You're Invited to Vyora Refer & Earn!"
+      ] }),
+      /* @__PURE__ */ jsxs("p", { className: "text-sm text-blue-800", children: [
+        "Accept your invite to activate your personal referral link and start earning ",
+        rateText,
+        "."
+      ] }),
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          onClick: handleAcceptInvite,
+          disabled: actionLoading,
+          className: "px-6 py-2.5 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-gray-800 transition disabled:opacity-50",
+          children: actionLoading ? "Activating..." : "Accept & Activate My Link"
+        }
+      )
+    ] });
+  }
+  if (data.status === "pending") {
+    return /* @__PURE__ */ jsxs("div", { className: "bg-amber-50 border border-amber-200 rounded-2xl p-6", children: [
+      /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-amber-900", children: "Application Under Review" }),
+      /* @__PURE__ */ jsx("p", { className: "text-sm text-amber-800 mt-1", children: "Your Refer & Earn request has been received. Our team will review and activate your referral link shortly." })
+    ] });
+  }
+  if (data.status === "suspended") {
+    return /* @__PURE__ */ jsxs("div", { className: "bg-red-50 border border-red-200 rounded-2xl p-6", children: [
+      /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-red-900", children: "Referral Account Suspended" }),
+      /* @__PURE__ */ jsx("p", { className: "text-sm text-red-800 mt-1", children: "Your referral privileges are currently paused. Please contact support for assistance." })
+    ] });
+  }
+  const stats = data.stats;
+  const remainingToThreshold = Math.max(0, stats.payout_threshold - stats.available_balance);
+  const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(`Check out Vyora! Shop using my link: ${data.tracking_url}`)}`;
+  return /* @__PURE__ */ jsxs("div", { className: "space-y-6", children: [
+    feedback && /* @__PURE__ */ jsxs("div", { className: `px-4 py-3 rounded-xl text-sm font-medium flex flex-wrap items-center justify-between gap-2 ${feedback.type === "success" ? "bg-emerald-50 text-emerald-800 border border-emerald-200" : "bg-red-50 text-red-800 border border-red-200"}`, children: [
+      /* @__PURE__ */ jsx("span", { children: feedback.text }),
+      feedback.code && /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => copyText(feedback.code, "feedback"),
+          className: "inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-700 text-white text-xs font-bold rounded-lg",
+          children: [
+            /* @__PURE__ */ jsx("code", { children: feedback.code }),
+            copiedCode === "feedback" ? /* @__PURE__ */ jsx(Check, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ jsx(Copy, { className: "w-3.5 h-3.5" })
+          ]
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center gap-2 bg-gray-100 p-1 rounded-xl w-fit", children: [
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => handleMainTabChange("earnings"),
+          className: `px-4 py-2 rounded-lg text-xs font-bold transition ${mainTab === "earnings" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`,
+          children: "Earnings & Referrals"
+        }
+      ),
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => handleMainTabChange("mini-store"),
+          className: `px-4 py-2 rounded-lg text-xs font-bold transition ${mainTab === "mini-store" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`,
+          children: "My Mini Store"
+        }
+      ),
+      data.settings.allow_cashout && /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => handleMainTabChange("payout-details"),
+          className: `inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition ${mainTab === "payout-details" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`,
+          children: [
+            /* @__PURE__ */ jsx("span", { children: "Cashout Payout Details" }),
+            /* @__PURE__ */ jsx("span", { className: `w-2 h-2 rounded-full ${((_a = data.payout_details) == null ? void 0 : _a.is_complete) ? "bg-emerald-500" : "bg-amber-500"}` })
+          ]
+        }
+      )
+    ] }),
+    mainTab === "earnings" && /* @__PURE__ */ jsxs(Fragment, { children: [
+      /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl border border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.04)] overflow-hidden", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between px-6 py-4 border-b border-gray-50", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
+            /* @__PURE__ */ jsx("div", { className: "w-8 h-8 rounded-xl bg-gray-50 flex items-center justify-center", children: /* @__PURE__ */ jsx(Share2, { className: "w-4 h-4 text-gray-700" }) }),
+            /* @__PURE__ */ jsx("h2", { className: "text-sm font-bold text-gray-900 uppercase tracking-wider", children: "Your Referral Link" })
+          ] }),
+          /* @__PURE__ */ jsx("span", { className: "px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold uppercase", children: "Active" })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "px-6 py-6 space-y-4", children: [
+          /* @__PURE__ */ jsxs("p", { className: "text-xs text-gray-500", children: [
+            "Earn ",
+            /* @__PURE__ */ jsx("strong", { className: "text-gray-900", children: rateText }),
+            " (auto-apply coupons still work for your friends)."
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row gap-2", children: [
+            /* @__PURE__ */ jsxs("div", { className: "flex-1 flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-mono text-gray-800 truncate", children: [
+              /* @__PURE__ */ jsx(Link2, { className: "w-4 h-4 text-gray-400 shrink-0" }),
+              /* @__PURE__ */ jsx("span", { className: "truncate", children: data.tracking_url })
+            ] }),
+            /* @__PURE__ */ jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => copyText(data.tracking_url || ""),
+                className: "inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-gray-800 transition-all shrink-0 active:scale-[0.98]",
+                children: copied ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                  /* @__PURE__ */ jsx(Check, { className: "w-4 h-4 text-emerald-400" }),
+                  " Copied"
+                ] }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+                  /* @__PURE__ */ jsx(Copy, { className: "w-4 h-4" }),
+                  " Copy Link"
+                ] })
+              }
+            ),
+            /* @__PURE__ */ jsxs(
+              "a",
+              {
+                href: whatsappShareUrl,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                className: "inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-500 transition shadow-sm shrink-0",
+                children: [
+                  /* @__PURE__ */ jsx(Share2, { className: "w-4 h-4" }),
+                  " WhatsApp"
+                ]
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "pt-3 border-t border-gray-100", children: [
+            /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between gap-2", children: [
+              /* @__PURE__ */ jsxs("span", { className: "text-xs text-gray-600", children: [
+                "Referral Code: ",
+                /* @__PURE__ */ jsx("strong", { className: "font-mono text-gray-900", children: data.referral_code })
+              ] }),
+              data.code_locked ? /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-[10px] font-bold uppercase tracking-wider", children: "Locked" }) : /* @__PURE__ */ jsx(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => {
+                    setEditingCode(!editingCode);
+                    setCodeCheck({ checking: false, available: null, message: null });
+                    setCustomCode(data.referral_code || "");
+                  },
+                  className: "text-xs font-bold text-gray-900 underline hover:text-gray-600",
+                  children: editingCode ? "Cancel" : "Customize Code (One-Time)"
+                }
+              )
+            ] }),
+            editingCode && !data.code_locked && /* @__PURE__ */ jsxs("form", { onSubmit: handleSaveCustomCode, className: "mt-3 space-y-2", children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row gap-2", children: [
+                /* @__PURE__ */ jsx(
+                  "input",
+                  {
+                    type: "text",
+                    value: customCode,
+                    onChange: (e) => handleCodeInputChange(e.target.value),
+                    minLength: 4,
+                    maxLength: 20,
+                    pattern: "[A-Za-z0-9_-]{4,20}",
+                    required: true,
+                    placeholder: "e.g. KARAN_24 (4-20 chars)",
+                    className: "flex-1 px-3.5 py-2 rounded-xl bg-gray-50 border border-gray-200 text-gray-900 placeholder:text-gray-400 text-xs sm:text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-gray-900 focus:bg-white"
+                  }
+                ),
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: handleCheckCodeAvailability,
+                    disabled: codeCheck.checking || customCode.length < 4,
+                    className: "px-4 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 text-xs font-bold rounded-xl transition disabled:opacity-50",
+                    children: codeCheck.checking ? "Checking..." : "Check Availability"
+                  }
+                ),
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "submit",
+                    disabled: savingCode || !codeCheck.available,
+                    className: "px-4 py-2 bg-gray-900 hover:bg-black text-white text-xs font-bold rounded-xl transition disabled:opacity-40",
+                    children: savingCode ? "Saving..." : "Use This Code"
+                  }
+                )
+              ] }),
+              codeCheck.message && /* @__PURE__ */ jsx("p", { className: `text-xs font-medium ${codeCheck.available ? "text-emerald-600" : "text-rose-600"}`, children: codeCheck.message }),
+              /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-400", children: "4–20 characters. Letters, numbers, hyphens (-), and underscores (_) only." })
+            ] })
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3", children: [
+        /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-4", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400", children: [
+            /* @__PURE__ */ jsx(IndianRupee, { className: "w-3.5 h-3.5" }),
+            " Available"
+          ] }),
+          /* @__PURE__ */ jsxs("p", { className: "text-2xl font-bold text-emerald-600 mt-1", children: [
+            "₹",
+            stats.available_balance.toFixed(2)
+          ] }),
+          /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-500 mt-0.5", children: "Ready to withdraw" })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-4", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400", children: [
+            /* @__PURE__ */ jsx(Clock, { className: "w-3.5 h-3.5" }),
+            " In Return Hold"
+          ] }),
+          /* @__PURE__ */ jsxs("p", { className: "text-2xl font-bold text-amber-600 mt-1", children: [
+            "₹",
+            stats.pending_balance.toFixed(2)
+          ] }),
+          /* @__PURE__ */ jsxs("p", { className: "text-[11px] text-gray-500 mt-0.5", children: [
+            data.settings.return_window_days,
+            "-day return policy"
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-4", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400", children: [
+            /* @__PURE__ */ jsx(Check, { className: "w-3.5 h-3.5" }),
+            " Transferred"
+          ] }),
+          /* @__PURE__ */ jsxs("p", { className: "text-2xl font-bold text-indigo-600 mt-1", children: [
+            "₹",
+            stats.redeemed_balance.toFixed(2)
+          ] }),
+          /* @__PURE__ */ jsxs("p", { className: "text-[11px] text-gray-500 mt-0.5", children: [
+            "₹",
+            stats.lifetime_earned.toFixed(2),
+            " total earned"
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-4", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400", children: [
+            /* @__PURE__ */ jsx(MousePointerClick, { className: "w-3.5 h-3.5" }),
+            " Link Visits"
+          ] }),
+          /* @__PURE__ */ jsx("p", { className: "text-2xl font-bold text-gray-900 mt-1", children: stats.total_clicks }),
+          /* @__PURE__ */ jsxs("p", { className: "text-[11px] text-gray-500 mt-0.5", children: [
+            stats.unique_clicks,
+            " unique visitors"
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-4 col-span-2 sm:col-span-1", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400", children: [
+            /* @__PURE__ */ jsx(ShoppingBag, { className: "w-3.5 h-3.5" }),
+            " Orders & Lifetime"
+          ] }),
+          /* @__PURE__ */ jsx("p", { className: "text-2xl font-bold text-gray-900 mt-1", children: stats.total_purchases }),
+          /* @__PURE__ */ jsxs("p", { className: "text-[11px] text-gray-500 mt-0.5", children: [
+            "₹",
+            stats.lifetime_earned.toFixed(0),
+            " earned"
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-5 space-y-4", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-gray-900", children: "Checkout Redemption Threshold" }),
+            /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-0.5", children: stats.can_redeem ? `You've unlocked checkout conversion! Convert ₹${stats.payout_threshold}+ into a Gift Card or Coupon.` : `Earn ₹${remainingToThreshold.toFixed(0)} more in available balance to reach the ₹${stats.payout_threshold} threshold.` })
+          ] }),
+          /* @__PURE__ */ jsxs("span", { className: "text-xs font-bold text-gray-900", children: [
+            "₹",
+            stats.available_balance.toFixed(0),
+            " / ₹",
+            stats.payout_threshold
+          ] })
+        ] }),
+        /* @__PURE__ */ jsx("div", { className: "w-full h-2.5 bg-gray-100 rounded-full overflow-hidden", children: /* @__PURE__ */ jsx(
+          "div",
+          {
+            className: `h-full transition-all duration-500 ${stats.can_redeem ? "bg-emerald-500" : "bg-black"}`,
+            style: { width: `${stats.threshold_progress_percent}%` }
+          }
+        ) }),
+        stats.can_redeem && /* @__PURE__ */ jsxs("form", { onSubmit: handleRedeem, className: "pt-3 border-t border-gray-100 space-y-3", children: [
+          /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3 items-end", children: [
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "Amount (₹)" }),
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "number",
+                  min: stats.payout_threshold,
+                  max: stats.available_balance,
+                  step: "1",
+                  value: redeemAmount,
+                  onChange: (e) => setRedeemAmount(e.target.value),
+                  required: true,
+                  className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-black"
+                }
+              )
+            ] }),
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "Redeem As" }),
+              /* @__PURE__ */ jsxs(
+                "select",
+                {
+                  value: rewardType,
+                  onChange: (e) => setRewardType(e.target.value),
+                  className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-black",
+                  children: [
+                    data.settings.allow_cashout && /* @__PURE__ */ jsx("option", { value: "cashout", children: "Cashout (UPI / Bank Transfer)" }),
+                    data.settings.allow_gift_card && /* @__PURE__ */ jsx("option", { value: "gift_card", children: "Vyora Gift Card (Stacks with Auto-Coupon)" }),
+                    data.settings.allow_coupon && /* @__PURE__ */ jsx("option", { value: "coupon", children: "Single-Use Coupon Code" })
+                  ]
+                }
+              )
+            ] }),
+            rewardType === "cashout" ? /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "Transfer Method" }),
+              /* @__PURE__ */ jsxs(
+                "select",
+                {
+                  value: payoutMethod,
+                  onChange: (e) => setPayoutMethod(e.target.value),
+                  className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-black",
+                  children: [
+                    /* @__PURE__ */ jsxs("option", { value: "upi", children: [
+                      "UPI Transfer (",
+                      payoutForm.upi_id || "Add UPI below",
+                      ")"
+                    ] }),
+                    /* @__PURE__ */ jsxs("option", { value: "bank", children: [
+                      "Bank Transfer (",
+                      payoutForm.bank_account_number ? `••••${payoutForm.bank_account_number.slice(-4)}` : "Add Bank below",
+                      ")"
+                    ] })
+                  ]
+                }
+              )
+            ] }) : /* @__PURE__ */ jsx(
+              "button",
+              {
+                type: "submit",
+                disabled: actionLoading,
+                className: "px-5 py-2.5 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-gray-800 transition disabled:opacity-50",
+                children: actionLoading ? "Converting..." : "Convert Now"
+              }
+            )
+          ] }),
+          rewardType === "cashout" && /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center justify-between gap-3 pt-1", children: [
+            /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500", children: ((_b = data.payout_details) == null ? void 0 : _b.is_complete) ? "Your cashout request will be reviewed and transferred by our team." : /* @__PURE__ */ jsxs(Fragment, { children: [
+              "Please save both your UPI ID and Bank Account details first.",
+              " ",
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => handleMainTabChange("payout-details"),
+                  className: "font-bold text-black underline hover:text-gray-700",
+                  children: "Add Payout Details →"
+                }
+              )
+            ] }) }),
+            /* @__PURE__ */ jsx(
+              "button",
+              {
+                type: "submit",
+                disabled: actionLoading || !((_c = data.payout_details) == null ? void 0 : _c.is_complete),
+                className: "px-5 py-2.5 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-gray-800 transition disabled:opacity-50",
+                children: actionLoading ? "Submitting..." : "Request Cashout"
+              }
+            )
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl overflow-hidden", children: [
+        /* @__PURE__ */ jsxs("div", { className: "px-5 py-3 border-b border-gray-100 flex items-center gap-2", children: [
+          /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              onClick: () => setHistoryTab("commissions"),
+              className: `px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${historyTab === "commissions" ? "bg-black text-white" : "text-gray-600 hover:bg-gray-100"}`,
+              children: [
+                "Referred Orders (",
+                ((_d = data.commissions) == null ? void 0 : _d.length) || 0,
+                ")"
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              onClick: () => setHistoryTab("redemptions"),
+              className: `px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${historyTab === "redemptions" ? "bg-black text-white" : "text-gray-600 hover:bg-gray-100"}`,
+              children: [
+                "Conversion History (",
+                ((_e = data.redemptions) == null ? void 0 : _e.length) || 0,
+                ")"
+              ]
+            }
+          )
+        ] }),
+        historyTab === "commissions" ? /* @__PURE__ */ jsx("div", { className: "divide-y divide-gray-100", children: !data.commissions || data.commissions.length === 0 ? /* @__PURE__ */ jsx("p", { className: "p-8 text-center text-xs text-gray-500", children: "No referred orders yet. Share your link to start earning!" }) : data.commissions.map((c) => /* @__PURE__ */ jsxs("div", { className: "px-5 py-3.5 flex flex-wrap items-center justify-between gap-3", children: [
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-900", children: c.order_number }),
+            /* @__PURE__ */ jsxs("p", { className: "text-xs text-gray-500", children: [
+              "Order Value: ₹",
+              c.order_net_amount.toFixed(0),
+              c.status === "hold_return_window" && c.days_until_unlock !== null && /* @__PURE__ */ jsxs("span", { className: "ml-2 text-amber-600 font-medium", children: [
+                "· Unlocks in ",
+                c.days_until_unlock,
+                " day",
+                c.days_until_unlock === 1 ? "" : "s"
+              ] }),
+              c.status === "cancelled" && c.cancellation_reason && /* @__PURE__ */ jsxs("span", { className: "ml-2 text-red-600", children: [
+                "· ",
+                c.cancellation_reason
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "text-right", children: [
+            /* @__PURE__ */ jsxs("p", { className: "text-sm font-bold text-gray-900", children: [
+              "+₹",
+              c.commission_amount.toFixed(2)
+            ] }),
+            /* @__PURE__ */ jsx("span", { className: `inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${c.status === "available" ? "bg-emerald-100 text-emerald-700" : c.status === "hold_return_window" ? "bg-amber-100 text-amber-700" : c.status === "cancelled" ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-700"}`, children: c.status.replace(/_/g, " ") })
+          ] })
+        ] }, c.id)) }) : /* @__PURE__ */ jsx("div", { className: "divide-y divide-gray-100", children: !data.redemptions || data.redemptions.length === 0 ? /* @__PURE__ */ jsx("p", { className: "p-8 text-center text-xs text-gray-500", children: "No conversions yet." }) : data.redemptions.map((r) => /* @__PURE__ */ jsxs("div", { className: "px-5 py-3.5 flex flex-wrap items-center justify-between gap-3", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
+            /* @__PURE__ */ jsx("div", { className: "w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center", children: r.reward_type === "gift_card" ? /* @__PURE__ */ jsx(Gift, { className: "w-4 h-4 text-gray-700" }) : r.reward_type === "cashout" ? /* @__PURE__ */ jsx(IndianRupee, { className: "w-4 h-4 text-gray-700" }) : /* @__PURE__ */ jsx(Tag, { className: "w-4 h-4 text-gray-700" }) }),
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsxs("p", { className: "text-sm font-semibold text-gray-900 uppercase", children: [
+                r.reward_type.replace("_", " "),
+                r.reward_type === "cashout" && r.payout_method ? ` (${r.payout_method})` : ""
+              ] }),
+              r.reward_code ? /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 text-xs text-gray-500", children: [
+                /* @__PURE__ */ jsx("span", { className: "text-[11px]", children: r.reward_type === "cashout" ? "UTR:" : "Code:" }),
+                /* @__PURE__ */ jsx("code", { className: "bg-gray-100 px-1.5 py-0.5 rounded text-gray-800", children: r.reward_code }),
+                /* @__PURE__ */ jsx("button", { type: "button", onClick: () => copyText(r.reward_code, String(r.id)), className: "text-gray-400 hover:text-black", children: copiedCode === String(r.id) ? /* @__PURE__ */ jsx(Check, { className: "w-3.5 h-3.5 text-emerald-600" }) : /* @__PURE__ */ jsx(Copy, { className: "w-3.5 h-3.5" }) })
+              ] }) : /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500", children: r.status === "pending_payout" ? "Awaiting admin transfer" : r.admin_notes || "Processed" })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "text-right", children: [
+            /* @__PURE__ */ jsxs("p", { className: "text-sm font-bold text-emerald-600", children: [
+              "₹",
+              r.amount.toFixed(2)
+            ] }),
+            /* @__PURE__ */ jsx("span", { className: `inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${r.status === "paid" || r.status === "completed" ? "bg-emerald-100 text-emerald-700" : r.status === "pending_payout" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"}`, children: r.status.replace("_", " ") })
+          ] })
+        ] }, r.id)) })
+      ] })
+    ] }),
+    mainTab === "payout-details" && data.settings.allow_cashout && /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-6 space-y-5", children: [
+      /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-gray-900", children: "Cashout Payout Details (UPI & Bank Account)" }),
+          /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-0.5", children: "Add both your UPI ID and Bank Account details to enable cashout requests." })
+        ] }),
+        /* @__PURE__ */ jsx("span", { className: `px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${((_f = data.payout_details) == null ? void 0 : _f.is_complete) ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`, children: ((_g = data.payout_details) == null ? void 0 : _g.is_complete) ? "Saved & Ready" : "Required for Cashout" })
+      ] }),
+      /* @__PURE__ */ jsxs("div", { className: "bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-start gap-3 text-rose-900", children: [
+        /* @__PURE__ */ jsx(ShieldAlert, { className: "w-5 h-5 text-rose-600 shrink-0 mt-0.5" }),
+        /* @__PURE__ */ jsxs("div", { className: "text-xs leading-relaxed", children: [
+          /* @__PURE__ */ jsx("p", { className: "font-bold text-rose-950 uppercase tracking-wide mb-0.5", children: "Security Notice" }),
+          /* @__PURE__ */ jsxs("p", { children: [
+            /* @__PURE__ */ jsx("strong", { children: storeName }),
+            " will ",
+            /* @__PURE__ */ jsx("strong", { children: "never" }),
+            " ask you to pay an upfront amount, share an OTP or PIN, or approve any payment request. Your UPI and bank details are used solely to ",
+            /* @__PURE__ */ jsx("strong", { children: "send" }),
+            " your referral payouts—never to receive payments from you."
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs("form", { onSubmit: handleSavePayoutDetails, className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end", children: [
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "UPI ID *" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "text",
+              required: true,
+              placeholder: "name@okaxis",
+              value: payoutForm.upi_id,
+              onChange: (e) => setPayoutForm(__spreadProps(__spreadValues({}, payoutForm), { upi_id: e.target.value })),
+              className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-black"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "Account Holder Name *" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "text",
+              required: true,
+              placeholder: "As per bank passbook",
+              value: payoutForm.bank_account_name,
+              onChange: (e) => setPayoutForm(__spreadProps(__spreadValues({}, payoutForm), { bank_account_name: e.target.value })),
+              className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-black"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "Bank Account Number *" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "text",
+              required: true,
+              placeholder: "Account number",
+              value: payoutForm.bank_account_number,
+              onChange: (e) => setPayoutForm(__spreadProps(__spreadValues({}, payoutForm), { bank_account_number: e.target.value })),
+              className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-black"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "IFSC Code *" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "text",
+              required: true,
+              placeholder: "HDFC0001234",
+              value: payoutForm.bank_ifsc,
+              onChange: (e) => setPayoutForm(__spreadProps(__spreadValues({}, payoutForm), { bank_ifsc: e.target.value.toUpperCase() })),
+              className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-black"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "Bank Name (Optional)" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "text",
+              placeholder: "HDFC / SBI / ICICI",
+              value: payoutForm.bank_name,
+              onChange: (e) => setPayoutForm(__spreadProps(__spreadValues({}, payoutForm), { bank_name: e.target.value })),
+              className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-black"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsx("div", { children: /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "submit",
+            disabled: savingPayout,
+            className: "w-full px-5 py-2.5 bg-gray-900 text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-black transition disabled:opacity-50",
+            children: savingPayout ? "Saving..." : "Save Payout Details"
+          }
+        ) })
+      ] })
+    ] }),
+    mainTab === "mini-store" && /* @__PURE__ */ jsxs("div", { className: "space-y-5", children: [
+      ((_h = data.mini_store) == null ? void 0 : _h.url) && /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3", children: [
+        /* @__PURE__ */ jsxs("div", { className: "min-w-0", children: [
+          /* @__PURE__ */ jsx("p", { className: "text-[11px] font-bold uppercase tracking-wider text-gray-400", children: "Your Link-in-Bio Mini Store URL" }),
+          /* @__PURE__ */ jsx("p", { className: "text-xs sm:text-sm font-mono text-gray-900 truncate mt-0.5", children: data.mini_store.url })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 shrink-0", children: [
+          /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              onClick: () => {
+                var _a2;
+                return copyText(((_a2 = data.mini_store) == null ? void 0 : _a2.url) || "", "ministore");
+              },
+              className: "inline-flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white text-xs font-bold rounded-xl hover:bg-black transition",
+              children: copiedCode === "ministore" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                /* @__PURE__ */ jsx(Check, { className: "w-3.5 h-3.5 text-emerald-400" }),
+                " Copied"
+              ] }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+                /* @__PURE__ */ jsx(Copy, { className: "w-3.5 h-3.5" }),
+                " Copy URL"
+              ] })
+            }
+          ),
+          /* @__PURE__ */ jsxs(
+            "a",
+            {
+              href: data.mini_store.url,
+              target: "_blank",
+              rel: "noopener noreferrer",
+              className: "inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-200 text-gray-800 text-xs font-bold rounded-xl hover:bg-gray-50 transition",
+              children: [
+                "Preview ",
+                /* @__PURE__ */ jsx(ExternalLink, { className: "w-3.5 h-3.5" })
+              ]
+            }
+          )
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs("form", { onSubmit: handleSaveMiniStore, className: "bg-white border border-gray-200 rounded-2xl p-6 space-y-5", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-gray-900", children: "Customize Your Mini Store" }),
+            /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-0.5", children: "Add your photo, banner, categories, and favorite products." })
+          ] }),
+          /* @__PURE__ */ jsxs("label", { className: "inline-flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer", children: [
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "checkbox",
+                checked: miniStoreForm.mini_store_enabled,
+                onChange: (e) => setMiniStoreForm(__spreadProps(__spreadValues({}, miniStoreForm), { mini_store_enabled: e.target.checked })),
+                className: "w-4 h-4 rounded border-gray-300 text-gray-900 focus:ring-gray-900"
+              }
+            ),
+            /* @__PURE__ */ jsx("span", { children: "Publicly Visible" })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-4", children: [
+          /* @__PURE__ */ jsxs("div", { className: "border border-gray-200 rounded-xl p-4 space-y-3", children: [
+            /* @__PURE__ */ jsx("label", { className: "block text-xs font-bold uppercase tracking-wider text-gray-500", children: "Profile Photo" }),
+            /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
+              /* @__PURE__ */ jsx("div", { className: "w-16 h-16 rounded-full bg-gray-100 border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center text-gray-400 font-bold", children: avatarPreview ? /* @__PURE__ */ jsx("img", { src: avatarPreview, alt: "Avatar", className: "w-full h-full object-cover" }) : "Photo" }),
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "file",
+                  accept: "image/*",
+                  onChange: (e) => {
+                    var _a2;
+                    const f = ((_a2 = e.target.files) == null ? void 0 : _a2[0]) || null;
+                    setAvatarFile(f);
+                    if (f) setAvatarPreview(URL.createObjectURL(f));
+                  },
+                  className: "text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-gray-100 file:text-gray-800 hover:file:bg-gray-200"
+                }
+              )
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "border border-gray-200 rounded-xl p-4 space-y-3", children: [
+            /* @__PURE__ */ jsx("label", { className: "block text-xs font-bold uppercase tracking-wider text-gray-500", children: "Store Banner" }),
+            /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
+              /* @__PURE__ */ jsx("div", { className: "w-28 h-16 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center text-gray-400 text-xs font-bold", children: bannerPreview ? /* @__PURE__ */ jsx("img", { src: bannerPreview, alt: "Banner", className: "w-full h-full object-cover" }) : "Banner" }),
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "file",
+                  accept: "image/*",
+                  onChange: (e) => {
+                    var _a2;
+                    const f = ((_a2 = e.target.files) == null ? void 0 : _a2[0]) || null;
+                    setBannerFile(f);
+                    if (f) setBannerPreview(URL.createObjectURL(f));
+                  },
+                  className: "text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-gray-100 file:text-gray-800 hover:file:bg-gray-200"
+                }
+              )
+            ] })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-4", children: [
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "Mini Store Title *" }),
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "text",
+                required: true,
+                maxLength: 120,
+                value: miniStoreForm.store_title,
+                onChange: (e) => setMiniStoreForm(__spreadProps(__spreadValues({}, miniStoreForm), { store_title: e.target.value })),
+                placeholder: "e.g. Karan's Streetwear Picks",
+                className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-black"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("label", { className: "block text-xs font-semibold text-gray-600 mb-1", children: "Short Bio (Optional)" }),
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "text",
+                maxLength: 500,
+                value: miniStoreForm.store_bio,
+                onChange: (e) => setMiniStoreForm(__spreadProps(__spreadValues({}, miniStoreForm), { store_bio: e.target.value })),
+                placeholder: "My favorite fits & essentials",
+                className: "w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-black"
+              }
+            )
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsxs("label", { className: "block text-xs font-bold uppercase tracking-wider text-gray-500 mb-2", children: [
+            "Categories to Show (",
+            miniStoreForm.category_ids.length,
+            " selected)"
+          ] }),
+          /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-2", children: storeOptions.categories.map((cat) => {
+            const active = miniStoreForm.category_ids.includes(cat.id);
+            return /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                onClick: () => toggleCategory(cat.id),
+                className: `px-3.5 py-1.5 rounded-full text-xs font-bold border transition ${active ? "bg-gray-900 text-white border-gray-900" : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"}`,
+                children: [
+                  active ? "✓ " : "+ ",
+                  cat.name
+                ]
+              },
+              cat.id
+            );
+          }) })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "space-y-2.5", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [
+            /* @__PURE__ */ jsxs("label", { className: "text-xs font-bold uppercase tracking-wider text-gray-500", children: [
+              "Products to Feature (",
+              miniStoreForm.product_ids.length,
+              " selected)"
+            ] }),
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "text",
+                value: productSearch,
+                onChange: (e) => setProductSearch(e.target.value),
+                placeholder: "Filter products...",
+                className: "px-3 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-black"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsx("div", { className: "max-h-72 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 border border-gray-100 rounded-xl p-2 bg-gray-50/50", children: storeOptions.products.filter((p) => !productSearch.trim() || p.name.toLowerCase().includes(productSearch.toLowerCase())).map((product) => {
+            const selected = miniStoreForm.product_ids.includes(product.id);
+            return /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                onClick: () => toggleProduct(product.id),
+                className: `flex items-center gap-3 p-2.5 rounded-xl border text-left transition ${selected ? "bg-white border-gray-900 ring-1 ring-gray-900" : "bg-white border-gray-200 hover:border-gray-300"}`,
+                children: [
+                  /* @__PURE__ */ jsx("div", { className: "w-11 h-11 rounded-lg bg-gray-100 overflow-hidden shrink-0", children: product.image && /* @__PURE__ */ jsx("img", { src: product.image, alt: product.name, className: "w-full h-full object-cover" }) }),
+                  /* @__PURE__ */ jsxs("div", { className: "min-w-0 flex-1", children: [
+                    /* @__PURE__ */ jsx("p", { className: "text-xs font-bold text-gray-900 truncate", children: product.name }),
+                    /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-500", children: product.price_formatted })
+                  ] }),
+                  /* @__PURE__ */ jsx("span", { className: `w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${selected ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-400"}`, children: selected ? "✓" : "+" })
+                ]
+              },
+              product.id
+            );
+          }) })
+        ] }),
+        /* @__PURE__ */ jsx("div", { className: "pt-2", children: /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "submit",
+            disabled: savingMiniStore,
+            className: "px-6 py-2.5 bg-gray-900 text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-black transition disabled:opacity-50",
+            children: savingMiniStore ? "Saving Mini Store..." : "Save Mini Store"
+          }
+        ) })
+      ] })
+    ] })
+  ] });
+}
 function SectionCard({ title, icon: Icon, children }) {
   return /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl border border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.04)] overflow-hidden", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3 px-6 py-4 border-b border-gray-50", children: [
@@ -448,31 +1786,32 @@ function SectionCard({ title, icon: Icon, children }) {
     /* @__PURE__ */ jsx("div", { className: "px-6 py-6", children })
   ] });
 }
-function Field$1({ label, ...props }) {
+function Field$1(_a) {
+  var _b = _a, { label } = _b, props = __objRest(_b, ["label"]);
   return /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-1.5", children: [
     /* @__PURE__ */ jsx("label", { className: "text-[11px] font-bold text-gray-500 uppercase tracking-wider", children: label }),
     /* @__PURE__ */ jsx(
       "input",
-      {
-        ...props,
+      __spreadProps(__spreadValues({}, props), {
         className: "w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-900 focus:outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 transition-all disabled:bg-gray-50 disabled:text-gray-400 read-only:bg-gray-100 read-only:text-gray-600 read-only:cursor-not-allowed read-only:focus:ring-0 read-only:focus:border-gray-200"
-      }
+      })
     )
   ] });
 }
 function ProfileSection({ user, onSaved }) {
-  const [name, setName] = useState(user?.name || "");
-  const [email, setEmail] = useState(user?.email || "");
-  const [phone, setPhone] = useState(user?.phone || "");
+  const [name, setName] = useState((user == null ? void 0 : user.name) || "");
+  const [email, setEmail] = useState((user == null ? void 0 : user.email) || "");
+  const [phone, setPhone] = useState((user == null ? void 0 : user.phone) || "");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    setName(user?.name || "");
-    setEmail(user?.email || "");
-    setPhone(user?.phone || "");
+    setName((user == null ? void 0 : user.name) || "");
+    setEmail((user == null ? void 0 : user.email) || "");
+    setPhone((user == null ? void 0 : user.phone) || "");
   }, [user]);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const handleSave = async () => {
+    var _a, _b;
     setSaving(true);
     setError("");
     try {
@@ -481,7 +1820,7 @@ function ProfileSection({ user, onSaved }) {
       onSaved();
       setTimeout(() => setSaved(false), 3e3);
     } catch (e) {
-      setError(e.response?.data?.message || "Could not save. Try again.");
+      setError(((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "Could not save. Try again.");
     } finally {
       setSaving(false);
     }
@@ -526,6 +1865,7 @@ function SecuritySection() {
   const [error, setError] = useState("");
   const logout = useAuthStore((state) => state.logout);
   const handleChange = async () => {
+    var _a, _b;
     if (newPwd !== confirm2) {
       setError("Passwords do not match.");
       return;
@@ -544,24 +1884,26 @@ function SecuritySection() {
       setNewPwd("");
       setConfirm("");
     } catch (e) {
-      setError(e.response?.data?.message || "Could not change password.");
+      setError(((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "Could not change password.");
     } finally {
       setSaving(false);
     }
   };
   const handleRequestDeleteOtp = async () => {
+    var _a, _b;
     setSendingOtp(true);
     setError("");
     try {
       await api.post("/api/user/delete-account/otp");
       setDeleteStep(2);
     } catch (e) {
-      setError(e.response?.data?.message || "Could not send OTP.");
+      setError(((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "Could not send OTP.");
     } finally {
       setSendingOtp(false);
     }
   };
   const handleDeleteAccount = async () => {
+    var _a, _b, _c, _d, _e, _f;
     if (!deleteOtp || deleteOtp.length !== 6) {
       setError("Please enter a valid 6-digit OTP.");
       return;
@@ -575,7 +1917,7 @@ function SecuritySection() {
       logout();
       window.location.href = "/";
     } catch (e) {
-      setError(e.response?.data?.errors?.otp?.[0] || e.response?.data?.message || "Could not delete account.");
+      setError(((_d = (_c = (_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.errors) == null ? void 0 : _c.otp) == null ? void 0 : _d[0]) || ((_f = (_e = e.response) == null ? void 0 : _e.data) == null ? void 0 : _f.message) || "Could not delete account.");
       setDeleting(false);
     }
   };
@@ -774,7 +2116,7 @@ function AddressesSection() {
     api.get("/api/localization/countries").then((res) => {
       if (res.data && res.data.length > 0) {
         setActiveCountryId(res.data[0].id);
-        setForm((p) => ({ ...p, country: res.data[0].name }));
+        setForm((p) => __spreadProps(__spreadValues({}, p), { country: res.data[0].name }));
       }
     }).catch(() => {
     });
@@ -785,26 +2127,24 @@ function AddressesSection() {
         try {
           const res = await api.get(`/api/localization/postal-code/${activeCountryId}/${form.pincode}`);
           if (res.data.found) {
-            setForm((p) => ({
-              ...p,
+            setForm((p) => __spreadProps(__spreadValues({}, p), {
               city: res.data.city || p.city,
               district: res.data.district || p.district,
               state: res.data.state || p.state
             }));
-            setLocked((p) => ({
-              ...p,
+            setLocked((p) => __spreadProps(__spreadValues({}, p), {
               city: !!res.data.city,
               district: !!res.data.district,
               state: !!res.data.state
             }));
           } else {
-            setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+            setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
           }
         } catch (e) {
-          setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+          setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
         }
       } else if (form.pincode.length < 6) {
-        setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+        setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
       }
     };
     fetchPincode();
@@ -813,7 +2153,7 @@ function AddressesSection() {
     try {
       const r = await api.get("/api/account/addresses");
       setAddresses(r.data);
-    } catch {
+    } catch (e) {
       setAddresses([]);
     } finally {
       setLoading(false);
@@ -823,6 +2163,7 @@ function AddressesSection() {
     load();
   }, []);
   const handleAdd = async () => {
+    var _a, _b;
     setSaving(true);
     setError("");
     let finalPhone = form.phone.trim();
@@ -836,9 +2177,9 @@ function AddressesSection() {
     finalPhone = `${countryCode}${finalPhone}`;
     try {
       if (editingId) {
-        await api.put(`/api/account/addresses/${editingId}`, { ...form, phone: finalPhone });
+        await api.put(`/api/account/addresses/${editingId}`, __spreadProps(__spreadValues({}, form), { phone: finalPhone }));
       } else {
-        await api.post("/api/account/addresses", { ...form, phone: finalPhone });
+        await api.post("/api/account/addresses", __spreadProps(__spreadValues({}, form), { phone: finalPhone }));
       }
       setShowForm(false);
       setEditingId(null);
@@ -847,7 +2188,7 @@ function AddressesSection() {
       setLocked({ city: false, district: false, state: false, country: true });
       load();
     } catch (e) {
-      setError(e.response?.data?.message || "Could not save address.");
+      setError(((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "Could not save address.");
     } finally {
       setSaving(false);
     }
@@ -902,17 +2243,17 @@ function AddressesSection() {
       await api.delete(`/api/account/addresses/${deleteConfirmId}`);
       setDeleteConfirmId(null);
       load();
-    } catch {
+    } catch (e) {
     }
   };
   const handleDefault = async (id) => {
     try {
       await api.put(`/api/account/addresses/${id}/default`);
       load();
-    } catch {
+    } catch (e) {
     }
   };
-  const f = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+  const f = (k, v) => setForm((p) => __spreadProps(__spreadValues({}, p), { [k]: v }));
   return /* @__PURE__ */ jsxs(SectionCard, { title: "Saved Addresses", icon: MapPin, children: [
     loading ? /* @__PURE__ */ jsx("div", { className: "space-y-3", children: [1, 2].map((i) => /* @__PURE__ */ jsx("div", { className: "h-24 rounded-xl bg-gray-50 animate-pulse" }, i)) }) : addresses.length === 0 && !showForm ? /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-400 text-center py-6", children: "No saved addresses yet." }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3", children: addresses.map((a) => /* @__PURE__ */ jsx(AddressCard, { addr: a, onDelete: handleDeleteClick, onSetDefault: handleDefault, onEdit: handleEdit }, a.id)) }),
     showForm && /* @__PURE__ */ jsxs("div", { className: "mt-4 p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-3", children: [
@@ -1001,20 +2342,20 @@ function AddressesSection() {
   ] });
 }
 function DpdpSection({ user, onSaved }) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
   const [saving, setSaving] = useState(false);
   const { settings } = usePage().props;
-  settings?.marketing_consent_fields || {};
+  (settings == null ? void 0 : settings.marketing_consent_fields) || {};
   const toggleMarketing = async (channel, checked) => {
     if (!user.marketing_preferences) user.marketing_preferences = {};
     user.marketing_preferences[channel] = checked;
     if (channel === "email") user.has_consented_to_marketing = checked;
     setSaving(true);
     try {
-      const newPrefs = {
-        ...user?.marketing_preferences || {},
+      const newPrefs = __spreadProps(__spreadValues({}, (user == null ? void 0 : user.marketing_preferences) || {}), {
         [channel]: checked,
         [`${channel}_timestamp`]: (/* @__PURE__ */ new Date()).toISOString()
-      };
+      });
       const payload = {
         name: user.name,
         email: user.email,
@@ -1032,7 +2373,7 @@ function DpdpSection({ user, onSaved }) {
       setSaving(false);
     }
   };
-  user?.has_consented_to_marketing || Object.values(user?.marketing_preferences || {}).some((v) => v);
+  (user == null ? void 0 : user.has_consented_to_marketing) || Object.values((user == null ? void 0 : user.marketing_preferences) || {}).some((v) => v);
   return /* @__PURE__ */ jsx(SectionCard, { title: "Digital Personal Data Protection", icon: Shield, children: /* @__PURE__ */ jsxs("div", { className: "space-y-4", children: [
     /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-600", children: "As per the Digital Personal Data Protection (DPDP) Act, here are your consent details." }),
     /* @__PURE__ */ jsxs("div", { className: "bg-gray-50 p-6 rounded-xl space-y-6 border border-gray-100", children: [
@@ -1042,9 +2383,9 @@ function DpdpSection({ user, onSaved }) {
             /* @__PURE__ */ jsx("span", { className: "text-gray-900 font-bold uppercase tracking-wider text-xs block mb-1", children: "Terms & Privacy Policy" }),
             /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-500 max-w-xs leading-relaxed", children: "user need to be accepted to login, if you do not agree the terms and condition, you need to delete the account" })
           ] }),
-          /* @__PURE__ */ jsx("span", { className: "font-bold text-green-600", children: user?.has_consented_to_terms ? "Accepted" : "Not Accepted" })
+          /* @__PURE__ */ jsx("span", { className: "font-bold text-green-600", children: (user == null ? void 0 : user.has_consented_to_terms) ? "Accepted" : "Not Accepted" })
         ] }),
-        user?.has_consented_to_terms && user?.consent_timestamp && /* @__PURE__ */ jsxs("div", { className: "bg-white p-3 rounded-lg border border-gray-100 text-[11px] flex justify-between items-center text-gray-500", children: [
+        (user == null ? void 0 : user.has_consented_to_terms) && (user == null ? void 0 : user.consent_timestamp) && /* @__PURE__ */ jsxs("div", { className: "bg-white p-3 rounded-lg border border-gray-100 text-[11px] flex justify-between items-center text-gray-500", children: [
           /* @__PURE__ */ jsxs("span", { children: [
             /* @__PURE__ */ jsx("span", { className: "font-semibold text-gray-700", children: "Timestamp:" }),
             " ",
@@ -1068,13 +2409,13 @@ function DpdpSection({ user, onSaved }) {
             /* @__PURE__ */ jsxs("div", { className: "pr-4", children: [
               /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block mb-0.5", children: "WhatsApp Marketing" }),
               /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500 block", children: "Receive offers via WhatsApp." }),
-              user?.marketing_preferences?.whatsapp_timestamp && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
+              ((_a = user == null ? void 0 : user.marketing_preferences) == null ? void 0 : _a.whatsapp_timestamp) && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
                 "Timestamp: ",
                 new Date(user.marketing_preferences.whatsapp_timestamp).toLocaleString()
               ] })
             ] }),
             /* @__PURE__ */ jsxs("label", { className: "flex items-center cursor-pointer relative shrink-0", children: [
-              /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: !!user?.marketing_preferences?.whatsapp, onChange: (e) => toggleMarketing("whatsapp", e.target.checked), disabled: saving }),
+              /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: !!((_b = user == null ? void 0 : user.marketing_preferences) == null ? void 0 : _b.whatsapp), onChange: (e) => toggleMarketing("whatsapp", e.target.checked), disabled: saving }),
               /* @__PURE__ */ jsx("div", { className: "w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900" })
             ] })
           ] }) }),
@@ -1082,13 +2423,13 @@ function DpdpSection({ user, onSaved }) {
             /* @__PURE__ */ jsxs("div", { className: "pr-4", children: [
               /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block mb-0.5", children: "Email Marketing" }),
               /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500 block", children: "Receive offers via Email." }),
-              user?.marketing_preferences?.email_timestamp && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
+              ((_c = user == null ? void 0 : user.marketing_preferences) == null ? void 0 : _c.email_timestamp) && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
                 "Timestamp: ",
                 new Date(user.marketing_preferences.email_timestamp).toLocaleString()
               ] })
             ] }),
             /* @__PURE__ */ jsxs("label", { className: "flex items-center cursor-pointer relative shrink-0", children: [
-              /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: !!(user?.marketing_preferences?.email || user?.has_consented_to_marketing), onChange: (e) => toggleMarketing("email", e.target.checked), disabled: saving }),
+              /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: !!(((_d = user == null ? void 0 : user.marketing_preferences) == null ? void 0 : _d.email) || (user == null ? void 0 : user.has_consented_to_marketing)), onChange: (e) => toggleMarketing("email", e.target.checked), disabled: saving }),
               /* @__PURE__ */ jsx("div", { className: "w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900" })
             ] })
           ] }) }),
@@ -1096,13 +2437,13 @@ function DpdpSection({ user, onSaved }) {
             /* @__PURE__ */ jsxs("div", { className: "pr-4", children: [
               /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block mb-0.5", children: "SMS Marketing" }),
               /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500 block", children: "Receive offers via SMS." }),
-              user?.marketing_preferences?.sms_timestamp && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
+              ((_e = user == null ? void 0 : user.marketing_preferences) == null ? void 0 : _e.sms_timestamp) && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
                 "Timestamp: ",
                 new Date(user.marketing_preferences.sms_timestamp).toLocaleString()
               ] })
             ] }),
             /* @__PURE__ */ jsxs("label", { className: "flex items-center cursor-pointer relative shrink-0", children: [
-              /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: !!user?.marketing_preferences?.sms, onChange: (e) => toggleMarketing("sms", e.target.checked), disabled: saving }),
+              /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: !!((_f = user == null ? void 0 : user.marketing_preferences) == null ? void 0 : _f.sms), onChange: (e) => toggleMarketing("sms", e.target.checked), disabled: saving }),
               /* @__PURE__ */ jsx("div", { className: "w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900" })
             ] })
           ] }) })
@@ -1119,7 +2460,7 @@ function DpdpSection({ user, onSaved }) {
             /* @__PURE__ */ jsxs("div", { className: "pr-4", children: [
               /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block mb-0.5", children: "Google Analytics" }),
               /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500 block", children: "Helps us understand how you use the site so we can improve it." }),
-              user?.tracking_consent?.google_analytics_timestamp && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
+              ((_g = user == null ? void 0 : user.tracking_consent) == null ? void 0 : _g.google_analytics_timestamp) && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
                 "Timestamp: ",
                 new Date(user.tracking_consent.google_analytics_timestamp).toLocaleString()
               ] })
@@ -1130,13 +2471,13 @@ function DpdpSection({ user, onSaved }) {
                 {
                   type: "checkbox",
                   className: "sr-only peer",
-                  checked: user?.tracking_consent?.google_analytics ?? false,
+                  checked: (_i = (_h = user == null ? void 0 : user.tracking_consent) == null ? void 0 : _h.google_analytics) != null ? _i : false,
                   onChange: async (e) => {
                     const checked = e.target.checked;
                     if (!user.tracking_consent) user.tracking_consent = {};
                     user.tracking_consent.google_analytics = checked;
                     setSaving(true);
-                    const newConsent = { ...user.tracking_consent, google_analytics: checked, google_analytics_timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+                    const newConsent = __spreadProps(__spreadValues({}, user.tracking_consent), { google_analytics: checked, google_analytics_timestamp: (/* @__PURE__ */ new Date()).toISOString() });
                     try {
                       await api.put("/api/account/profile", { name: user.name, email: user.email, tracking_consent: newConsent });
                       onSaved();
@@ -1154,7 +2495,7 @@ function DpdpSection({ user, onSaved }) {
             /* @__PURE__ */ jsxs("div", { className: "pr-4", children: [
               /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block mb-0.5", children: "Meta Pixel" }),
               /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500 block", children: "Allows us to show you personalized ads on Facebook and Instagram." }),
-              user?.tracking_consent?.meta_pixel_timestamp && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
+              ((_j = user == null ? void 0 : user.tracking_consent) == null ? void 0 : _j.meta_pixel_timestamp) && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
                 "Timestamp: ",
                 new Date(user.tracking_consent.meta_pixel_timestamp).toLocaleString()
               ] })
@@ -1165,13 +2506,13 @@ function DpdpSection({ user, onSaved }) {
                 {
                   type: "checkbox",
                   className: "sr-only peer",
-                  checked: user?.tracking_consent?.meta_pixel ?? false,
+                  checked: (_l = (_k = user == null ? void 0 : user.tracking_consent) == null ? void 0 : _k.meta_pixel) != null ? _l : false,
                   onChange: async (e) => {
                     const checked = e.target.checked;
                     if (!user.tracking_consent) user.tracking_consent = {};
                     user.tracking_consent.meta_pixel = checked;
                     setSaving(true);
-                    const newConsent = { ...user.tracking_consent, meta_pixel: checked, meta_pixel_timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+                    const newConsent = __spreadProps(__spreadValues({}, user.tracking_consent), { meta_pixel: checked, meta_pixel_timestamp: (/* @__PURE__ */ new Date()).toISOString() });
                     try {
                       await api.put("/api/account/profile", { name: user.name, email: user.email, tracking_consent: newConsent });
                       onSaved();
@@ -1189,7 +2530,7 @@ function DpdpSection({ user, onSaved }) {
             /* @__PURE__ */ jsxs("div", { className: "pr-4", children: [
               /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block mb-0.5", children: "Snapchat Pixel" }),
               /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500 block", children: "Allows us to show you personalized ads on Snapchat." }),
-              user?.tracking_consent?.snapchat_pixel_timestamp && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
+              ((_m = user == null ? void 0 : user.tracking_consent) == null ? void 0 : _m.snapchat_pixel_timestamp) && /* @__PURE__ */ jsxs("span", { className: "text-[10px] text-gray-400 mt-1 block", children: [
                 "Timestamp: ",
                 new Date(user.tracking_consent.snapchat_pixel_timestamp).toLocaleString()
               ] })
@@ -1200,13 +2541,13 @@ function DpdpSection({ user, onSaved }) {
                 {
                   type: "checkbox",
                   className: "sr-only peer",
-                  checked: user?.tracking_consent?.snapchat_pixel ?? false,
+                  checked: (_o = (_n = user == null ? void 0 : user.tracking_consent) == null ? void 0 : _n.snapchat_pixel) != null ? _o : false,
                   onChange: async (e) => {
                     const checked = e.target.checked;
                     if (!user.tracking_consent) user.tracking_consent = {};
                     user.tracking_consent.snapchat_pixel = checked;
                     setSaving(true);
-                    const newConsent = { ...user.tracking_consent, snapchat_pixel: checked, snapchat_pixel_timestamp: (/* @__PURE__ */ new Date()).toISOString() };
+                    const newConsent = __spreadProps(__spreadValues({}, user.tracking_consent), { snapchat_pixel: checked, snapchat_pixel_timestamp: (/* @__PURE__ */ new Date()).toISOString() });
                     try {
                       await api.put("/api/account/profile", { name: user.name, email: user.email, tracking_consent: newConsent });
                       onSaved();
@@ -1223,7 +2564,7 @@ function DpdpSection({ user, onSaved }) {
         ] })
       ] })
     ] }),
-    !user?.has_consented_to_terms && /* @__PURE__ */ jsx("div", { className: "mt-4", children: /* @__PURE__ */ jsx("a", { href: "/consent", className: "text-blue-600 hover:underline text-sm font-bold", children: "Review & Accept Consent" }) })
+    !(user == null ? void 0 : user.has_consented_to_terms) && /* @__PURE__ */ jsx("div", { className: "mt-4", children: /* @__PURE__ */ jsx("a", { href: "/consent", className: "text-blue-600 hover:underline text-sm font-bold", children: "Review & Accept Consent" }) })
   ] }) });
 }
 function AccountPage() {
@@ -1234,7 +2575,7 @@ function AccountPage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const t = params.get("tab");
-      if (t && ["profile", "security", "addresses", "orders", "gift-cards", "dpdp"].includes(t)) {
+      if (t && ["profile", "security", "addresses", "orders", "gift-cards", "refer-earn", "dpdp"].includes(t)) {
         return t;
       }
     }
@@ -1294,15 +2635,16 @@ function AccountPage() {
     { id: "addresses", label: "Addresses", icon: MapPin },
     { id: "orders", label: "Orders", icon: Package },
     { id: "gift-cards", label: "Gift Cards", icon: Gift },
+    { id: "refer-earn", label: "Refer & Earn", icon: Share2 },
     { id: "dpdp", label: "DPDP Consent", icon: Shield }
   ];
   return /* @__PURE__ */ jsxs("div", { className: "max-w-7xl mx-auto px-4 py-12", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between mb-10", children: [
       /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-4", children: [
-        /* @__PURE__ */ jsx("div", { className: "w-14 h-14 rounded-2xl bg-gray-900 flex items-center justify-center text-white text-xl font-black shadow-lg", children: (userData?.name || user.name || "U")[0].toUpperCase() }),
+        /* @__PURE__ */ jsx("div", { className: "w-14 h-14 rounded-2xl bg-gray-900 flex items-center justify-center text-white text-xl font-black shadow-lg", children: ((userData == null ? void 0 : userData.name) || user.name || "U")[0].toUpperCase() }),
         /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("h1", { className: "text-2xl font-black text-gray-900 tracking-tight", children: userData?.name || user.name }),
-          /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500", children: userData?.email || user.email })
+          /* @__PURE__ */ jsx("h1", { className: "text-2xl font-black text-gray-900 tracking-tight", children: (userData == null ? void 0 : userData.name) || user.name }),
+          /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500", children: (userData == null ? void 0 : userData.email) || user.email })
         ] })
       ] }),
       /* @__PURE__ */ jsxs(
@@ -1317,8 +2659,21 @@ function AccountPage() {
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "flex flex-col md:flex-row gap-6", children: [
-      /* @__PURE__ */ jsx("aside", { className: "md:w-52 shrink-0", children: /* @__PURE__ */ jsx("nav", { className: "bg-white rounded-2xl border border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.04)] overflow-hidden", children: navTabs.map((tab) => /* @__PURE__ */ jsxs(
+    /* @__PURE__ */ jsxs("div", { className: "flex flex-col md:flex-row gap-4 md:gap-6", children: [
+      /* @__PURE__ */ jsx("div", { className: "md:hidden -mx-4 px-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", children: /* @__PURE__ */ jsx("div", { className: "flex items-center gap-2 pb-1 w-max", children: navTabs.map((tab) => /* @__PURE__ */ jsxs(
+        "button",
+        {
+          onClick: () => handleTabChange(tab.id),
+          className: `flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border
+                                    ${activeTab === tab.id ? "bg-gray-900 text-white border-gray-900 shadow-sm" : "bg-white text-gray-600 border-gray-200 hover:text-gray-900"}`,
+          children: [
+            /* @__PURE__ */ jsx(tab.icon, { className: "w-3.5 h-3.5 shrink-0" }),
+            /* @__PURE__ */ jsx("span", { children: tab.label })
+          ]
+        },
+        tab.id
+      )) }) }),
+      /* @__PURE__ */ jsx("aside", { className: "hidden md:block md:w-52 shrink-0", children: /* @__PURE__ */ jsx("nav", { className: "bg-white rounded-2xl border border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.04)] overflow-hidden", children: navTabs.map((tab) => /* @__PURE__ */ jsxs(
         "button",
         {
           onClick: () => handleTabChange(tab.id),
@@ -1338,6 +2693,7 @@ function AccountPage() {
         } }),
         activeTab === "security" && /* @__PURE__ */ jsx(SecuritySection, {}),
         activeTab === "addresses" && /* @__PURE__ */ jsx(AddressesSection, {}),
+        activeTab === "refer-earn" && /* @__PURE__ */ jsx(ReferEarnSection, {}),
         activeTab === "orders" && /* @__PURE__ */ jsx(SectionCard, { title: "Recent Orders", icon: Package, children: ordersLoading ? /* @__PURE__ */ jsx("div", { className: "space-y-3", children: [1, 2, 3].map((i) => /* @__PURE__ */ jsx("div", { className: "h-20 rounded-xl bg-gray-50 animate-pulse" }, i)) }) : latestOrders.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "text-center py-8", children: [
           /* @__PURE__ */ jsx(Package, { className: "w-10 h-10 text-gray-200 mx-auto mb-3" }),
           /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500 mb-4", children: "You haven't placed any orders yet." }),
@@ -1393,24 +2749,27 @@ function AccountPage() {
               /* @__PURE__ */ jsx("th", { className: "py-3 px-4 text-xs font-bold text-gray-500 uppercase tracking-wider", children: "Type" }),
               /* @__PURE__ */ jsx("th", { className: "py-3 px-4 text-xs font-bold text-gray-500 uppercase tracking-wider text-right", children: "Balance" })
             ] }) }),
-            /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-gray-50", children: latestGiftCards.map((card) => /* @__PURE__ */ jsxs("tr", { className: "hover:bg-gray-50/50 transition-colors", children: [
-              /* @__PURE__ */ jsxs("td", { className: "py-4 px-4", children: [
-                /* @__PURE__ */ jsx("p", { className: "font-mono text-sm font-bold text-gray-900", children: card.card_number }),
-                /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-1", children: card.status_badge?.label || card.status })
-              ] }),
-              /* @__PURE__ */ jsx("td", { className: "py-4 px-4 text-sm text-gray-600 font-medium", children: card.template_name || "Direct Gift" }),
-              /* @__PURE__ */ jsxs("td", { className: "py-4 px-4 text-right", children: [
-                /* @__PURE__ */ jsxs("p", { className: "text-sm font-bold text-gray-900", children: [
-                  "₹",
-                  card.remaining_amount?.toLocaleString()
+            /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-gray-50", children: latestGiftCards.map((card) => {
+              var _a, _b, _c;
+              return /* @__PURE__ */ jsxs("tr", { className: "hover:bg-gray-50/50 transition-colors", children: [
+                /* @__PURE__ */ jsxs("td", { className: "py-4 px-4", children: [
+                  /* @__PURE__ */ jsx("p", { className: "font-mono text-sm font-bold text-gray-900", children: card.card_number }),
+                  /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-1", children: ((_a = card.status_badge) == null ? void 0 : _a.label) || card.status })
                 ] }),
-                card.used_amount > 0 && /* @__PURE__ */ jsxs("p", { className: "text-xs text-gray-400 mt-1", children: [
-                  "₹",
-                  card.used_amount?.toLocaleString(),
-                  " Used"
+                /* @__PURE__ */ jsx("td", { className: "py-4 px-4 text-sm text-gray-600 font-medium", children: card.template_name || "Direct Gift" }),
+                /* @__PURE__ */ jsxs("td", { className: "py-4 px-4 text-right", children: [
+                  /* @__PURE__ */ jsxs("p", { className: "text-sm font-bold text-gray-900", children: [
+                    "₹",
+                    (_b = card.remaining_amount) == null ? void 0 : _b.toLocaleString()
+                  ] }),
+                  card.used_amount > 0 && /* @__PURE__ */ jsxs("p", { className: "text-xs text-gray-400 mt-1", children: [
+                    "₹",
+                    (_c = card.used_amount) == null ? void 0 : _c.toLocaleString(),
+                    " Used"
+                  ] })
                 ] })
-              ] })
-            ] }, card.id)) })
+              ] }, card.id);
+            }) })
           ] }) }),
           /* @__PURE__ */ jsx("div", { className: "flex justify-center border-t border-gray-100 pt-4", children: /* @__PURE__ */ jsxs(Link, { href: "/gift-cards/my-cards", className: "inline-flex items-center gap-2 text-xs font-bold text-black uppercase tracking-widest hover:text-gray-600 transition-all", children: [
             "View More ",
@@ -1429,30 +2788,33 @@ const __vite_glob_0_0 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.def
   default: AccountPage
 }, Symbol.toStringTag, { value: "Module" }));
 const getVariantName = (item) => {
-  return item.variant_name || (item.sku ? [item.sku.color?.name, item.sku.size?.name].filter(Boolean).join(" - ") : null) || item.sku?.code;
+  var _a, _b, _c;
+  return item.variant_name || (item.sku ? [(_a = item.sku.color) == null ? void 0 : _a.name, (_b = item.sku.size) == null ? void 0 : _b.name].filter(Boolean).join(" - ") : null) || ((_c = item.sku) == null ? void 0 : _c.code);
 };
 const ExchangeVariantModal = ({ item, selectedSkuId, onSelect, onClose }) => {
-  const colors = Array.from(new Map(item.product?.skus?.filter((s) => s.color).map((s) => [s.color.id, s.color])).values());
-  const sizes = Array.from(new Map(item.product?.skus?.filter((s) => s.size).map((s) => [s.size.id, s.size])).values());
-  const initialSku = item.product?.skus?.find((s) => s.id === selectedSkuId);
-  const [selectedColor, setSelectedColor] = useState(initialSku?.color_id || (colors.length > 0 ? colors[0].id : null));
-  const [selectedSize, setSelectedSize] = useState(initialSku?.size_id || (sizes.length > 0 ? sizes[0].id : null));
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l;
+  const colors = Array.from(new Map((_b = (_a = item.product) == null ? void 0 : _a.skus) == null ? void 0 : _b.filter((s) => s.color).map((s) => [s.color.id, s.color])).values());
+  const sizes = Array.from(new Map((_d = (_c = item.product) == null ? void 0 : _c.skus) == null ? void 0 : _d.filter((s) => s.size).map((s) => [s.size.id, s.size])).values());
+  const initialSku = (_f = (_e = item.product) == null ? void 0 : _e.skus) == null ? void 0 : _f.find((s) => s.id === selectedSkuId);
+  const [selectedColor, setSelectedColor] = useState((initialSku == null ? void 0 : initialSku.color_id) || (colors.length > 0 ? colors[0].id : null));
+  const [selectedSize, setSelectedSize] = useState((initialSku == null ? void 0 : initialSku.size_id) || (sizes.length > 0 ? sizes[0].id : null));
   const [showSizeChart, setShowSizeChart] = useState(false);
-  const currentSku = item.product?.skus?.find(
+  const currentSku = (_h = (_g = item.product) == null ? void 0 : _g.skus) == null ? void 0 : _h.find(
     (s) => (colors.length === 0 || s.color_id === selectedColor) && (sizes.length === 0 || s.size_id === selectedSize)
   );
-  const sizeChart = item.product?.size_chart?.[0] || item.product?.size_chart;
+  const sizeChart = ((_j = (_i = item.product) == null ? void 0 : _i.size_chart) == null ? void 0 : _j[0]) || ((_k = item.product) == null ? void 0 : _k.size_chart);
   let sizeChartHeaders = [];
   let sizeChartRows = [];
-  if (sizeChart?.data?.table_data) {
+  if ((_l = sizeChart == null ? void 0 : sizeChart.data) == null ? void 0 : _l.table_data) {
     try {
       const tableData = typeof sizeChart.data.table_data === "string" ? JSON.parse(sizeChart.data.table_data) : sizeChart.data.table_data;
       if (tableData.headers) sizeChartHeaders = tableData.headers;
       if (tableData.rows) {
         const order = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "4XL", "5XL"];
         sizeChartRows = [...tableData.rows].sort((a, b) => {
-          let iA = order.indexOf(a.size_code?.toUpperCase());
-          let iB = order.indexOf(b.size_code?.toUpperCase());
+          var _a2, _b2;
+          let iA = order.indexOf((_a2 = a.size_code) == null ? void 0 : _a2.toUpperCase());
+          let iB = order.indexOf((_b2 = b.size_code) == null ? void 0 : _b2.toUpperCase());
           return (iA !== -1 ? iA : 99) - (iB !== -1 ? iB : 99);
         });
       }
@@ -1472,7 +2834,10 @@ const ExchangeVariantModal = ({ item, selectedSkuId, onSelect, onClose }) => {
         ] }) }),
         /* @__PURE__ */ jsx("tbody", { children: sizeChartRows.map((row, i) => /* @__PURE__ */ jsxs("tr", { className: "border-t border-gray-100 hover:bg-gray-50 transition-colors", children: [
           /* @__PURE__ */ jsx("td", { className: "py-4 px-4 font-bold text-gray-900 text-left", children: row.size_code }),
-          sizeChartHeaders.map((header, j) => /* @__PURE__ */ jsx("td", { className: "py-4 px-4 font-medium text-gray-700", children: row.measurements?.[header] || "-" }, j))
+          sizeChartHeaders.map((header, j) => {
+            var _a2;
+            return /* @__PURE__ */ jsx("td", { className: "py-4 px-4 font-medium text-gray-700", children: ((_a2 = row.measurements) == null ? void 0 : _a2[header]) || "-" }, j);
+          })
         ] }, i)) })
       ] }) })
     ] }),
@@ -1504,7 +2869,8 @@ const ExchangeVariantModal = ({ item, selectedSkuId, onSelect, onClose }) => {
             ] })
           ] }),
           /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-2 mb-3", children: sizes.map((size) => {
-            const skuForThisSize = item.product?.skus?.find((s) => s.size_id === size.id && (colors.length === 0 || s.color_id === selectedColor));
+            var _a2, _b2;
+            const skuForThisSize = (_b2 = (_a2 = item.product) == null ? void 0 : _a2.skus) == null ? void 0 : _b2.find((s) => s.size_id === size.id && (colors.length === 0 || s.color_id === selectedColor));
             const isOutOfStock = !skuForThisSize || skuForThisSize.stock <= 0;
             const isSelected = selectedSize === size.id;
             return /* @__PURE__ */ jsxs(
@@ -1522,12 +2888,17 @@ const ExchangeVariantModal = ({ item, selectedSkuId, onSelect, onClose }) => {
             );
           }) }),
           (() => {
+            var _a2;
             if (!selectedSize || sizeChartRows.length === 0) return null;
-            const selectedSizeName = sizes.find((s) => s.id === selectedSize)?.name;
-            const row = sizeChartRows.find((r) => r.size_code?.toUpperCase() === selectedSizeName?.toUpperCase());
+            const selectedSizeName = (_a2 = sizes.find((s) => s.id === selectedSize)) == null ? void 0 : _a2.name;
+            const row = sizeChartRows.find((r) => {
+              var _a3;
+              return ((_a3 = r.size_code) == null ? void 0 : _a3.toUpperCase()) === (selectedSizeName == null ? void 0 : selectedSizeName.toUpperCase());
+            });
             if (!row) return null;
             return /* @__PURE__ */ jsx("div", { className: "bg-gray-50 rounded-xl p-3 text-xs font-medium text-gray-600 flex flex-wrap gap-x-4 gap-y-2 border border-gray-100", children: sizeChartHeaders.map((header, j) => {
-              const val = row.measurements?.[header];
+              var _a3;
+              const val = (_a3 = row.measurements) == null ? void 0 : _a3[header];
               if (!val) return null;
               return /* @__PURE__ */ jsxs("div", { className: "flex gap-1.5", children: [
                 /* @__PURE__ */ jsxs("span", { className: "text-gray-400 font-semibold", children: [
@@ -1542,7 +2913,8 @@ const ExchangeVariantModal = ({ item, selectedSkuId, onSelect, onClose }) => {
         colors.length > 0 && /* @__PURE__ */ jsxs("div", { children: [
           /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-500 uppercase tracking-widest mb-3 block", children: "Color" }),
           /* @__PURE__ */ jsx("div", { className: "flex gap-3", children: colors.map((color) => {
-            const skuForThisColor = item.product?.skus?.find((s) => s.color_id === color.id && (sizes.length === 0 || s.size_id === selectedSize));
+            var _a2, _b2;
+            const skuForThisColor = (_b2 = (_a2 = item.product) == null ? void 0 : _a2.skus) == null ? void 0 : _b2.find((s) => s.color_id === color.id && (sizes.length === 0 || s.size_id === selectedSize));
             const isOutOfStock = !skuForThisColor || skuForThisColor.stock <= 0;
             const isSelected = selectedColor === color.id;
             return /* @__PURE__ */ jsx(
@@ -1583,6 +2955,7 @@ const ExchangeVariantModal = ({ item, selectedSkuId, onSelect, onClose }) => {
   ] }) });
 };
 function OrderDetailsPage({ uuid }) {
+  var _a, _b, _c, _d, _e, _f, _g, _h;
   const { user } = useAuthStore();
   const { settings } = usePage().props;
   const [order, setOrder] = useState(null);
@@ -1675,6 +3048,7 @@ function OrderDetailsPage({ uuid }) {
     setReviewImages((prev) => prev.filter((_, i) => i !== index));
   };
   const submitReview = async (e) => {
+    var _a2, _b2, _c2, _d2, _e2, _f2;
     e.preventDefault();
     if (!user) {
       router.visit("/login");
@@ -1710,11 +3084,11 @@ function OrderDetailsPage({ uuid }) {
     } catch (err) {
       console.error("Review API Error:", err);
       let errMsg = "Error submitting review. Please try again.";
-      if (err.response?.data?.error) {
+      if ((_b2 = (_a2 = err.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.error) {
         errMsg = err.response.data.error;
-      } else if (err.response?.data?.message) {
+      } else if ((_d2 = (_c2 = err.response) == null ? void 0 : _c2.data) == null ? void 0 : _d2.message) {
         errMsg = err.response.data.message;
-      } else if (err.response?.data?.errors) {
+      } else if ((_f2 = (_e2 = err.response) == null ? void 0 : _e2.data) == null ? void 0 : _f2.errors) {
         const firstError = Object.values(err.response.data.errors)[0];
         if (firstError) errMsg = String(firstError);
       }
@@ -1724,22 +3098,24 @@ function OrderDetailsPage({ uuid }) {
     }
   };
   const getActionBreakup = (action) => {
-    if (!settings?.shipping_rules || !order) return { baseValue: 0, fee: 0, finalRefund: 0 };
+    var _a2, _b2, _c2;
+    if (!(settings == null ? void 0 : settings.shipping_rules) || !order) return { baseValue: 0, fee: 0, finalRefund: 0 };
     const method = String(order.payment_method).toLowerCase() === "cod" ? "cod" : "prepaid";
-    const feePercent = parseFloat(settings.shipping_rules[method]?.[`${action}_fee`] || "0");
+    const feePercent = parseFloat(((_a2 = settings.shipping_rules[method]) == null ? void 0 : _a2[`${action}_fee`]) || "0");
     let baseOrderValue = 0;
     if (action === "return" || action === "exchange") {
       const itemsToCalculate = Object.entries(selectedActionItems).filter(([_, qty]) => qty > 0);
       if (itemsToCalculate.length > 0) {
         itemsToCalculate.forEach(([id, qty]) => {
-          const item = order.items?.find((i) => i.id === Number(id));
+          var _a3;
+          const item = (_a3 = order.items) == null ? void 0 : _a3.find((i) => i.id === Number(id));
           if (item) baseOrderValue += Number(item.price) * qty;
         });
       } else {
-        baseOrderValue = order.items?.reduce((sum, item) => sum + Number(item.price) * (item.quantity - (item.returned_quantity || 0)), 0) || 0;
+        baseOrderValue = ((_b2 = order.items) == null ? void 0 : _b2.reduce((sum, item) => sum + Number(item.price) * (item.quantity - (item.returned_quantity || 0)), 0)) || 0;
       }
     } else {
-      baseOrderValue = order.items?.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0) || 0;
+      baseOrderValue = ((_c2 = order.items) == null ? void 0 : _c2.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0)) || 0;
     }
     const fee = feePercent / 100 * baseOrderValue;
     return {
@@ -1749,6 +3125,7 @@ function OrderDetailsPage({ uuid }) {
     };
   };
   const handleActionSubmit = async () => {
+    var _a2, _b2, _c2;
     if (!user) {
       router.visit("/login");
       return;
@@ -1822,16 +3199,17 @@ function OrderDetailsPage({ uuid }) {
         fetchOrder2();
       }
     } catch (err) {
-      if (err.response?.status === 401) {
+      if (((_a2 = err.response) == null ? void 0 : _a2.status) === 401) {
         router.visit("/login");
       } else {
-        alert(err.response?.data?.message || "Failed to process request.");
+        alert(((_c2 = (_b2 = err.response) == null ? void 0 : _b2.data) == null ? void 0 : _c2.message) || "Failed to process request.");
       }
     } finally {
       setActionLoading(false);
     }
   };
   const handleCancelRequest = async () => {
+    var _a2, _b2;
     if (!cancelModalRmaId) return;
     setCancelLoading(true);
     try {
@@ -1839,7 +3217,7 @@ function OrderDetailsPage({ uuid }) {
       setCancelModalRmaId(null);
       fetchOrder2();
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to cancel request.");
+      alert(((_b2 = (_a2 = err.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Failed to cancel request.");
     } finally {
       setCancelLoading(false);
     }
@@ -1894,7 +3272,7 @@ function OrderDetailsPage({ uuid }) {
     }
   };
   const getStatusStyle = (status) => {
-    switch (status?.toLowerCase()) {
+    switch (status == null ? void 0 : status.toLowerCase()) {
       case "pending":
         return "bg-amber-100 text-amber-800 border-amber-200";
       case "processing":
@@ -1916,7 +3294,8 @@ function OrderDetailsPage({ uuid }) {
   ] });
   const safeSubtotal = order.items.reduce((acc, item) => acc + parseFloat(item.price || "0") * item.quantity, 0);
   const hasNonReturnableItems = order.items.some((item) => {
-    return item.sku?.product?.is_returnable === 0 || item.sku?.product?.is_returnable === false;
+    var _a2, _b2, _c2, _d2;
+    return ((_b2 = (_a2 = item.sku) == null ? void 0 : _a2.product) == null ? void 0 : _b2.is_returnable) === 0 || ((_d2 = (_c2 = item.sku) == null ? void 0 : _c2.product) == null ? void 0 : _d2.is_returnable) === false;
   });
   return /* @__PURE__ */ jsxs("div", { className: "min-h-screen bg-gray-50 py-12 md:py-20 font-sans", children: [
     /* @__PURE__ */ jsxs("div", { className: "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8", children: [
@@ -1972,11 +3351,15 @@ function OrderDetailsPage({ uuid }) {
         /* @__PURE__ */ jsx("div", { className: "lg:col-span-7 xl:col-span-8 space-y-6", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-gray-100", children: [
           /* @__PURE__ */ jsx("h2", { className: "text-xl font-bold text-gray-900 mb-6 border-b border-gray-100 pb-4", children: "Items Ordered" }),
           /* @__PURE__ */ jsx("div", { className: "space-y-6", children: order.items.map((item) => {
-            const imgUrl = item.image_url || item.sku?.product?.featured_image;
-            const itemRma = order.return_requests?.find(
-              (rma) => rma.items?.some((i) => i.order_item_id === item.id)
+            var _a2, _b2, _c2, _d2;
+            const imgUrl = item.image_url || ((_b2 = (_a2 = item.sku) == null ? void 0 : _a2.product) == null ? void 0 : _b2.featured_image);
+            const itemRma = (_c2 = order.return_requests) == null ? void 0 : _c2.find(
+              (rma) => {
+                var _a3;
+                return (_a3 = rma.items) == null ? void 0 : _a3.some((i) => i.order_item_id === item.id);
+              }
             );
-            const rmaItemData = itemRma?.items?.find((i) => i.order_item_id === item.id);
+            const rmaItemData = (_d2 = itemRma == null ? void 0 : itemRma.items) == null ? void 0 : _d2.find((i) => i.order_item_id === item.id);
             return /* @__PURE__ */ jsxs("div", { className: "flex gap-4 sm:gap-6 group", children: [
               /* @__PURE__ */ jsx("div", { className: "w-24 h-32 sm:w-28 sm:h-36 bg-gray-50 rounded-xl overflow-hidden shrink-0 border border-gray-100 relative shadow-sm transition-transform group-hover:scale-[1.02]", children: imgUrl ? /* @__PURE__ */ jsx(
                 "img",
@@ -2036,7 +3419,16 @@ function OrderDetailsPage({ uuid }) {
                       "Qty: ",
                       item.quantity
                     ] }),
-                    /* @__PURE__ */ jsx("div", { className: "text-base font-bold text-gray-900", children: formatPrice(parseFloat(item.price || "0") * item.quantity) })
+                    (() => {
+                      const itemTotal = parseFloat(item.price || "0") * item.quantity;
+                      const couponDisc = parseFloat(order.coupon_discount_amount || "0") > 0 ? parseFloat(order.coupon_discount_amount || "0") : parseFloat(order.prepaid_discount_amount || "0") === 0 && parseFloat(order.gift_card_discount_amount || "0") === 0 ? parseFloat(order.discount_amount || "0") : 0;
+                      const itemDisc = safeSubtotal > 0 ? itemTotal / safeSubtotal * couponDisc : 0;
+                      const purchasedPrice = Math.max(0, Math.round(itemTotal - itemDisc));
+                      return itemDisc > 0 ? /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-2", children: [
+                        /* @__PURE__ */ jsx("span", { className: "text-base font-bold text-gray-900", children: formatPrice(purchasedPrice) }),
+                        /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-400 line-through", children: formatPrice(itemTotal) })
+                      ] }) : /* @__PURE__ */ jsx("div", { className: "text-base font-bold text-gray-900", children: formatPrice(itemTotal) });
+                    })()
                   ] }),
                   (order.status === "delivered" || order.status === "partially_returned") && (!itemRma || itemRma.status === "rejected") && /* @__PURE__ */ jsx(
                     "button",
@@ -2057,13 +3449,22 @@ function OrderDetailsPage({ uuid }) {
             /* @__PURE__ */ jsxs("div", { className: "space-y-2.5 text-sm", children: [
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600", children: [
                 /* @__PURE__ */ jsx("span", { children: "MRP Total" }),
-                /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-900", children: formatPrice(order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0)) })
+                /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-900", children: formatPrice(order.items.reduce((acc, item) => {
+                  var _a2;
+                  return acc + parseFloat(((_a2 = item.sku) == null ? void 0 : _a2.mrp) || item.price || "0") * item.quantity;
+                }, 0)) })
               ] }),
-              order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0) > safeSubtotal && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
+              order.items.reduce((acc, item) => {
+                var _a2;
+                return acc + parseFloat(((_a2 = item.sku) == null ? void 0 : _a2.mrp) || item.price || "0") * item.quantity;
+              }, 0) > safeSubtotal && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
                 /* @__PURE__ */ jsx("span", { children: "Discount on MRP" }),
                 /* @__PURE__ */ jsxs("span", { children: [
                   "−",
-                  formatPrice(order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0) - safeSubtotal)
+                  formatPrice(order.items.reduce((acc, item) => {
+                    var _a2;
+                    return acc + parseFloat(((_a2 = item.sku) == null ? void 0 : _a2.mrp) || item.price || "0") * item.quantity;
+                  }, 0) - safeSubtotal)
                 ] })
               ] }),
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600 font-medium", children: [
@@ -2121,9 +3522,15 @@ function OrderDetailsPage({ uuid }) {
                 ] }),
                 /* @__PURE__ */ jsx("span", { children: formatPrice(parseFloat(order.tax_amount || "0")) })
               ] }),
-              order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0) - safeSubtotal + parseFloat(order.discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600 font-medium pt-1", children: [
+              order.items.reduce((acc, item) => {
+                var _a2;
+                return acc + parseFloat(((_a2 = item.sku) == null ? void 0 : _a2.mrp) || item.price || "0") * item.quantity;
+              }, 0) - safeSubtotal + parseFloat(order.discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600 font-medium pt-1", children: [
                 /* @__PURE__ */ jsx("span", { children: "Total Savings" }),
-                /* @__PURE__ */ jsx("span", { children: formatPrice(order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0) - safeSubtotal + parseFloat(order.discount_amount || "0")) })
+                /* @__PURE__ */ jsx("span", { children: formatPrice(order.items.reduce((acc, item) => {
+                  var _a2;
+                  return acc + parseFloat(((_a2 = item.sku) == null ? void 0 : _a2.mrp) || item.price || "0") * item.quantity;
+                }, 0) - safeSubtotal + parseFloat(order.discount_amount || "0")) })
               ] }),
               /* @__PURE__ */ jsx("div", { className: "h-px bg-gray-100 my-1" }),
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between font-bold text-gray-900 text-base", children: [
@@ -2143,7 +3550,8 @@ function OrderDetailsPage({ uuid }) {
             ] })
           ] }) }),
           (() => {
-            const completedReturns = order.return_requests?.filter((r) => r.type === "return" && r.status === "completed");
+            var _a2;
+            const completedReturns = (_a2 = order.return_requests) == null ? void 0 : _a2.filter((r) => r.type === "return" && r.status === "completed");
             if (!completedReturns || completedReturns.length === 0) return null;
             const totalRefunded = completedReturns.reduce((acc, r) => acc + parseFloat(r.refund_amount || 0), 0);
             const totalFee = completedReturns.reduce((acc, r) => acc + parseFloat(r.fee_deducted || 0), 0);
@@ -2162,7 +3570,8 @@ function OrderDetailsPage({ uuid }) {
             ] }) });
           })(),
           (() => {
-            const exchangeRequests = order.return_requests?.filter((r) => r.type === "exchange" && parseFloat(r.fee_deducted || "0") > 0);
+            var _a2;
+            const exchangeRequests = (_a2 = order.return_requests) == null ? void 0 : _a2.filter((r) => r.type === "exchange" && parseFloat(r.fee_deducted || "0") > 0);
             if (!exchangeRequests || exchangeRequests.length === 0) return null;
             return /* @__PURE__ */ jsx("div", { className: "bg-white rounded-2xl shadow-sm border border-amber-100 overflow-hidden mt-4", children: /* @__PURE__ */ jsxs("div", { className: "p-6 sm:p-8 bg-amber-50/30", children: [
               /* @__PURE__ */ jsx("h2", { className: "text-[11px] font-bold text-amber-600 uppercase tracking-widest mb-4", children: "Exchange Summary" }),
@@ -2299,7 +3708,7 @@ function OrderDetailsPage({ uuid }) {
           actionModal,
           " this order?"
         ] }),
-        (actionModal === "return" || actionModal === "exchange") && order?.items && /* @__PURE__ */ jsxs("div", { className: "mb-6 space-y-3 max-h-60 overflow-y-auto pr-2", children: [
+        (actionModal === "return" || actionModal === "exchange") && (order == null ? void 0 : order.items) && /* @__PURE__ */ jsxs("div", { className: "mb-6 space-y-3 max-h-60 overflow-y-auto pr-2", children: [
           /* @__PURE__ */ jsxs("p", { className: "text-xs font-bold text-gray-500 uppercase", children: [
             "Select items to ",
             actionModal,
@@ -2317,7 +3726,7 @@ function OrderDetailsPage({ uuid }) {
                     type: "checkbox",
                     checked: selectedQty > 0,
                     onChange: (e) => {
-                      setSelectedActionItems((prev) => ({ ...prev, [item.id]: e.target.checked ? 1 : 0 }));
+                      setSelectedActionItems((prev) => __spreadProps(__spreadValues({}, prev), { [item.id]: e.target.checked ? 1 : 0 }));
                     },
                     className: "w-5 h-5 text-black border-gray-300 rounded focus:ring-black cursor-pointer"
                   }
@@ -2329,19 +3738,20 @@ function OrderDetailsPage({ uuid }) {
                   /* @__PURE__ */ jsx("span", { className: "text-xs font-semibold text-gray-900 mt-1", children: formatPrice(item.price) })
                 ] }),
                 selectedQty > 0 && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 border border-gray-200 rounded-lg shrink-0 h-8 self-center ml-2", children: [
-                  /* @__PURE__ */ jsx("button", { onClick: () => setSelectedActionItems((prev) => ({ ...prev, [item.id]: Math.max(1, selectedQty - 1) })), className: "px-2 hover:bg-gray-50 transition-colors text-gray-500 h-full flex items-center justify-center", children: /* @__PURE__ */ jsx(Minus, { size: 12, strokeWidth: 3 }) }),
+                  /* @__PURE__ */ jsx("button", { onClick: () => setSelectedActionItems((prev) => __spreadProps(__spreadValues({}, prev), { [item.id]: Math.max(1, selectedQty - 1) })), className: "px-2 hover:bg-gray-50 transition-colors text-gray-500 h-full flex items-center justify-center", children: /* @__PURE__ */ jsx(Minus, { size: 12, strokeWidth: 3 }) }),
                   /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-900 w-5 text-center", children: selectedQty }),
-                  /* @__PURE__ */ jsx("button", { onClick: () => setSelectedActionItems((prev) => ({ ...prev, [item.id]: Math.min(maxQty, selectedQty + 1) })), className: "px-2 hover:bg-gray-50 transition-colors text-gray-500 h-full flex items-center justify-center", children: /* @__PURE__ */ jsx(Plus, { size: 12, strokeWidth: 3 }) })
+                  /* @__PURE__ */ jsx("button", { onClick: () => setSelectedActionItems((prev) => __spreadProps(__spreadValues({}, prev), { [item.id]: Math.min(maxQty, selectedQty + 1) })), className: "px-2 hover:bg-gray-50 transition-colors text-gray-500 h-full flex items-center justify-center", children: /* @__PURE__ */ jsx(Plus, { size: 12, strokeWidth: 3 }) })
                 ] })
               ] }),
               actionModal === "exchange" && selectedQty > 0 && /* @__PURE__ */ jsxs("div", { className: `pl-8 pt-2 border-t border-gray-50 flex items-center justify-between transition-colors ${shakeItemId === item.id ? "animate-shake bg-red-50/50 -mx-4 px-4 py-3 rounded-xl" : ""}`, children: [
                 /* @__PURE__ */ jsxs("div", { children: [
                   /* @__PURE__ */ jsx("label", { className: "text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5 block", children: "Exchange For" }),
                   selectedExchangeVariants[item.id] ? /* @__PURE__ */ jsx("div", { className: "text-xs font-bold text-gray-900", children: (() => {
-                    const sku = item.product?.skus?.find((s) => s.id === selectedExchangeVariants[item.id]);
+                    var _a2, _b2, _c2, _d2;
+                    const sku = (_b2 = (_a2 = item.product) == null ? void 0 : _a2.skus) == null ? void 0 : _b2.find((s) => s.id === selectedExchangeVariants[item.id]);
                     if (sku) {
-                      const color = sku.color?.name;
-                      const size = sku.size?.name;
+                      const color = (_c2 = sku.color) == null ? void 0 : _c2.name;
+                      const size = (_d2 = sku.size) == null ? void 0 : _d2.name;
                       return [color, size].filter(Boolean).join(" - ") || sku.short_code;
                     }
                     return "Variant Selected";
@@ -2392,11 +3802,12 @@ function OrderDetailsPage({ uuid }) {
               /* @__PURE__ */ jsx("span", { className: "text-gray-900", children: formatPrice(breakup.fee) })
             ] });
           })(),
-          String(order?.payment_method).toLowerCase() === "cod" && actionModal === "cancel" && (!settings?.shipping_rules?.cod?.upfront_refundable || settings?.shipping_rules?.cod?.upfront_refundable != "1") && /* @__PURE__ */ jsx("p", { className: "text-xs text-red-500 font-semibold", children: "Note: The upfront shipping amount is non-refundable." }),
+          String(order == null ? void 0 : order.payment_method).toLowerCase() === "cod" && actionModal === "cancel" && (!((_b = (_a = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _a.cod) == null ? void 0 : _b.upfront_refundable) || ((_d = (_c = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _c.cod) == null ? void 0 : _d.upfront_refundable) != "1") && /* @__PURE__ */ jsx("p", { className: "text-xs text-red-500 font-semibold", children: "Note: The upfront shipping amount is non-refundable." }),
           (() => {
+            var _a2, _b2, _c2, _d2;
             const breakup = getActionBreakup(actionModal);
             return /* @__PURE__ */ jsxs(Fragment, { children: [
-              actionModal === "return" && breakup.fee > 0 && String(order?.payment_method).toLowerCase() === "prepaid" && /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 font-medium", children: "Note: The return fee will be automatically deducted from your refund." }),
+              actionModal === "return" && breakup.fee > 0 && String(order == null ? void 0 : order.payment_method).toLowerCase() === "prepaid" && /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 font-medium", children: "Note: The return fee will be automatically deducted from your refund." }),
               actionModal === "exchange" && breakup.fee > 0 && /* @__PURE__ */ jsxs("div", { className: "mt-4 p-4 bg-red-50 border border-red-100 rounded-xl space-y-2", children: [
                 /* @__PURE__ */ jsx("p", { className: "text-xs text-red-600 font-bold uppercase tracking-wider", children: "Please Note" }),
                 /* @__PURE__ */ jsxs("p", { className: "text-xs text-gray-700 font-medium leading-relaxed", children: [
@@ -2407,9 +3818,9 @@ function OrderDetailsPage({ uuid }) {
                 ] }),
                 /* @__PURE__ */ jsxs("p", { className: "text-[11px] text-gray-500 mt-2", children: [
                   "If you feel you are wrongly charged, please reach out to our Support by writing us to support email: ",
-                  /* @__PURE__ */ jsx("a", { href: `mailto:${settings?.general?.support_email || ""}`, className: "text-primary font-bold hover:underline", children: settings?.general?.support_email || "support" }),
+                  /* @__PURE__ */ jsx("a", { href: `mailto:${((_a2 = settings == null ? void 0 : settings.general) == null ? void 0 : _a2.support_email) || ""}`, className: "text-primary font-bold hover:underline", children: ((_b2 = settings == null ? void 0 : settings.general) == null ? void 0 : _b2.support_email) || "support" }),
                   " or calling us at ",
-                  /* @__PURE__ */ jsx("a", { href: `tel:${settings?.general?.support_phone || ""}`, className: "text-primary font-bold hover:underline", children: settings?.general?.support_phone || "support" })
+                  /* @__PURE__ */ jsx("a", { href: `tel:${((_c2 = settings == null ? void 0 : settings.general) == null ? void 0 : _c2.support_phone) || ""}`, className: "text-primary font-bold hover:underline", children: ((_d2 = settings == null ? void 0 : settings.general) == null ? void 0 : _d2.support_phone) || "support" })
                 ] })
               ] })
             ] });
@@ -2440,7 +3851,7 @@ function OrderDetailsPage({ uuid }) {
     reviewModalItem && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl", children: [
       /* @__PURE__ */ jsx("h3", { className: "text-xl font-bold mb-4", children: reviewModalItem.review ? "Edit Review" : "Write a Review" }),
       /* @__PURE__ */ jsxs("div", { className: "flex gap-4 items-center mb-6 border-b pb-4", children: [
-        /* @__PURE__ */ jsx("div", { className: "w-16 h-20 bg-gray-100 rounded-lg overflow-hidden", children: reviewModalItem.image_url || reviewModalItem.sku?.product?.featured_image ? /* @__PURE__ */ jsx("img", { src: reviewModalItem.image_url || reviewModalItem.sku?.product?.featured_image, className: "w-full h-full object-cover" }) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-[10px] text-gray-400", children: "NA" }) }),
+        /* @__PURE__ */ jsx("div", { className: "w-16 h-20 bg-gray-100 rounded-lg overflow-hidden", children: reviewModalItem.image_url || ((_f = (_e = reviewModalItem.sku) == null ? void 0 : _e.product) == null ? void 0 : _f.featured_image) ? /* @__PURE__ */ jsx("img", { src: reviewModalItem.image_url || ((_h = (_g = reviewModalItem.sku) == null ? void 0 : _g.product) == null ? void 0 : _h.featured_image), className: "w-full h-full object-cover" }) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-[10px] text-gray-400", children: "NA" }) }),
         /* @__PURE__ */ jsxs("div", { className: "flex-1", children: [
           /* @__PURE__ */ jsx("p", { className: "font-bold text-gray-900 leading-tight", children: reviewModalItem.product_name }),
           getVariantName(reviewModalItem) && /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-1", children: getVariantName(reviewModalItem) })
@@ -2529,7 +3940,7 @@ function OrderDetailsPage({ uuid }) {
         item: activeExchangeItem,
         selectedSkuId: selectedExchangeVariants[activeExchangeItem.id],
         onSelect: (id) => {
-          setSelectedExchangeVariants((prev) => ({ ...prev, [activeExchangeItem.id]: id }));
+          setSelectedExchangeVariants((prev) => __spreadProps(__spreadValues({}, prev), { [activeExchangeItem.id]: id }));
           setActiveExchangeItem(null);
         },
         onClose: () => setActiveExchangeItem(null)
@@ -2586,17 +3997,22 @@ function MyOrdersPage() {
   const [deletedImages, setDeletedImages] = useState([]);
   const [isConvertingHeic, setIsConvertingHeic] = useState(false);
   const handleReviewClick = (order, e) => {
+    var _a;
     e.preventDefault();
-    const eligibleItems = order.items?.filter((item) => {
-      const itemRma = order.return_requests?.find(
-        (rma) => rma.items?.some((i) => i.order_item_id === item.id)
+    const eligibleItems = ((_a = order.items) == null ? void 0 : _a.filter((item) => {
+      var _a2;
+      const itemRma = (_a2 = order.return_requests) == null ? void 0 : _a2.find(
+        (rma) => {
+          var _a3;
+          return (_a3 = rma.items) == null ? void 0 : _a3.some((i) => i.order_item_id === item.id);
+        }
       );
       return !itemRma || itemRma.status === "rejected";
-    }) || [];
+    })) || [];
     if (eligibleItems.length === 1) {
       openReviewModal(eligibleItems[0]);
     } else if (eligibleItems.length > 1) {
-      setReviewOrder({ ...order, items: eligibleItems });
+      setReviewOrder(__spreadProps(__spreadValues({}, order), { items: eligibleItems }));
     }
   };
   const openReviewModal = (item) => {
@@ -2671,6 +4087,7 @@ function MyOrdersPage() {
     setReviewImages((prev) => prev.filter((_, i) => i !== index));
   };
   const submitReview = async (e) => {
+    var _a, _b, _c, _d, _e, _f;
     e.preventDefault();
     if (!reviewModalItem) return;
     setReviewLoading(true);
@@ -2702,11 +4119,11 @@ function MyOrdersPage() {
     } catch (err) {
       console.error("Review API Error:", err);
       let errMsg = "Error submitting review. Please try again.";
-      if (err.response?.data?.error) {
+      if ((_b = (_a = err.response) == null ? void 0 : _a.data) == null ? void 0 : _b.error) {
         errMsg = err.response.data.error;
-      } else if (err.response?.data?.message) {
+      } else if ((_d = (_c = err.response) == null ? void 0 : _c.data) == null ? void 0 : _d.message) {
         errMsg = err.response.data.message;
-      } else if (err.response?.data?.errors) {
+      } else if ((_f = (_e = err.response) == null ? void 0 : _e.data) == null ? void 0 : _f.errors) {
         const firstError = Object.values(err.response.data.errors)[0];
         if (firstError) errMsg = String(firstError);
       }
@@ -2796,7 +4213,7 @@ function MyOrdersPage() {
               className: `px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${activeTab === "orders" ? "bg-white text-black shadow-sm" : "text-gray-500 hover:text-gray-700"}`,
               children: [
                 "Orders (",
-                orderMeta?.total || 0,
+                (orderMeta == null ? void 0 : orderMeta.total) || 0,
                 ")"
               ]
             }
@@ -2824,98 +4241,106 @@ function MyOrdersPage() {
           /* @__PURE__ */ jsx("svg", { className: "w-4 h-4 group-hover:translate-x-1 transition-transform", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M14 5l7 7m0 0l-7 7m7-7H3" }) })
         ] })
       ] }) : /* @__PURE__ */ jsxs("div", { className: "space-y-6", children: [
-        /* @__PURE__ */ jsx("div", { className: "grid gap-6", children: orders.map((order) => /* @__PURE__ */ jsxs("div", { className: "group bg-white border border-gray-100 rounded-[2rem] p-6 md:p-8 transition-all duration-300 hover:shadow-[0_20px_50px_rgb(0,0,0,0.04)] hover:-translate-y-1 relative overflow-hidden", children: [
-          /* @__PURE__ */ jsx("div", { className: "absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/5 to-transparent rounded-bl-[5rem] -mr-10 -mt-10 group-hover:scale-110 transition-transform duration-500" }),
-          /* @__PURE__ */ jsxs("div", { className: "relative z-10 flex flex-col lg:flex-row gap-8 items-start lg:items-center", children: [
-            /* @__PURE__ */ jsxs("div", { className: "flex-1 w-full lg:w-auto", children: [
-              /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between lg:justify-start gap-4 mb-4", children: [
-                /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 flex-wrap", children: [
-                  /* @__PURE__ */ jsxs("span", { className: `px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${getStatusColor(order.status)}`, children: [
-                    order.status,
-                    order.status === "delivered" && /* @__PURE__ */ jsxs("span", { className: "ml-1 opacity-80 font-medium", children: [
-                      "(On ",
-                      new Date(order.updated_at || order.created_at).toLocaleDateString("en-US", { day: "numeric", month: "short" }),
-                      ")"
-                    ] })
+        /* @__PURE__ */ jsx("div", { className: "grid gap-6", children: orders.map((order) => {
+          var _a;
+          return /* @__PURE__ */ jsxs("div", { className: "group bg-white border border-gray-100 rounded-[2rem] p-6 md:p-8 transition-all duration-300 hover:shadow-[0_20px_50px_rgb(0,0,0,0.04)] hover:-translate-y-1 relative overflow-hidden", children: [
+            /* @__PURE__ */ jsx("div", { className: "absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/5 to-transparent rounded-bl-[5rem] -mr-10 -mt-10 group-hover:scale-110 transition-transform duration-500" }),
+            /* @__PURE__ */ jsxs("div", { className: "relative z-10 flex flex-col lg:flex-row gap-8 items-start lg:items-center", children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex-1 w-full lg:w-auto", children: [
+                /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between lg:justify-start gap-4 mb-4", children: [
+                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 flex-wrap", children: [
+                    /* @__PURE__ */ jsxs("span", { className: `px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${getStatusColor(order.status)}`, children: [
+                      order.status,
+                      order.status === "delivered" && /* @__PURE__ */ jsxs("span", { className: "ml-1 opacity-80 font-medium", children: [
+                        "(On ",
+                        new Date(order.updated_at || order.created_at).toLocaleDateString("en-US", { day: "numeric", month: "short" }),
+                        ")"
+                      ] })
+                    ] }),
+                    order.return_requests && order.return_requests.length > 0 && (() => {
+                      const rmas = order.return_requests;
+                      const hasReturn = rmas.some((r) => r.type === "return");
+                      const hasExchange = rmas.some((r) => r.type === "exchange");
+                      const typeText = hasReturn && hasExchange ? "Return/Exchange" : hasExchange ? "Exchange" : "Return";
+                      let statusText = "Requested";
+                      if (rmas.some((r) => r.status === "pending")) statusText = "Requested";
+                      else if (rmas.some((r) => r.status === "approved")) statusText = "Approved";
+                      else if (rmas.some((r) => r.status === "received")) statusText = "Received";
+                      else if (rmas.every((r) => r.status === "completed")) statusText = "Completed";
+                      else if (rmas.every((r) => r.status === "rejected")) statusText = "Rejected";
+                      else statusText = "Processing";
+                      let colorClasses = "bg-amber-50 text-amber-700 border-amber-200";
+                      if (statusText === "Completed") colorClasses = "bg-emerald-50 text-emerald-700 border-emerald-200";
+                      else if (statusText === "Rejected") colorClasses = "bg-red-50 text-red-700 border-red-200";
+                      else if (statusText === "Approved") colorClasses = "bg-blue-50 text-blue-700 border-blue-200";
+                      else if (statusText === "Received") colorClasses = "bg-indigo-50 text-indigo-700 border-indigo-200";
+                      return /* @__PURE__ */ jsxs("span", { className: `px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${colorClasses}`, children: [
+                        typeText,
+                        " ",
+                        statusText
+                      ] });
+                    })()
                   ] }),
-                  order.return_requests && order.return_requests.length > 0 && (() => {
-                    const rmas = order.return_requests;
-                    const hasReturn = rmas.some((r) => r.type === "return");
-                    const hasExchange = rmas.some((r) => r.type === "exchange");
-                    const typeText = hasReturn && hasExchange ? "Return/Exchange" : hasExchange ? "Exchange" : "Return";
-                    let statusText = "Requested";
-                    if (rmas.some((r) => r.status === "pending")) statusText = "Requested";
-                    else if (rmas.some((r) => r.status === "approved")) statusText = "Approved";
-                    else if (rmas.some((r) => r.status === "received")) statusText = "Received";
-                    else if (rmas.every((r) => r.status === "completed")) statusText = "Completed";
-                    else if (rmas.every((r) => r.status === "rejected")) statusText = "Rejected";
-                    else statusText = "Processing";
-                    let colorClasses = "bg-amber-50 text-amber-700 border-amber-200";
-                    if (statusText === "Completed") colorClasses = "bg-emerald-50 text-emerald-700 border-emerald-200";
-                    else if (statusText === "Rejected") colorClasses = "bg-red-50 text-red-700 border-red-200";
-                    else if (statusText === "Approved") colorClasses = "bg-blue-50 text-blue-700 border-blue-200";
-                    else if (statusText === "Received") colorClasses = "bg-indigo-50 text-indigo-700 border-indigo-200";
-                    return /* @__PURE__ */ jsxs("span", { className: `px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${colorClasses}`, children: [
-                      typeText,
-                      " ",
-                      statusText
-                    ] });
-                  })()
+                  /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-400 font-medium", children: new Date(order.created_at).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }) })
                 ] }),
-                /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-400 font-medium", children: new Date(order.created_at).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }) })
+                /* @__PURE__ */ jsxs("h3", { className: "text-xl font-heading font-black text-gray-900 mb-1 group-hover:text-primary transition-colors", children: [
+                  "#",
+                  order.order_number
+                ] }),
+                /* @__PURE__ */ jsxs("p", { className: "text-sm text-gray-500", children: [
+                  "Total ",
+                  /* @__PURE__ */ jsx("span", { className: "text-gray-900 font-bold ml-1", children: formatPrice(order.total_amount) }),
+                  /* @__PURE__ */ jsx("span", { className: "mx-2 text-gray-200", children: "|" }),
+                  order.items_count,
+                  " ",
+                  order.items_count === 1 ? "Item" : "Items"
+                ] })
               ] }),
-              /* @__PURE__ */ jsxs("h3", { className: "text-xl font-heading font-black text-gray-900 mb-1 group-hover:text-primary transition-colors", children: [
-                "#",
-                order.order_number
-              ] }),
-              /* @__PURE__ */ jsxs("p", { className: "text-sm text-gray-500", children: [
-                "Total ",
-                /* @__PURE__ */ jsx("span", { className: "text-gray-900 font-bold ml-1", children: formatPrice(order.total_amount) }),
-                /* @__PURE__ */ jsx("span", { className: "mx-2 text-gray-200", children: "|" }),
-                order.items_count,
-                " ",
-                order.items_count === 1 ? "Item" : "Items"
-              ] })
-            ] }),
-            /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-2 lg:gap-3 w-full lg:w-auto overflow-hidden", children: order.items?.slice(0, 4).map((item, idx) => /* @__PURE__ */ jsxs("div", { title: item.delivery_date ? `${order.status === "delivered" ? "Delivered on" : "Delivered by"}: ${item.delivery_date}` : item.product_name, className: "relative w-14 h-18 md:w-16 md:h-20 bg-gray-50 rounded-xl overflow-hidden border border-gray-100 shrink-0 shadow-sm transition-transform hover:scale-105", children: [
-              item.image_url ? /* @__PURE__ */ jsx("img", { src: item.image_url, alt: item.product_name, fill: true, className: "object-cover", unoptimized: true }) : /* @__PURE__ */ jsx("div", { className: "flex items-center justify-center h-full text-[10px] text-gray-300", children: "NA" }),
-              idx === 3 && order.items.length > 4 && /* @__PURE__ */ jsxs("div", { className: "absolute inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center text-white text-xs font-bold", children: [
-                "+",
-                order.items.length - 3
-              ] })
-            ] }, item.id)) }),
-            /* @__PURE__ */ jsxs("div", { className: "w-full lg:w-auto pt-4 lg:pt-0 border-t lg:border-t-0 border-gray-50 flex gap-2", children: [
-              order.tracking_url && !order.tracking_url.trim().endsWith("=") && /* @__PURE__ */ jsxs(
-                "a",
-                {
-                  href: order.tracking_url,
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                  className: "flex items-center justify-center gap-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white px-4 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all border border-indigo-200",
-                  children: [
-                    /* @__PURE__ */ jsx("svg", { className: "w-3.5 h-3.5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" }) }),
-                    "Track"
-                  ]
-                }
-              ),
-              (order.status === "delivered" || order.status === "partially_returned") && (() => {
-                const hasEligible = order.items?.some((item) => {
-                  const itemRma = order.return_requests?.find((rma) => rma.items?.some((i) => i.order_item_id === item.id));
-                  return !itemRma || itemRma.status === "rejected";
-                });
-                if (!hasEligible) return null;
-                return /* @__PURE__ */ jsxs("button", { onClick: (e) => handleReviewClick(order, e), className: "flex items-center justify-center gap-1.5 bg-yellow-50 text-yellow-700 hover:bg-yellow-500 hover:text-white px-4 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all border border-yellow-200", children: [
-                  /* @__PURE__ */ jsx("svg", { className: "w-3.5 h-3.5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" }) }),
-                  "Review"
-                ] });
-              })(),
-              /* @__PURE__ */ jsxs(Link, { href: `/orders/${order.uuid}`, className: "flex items-center justify-center gap-2 bg-gray-50 text-gray-900 hover:bg-primary hover:text-white px-6 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all", children: [
-                "Details",
-                /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M9 5l7 7-7 7" }) })
+              /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-2 lg:gap-3 w-full lg:w-auto overflow-hidden", children: (_a = order.items) == null ? void 0 : _a.slice(0, 4).map((item, idx) => /* @__PURE__ */ jsxs("div", { title: item.delivery_date ? `${order.status === "delivered" ? "Delivered on" : "Delivered by"}: ${item.delivery_date}` : item.product_name, className: "relative w-14 h-18 md:w-16 md:h-20 bg-gray-50 rounded-xl overflow-hidden border border-gray-100 shrink-0 shadow-sm transition-transform hover:scale-105", children: [
+                item.image_url ? /* @__PURE__ */ jsx("img", { src: item.image_url, alt: item.product_name, fill: true, className: "object-cover", unoptimized: true }) : /* @__PURE__ */ jsx("div", { className: "flex items-center justify-center h-full text-[10px] text-gray-300", children: "NA" }),
+                idx === 3 && order.items.length > 4 && /* @__PURE__ */ jsxs("div", { className: "absolute inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center text-white text-xs font-bold", children: [
+                  "+",
+                  order.items.length - 3
+                ] })
+              ] }, item.id)) }),
+              /* @__PURE__ */ jsxs("div", { className: "w-full lg:w-auto pt-4 lg:pt-0 border-t lg:border-t-0 border-gray-50 flex gap-2", children: [
+                order.tracking_url && !order.tracking_url.trim().endsWith("=") && /* @__PURE__ */ jsxs(
+                  "a",
+                  {
+                    href: order.tracking_url,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    className: "flex items-center justify-center gap-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white px-4 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all border border-indigo-200",
+                    children: [
+                      /* @__PURE__ */ jsx("svg", { className: "w-3.5 h-3.5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" }) }),
+                      "Track"
+                    ]
+                  }
+                ),
+                (order.status === "delivered" || order.status === "partially_returned") && (() => {
+                  var _a2;
+                  const hasEligible = (_a2 = order.items) == null ? void 0 : _a2.some((item) => {
+                    var _a3;
+                    const itemRma = (_a3 = order.return_requests) == null ? void 0 : _a3.find((rma) => {
+                      var _a4;
+                      return (_a4 = rma.items) == null ? void 0 : _a4.some((i) => i.order_item_id === item.id);
+                    });
+                    return !itemRma || itemRma.status === "rejected";
+                  });
+                  if (!hasEligible) return null;
+                  return /* @__PURE__ */ jsxs("button", { onClick: (e) => handleReviewClick(order, e), className: "flex items-center justify-center gap-1.5 bg-yellow-50 text-yellow-700 hover:bg-yellow-500 hover:text-white px-4 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all border border-yellow-200", children: [
+                    /* @__PURE__ */ jsx("svg", { className: "w-3.5 h-3.5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" }) }),
+                    "Review"
+                  ] });
+                })(),
+                /* @__PURE__ */ jsxs(Link, { href: `/orders/${order.uuid}`, className: "flex items-center justify-center gap-2 bg-gray-50 text-gray-900 hover:bg-primary hover:text-white px-6 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all", children: [
+                  "Details",
+                  /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M9 5l7 7-7 7" }) })
+                ] })
               ] })
             ] })
-          ] })
-        ] }, order.uuid)) }),
+          ] }, order.uuid);
+        }) }),
         orderMeta && orderMeta.last_page > 1 && /* @__PURE__ */ jsx("div", { className: "flex items-center justify-center gap-2 mt-12", children: Array.from({ length: orderMeta.last_page }, (_, i) => i + 1).map((p) => /* @__PURE__ */ jsx(
           "button",
           {
@@ -3078,7 +4503,7 @@ const __vite_glob_0_2 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.def
 }, Symbol.toStringTag, { value: "Module" }));
 function ConsentPage() {
   const { settings } = usePage().props;
-  const marketingConfig = settings?.marketing_consent_fields || { email: true, sms: false, whatsapp: false };
+  const marketingConfig = (settings == null ? void 0 : settings.marketing_consent_fields) || { email: true, sms: false, whatsapp: false };
   const { data, setData, post, processing, errors } = useForm({
     terms: false,
     marketing_preferences: {
@@ -3092,7 +4517,7 @@ function ConsentPage() {
     post("/consent");
   };
   const handleMarketingChange = (channel, checked) => {
-    setData("marketing_preferences", { ...data.marketing_preferences, [channel]: checked });
+    setData("marketing_preferences", __spreadProps(__spreadValues({}, data.marketing_preferences), { [channel]: checked }));
   };
   return /* @__PURE__ */ jsxs("div", { className: "min-h-[70vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gray-50", children: [
     /* @__PURE__ */ jsx(Head, { title: "Action Required - Terms of Service" }),
@@ -3192,7 +4617,7 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
     if (typeof val === "string") {
       try {
         return JSON.parse(val);
-      } catch {
+      } catch (e) {
         return {};
       }
     }
@@ -3202,7 +4627,7 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
   const authFooter = parse(settings.auth_footer);
   const authAppearance = parse(settings.auth_appearance);
   const { auth } = usePage().props;
-  const socialProviders = auth?.social_providers || [];
+  const socialProviders = (auth == null ? void 0 : auth.social_providers) || [];
   const rawFields = parse(settings.auth_fields);
   const parseBool = (val, defaultVal) => {
     if (val === void 0 || val === null) return defaultVal;
@@ -3213,12 +4638,11 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
   };
   const normalize = (field, defaultVisible = true, defaultRequired = false) => {
     if (typeof field === "object" && field !== null) {
-      return {
-        ...field,
+      return __spreadProps(__spreadValues({}, field), {
         visible: parseBool(field.visible, defaultVisible),
         required: parseBool(field.required, defaultRequired),
         auth_type: field.auth_type || "data_entry"
-      };
+      });
     }
     if (field === void 0) return { visible: defaultVisible, required: defaultRequired, auth_type: "data_entry" };
     return { visible: parseBool(field, defaultVisible), required: defaultRequired, auth_type: "data_entry" };
@@ -3256,6 +4680,7 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
     return `${countryCode}${finalIdentifier}`;
   };
   const handleSubmit = async (e) => {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l;
     e.preventDefault();
     setError("");
     setLoading(true);
@@ -3279,12 +4704,13 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
         }
       }
     } catch (err) {
-      setError(err.response?.data?.message || err.response?.data?.error || err.response?.data?.errors?.identifier?.[0] || err.response?.data?.errors?.phone?.[0] || "Authentication failed");
+      setError(((_b = (_a = err.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || ((_d = (_c = err.response) == null ? void 0 : _c.data) == null ? void 0 : _d.error) || ((_h = (_g = (_f = (_e = err.response) == null ? void 0 : _e.data) == null ? void 0 : _f.errors) == null ? void 0 : _g.identifier) == null ? void 0 : _h[0]) || ((_l = (_k = (_j = (_i = err.response) == null ? void 0 : _i.data) == null ? void 0 : _j.errors) == null ? void 0 : _k.phone) == null ? void 0 : _l[0]) || "Authentication failed");
     } finally {
       setLoading(false);
     }
   };
   const handleVerifyOtp = async (e) => {
+    var _a, _b, _c, _d, _e, _f;
     if (e) e.preventDefault();
     setLoading(true);
     setError("");
@@ -3304,17 +4730,18 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
         router.visit("/");
       }
     } catch (err) {
-      if (err.response?.data?.errors) {
+      if ((_b = (_a = err.response) == null ? void 0 : _a.data) == null ? void 0 : _b.errors) {
         const firstError = Object.values(err.response.data.errors)[0];
         setError(firstError[0]);
       } else {
-        setError(err.response?.data?.error || err.response?.data?.message || "Verification failed");
+        setError(((_d = (_c = err.response) == null ? void 0 : _c.data) == null ? void 0 : _d.error) || ((_f = (_e = err.response) == null ? void 0 : _e.data) == null ? void 0 : _f.message) || "Verification failed");
       }
     } finally {
       setLoading(false);
     }
   };
   const handleOtpChange = (index, value) => {
+    var _a, _b;
     const val = value.replace(/[^0-9]/g, "");
     if (!val && value !== "") return;
     const newOtp = [...otpArray];
@@ -3325,22 +4752,23 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
       setOtpArray(newOtp);
       const nextEmptyIndex = newOtp.findIndex((v) => v === "");
       const focusIndex = nextEmptyIndex !== -1 ? nextEmptyIndex : 5;
-      inputRefs.current[focusIndex]?.focus();
+      (_a = inputRefs.current[focusIndex]) == null ? void 0 : _a.focus();
       return;
     }
     newOtp[index] = val;
     setOtpArray(newOtp);
     if (val !== "" && index < 5) {
-      inputRefs.current[index + 1]?.focus();
+      (_b = inputRefs.current[index + 1]) == null ? void 0 : _b.focus();
     }
   };
   const handleOtpKeyDown = (index, e) => {
+    var _a;
     if (e.key === "Backspace") {
       if (otpArray[index] === "" && index > 0) {
         const newOtp = [...otpArray];
         newOtp[index - 1] = "";
         setOtpArray(newOtp);
-        inputRefs.current[index - 1]?.focus();
+        (_a = inputRefs.current[index - 1]) == null ? void 0 : _a.focus();
       } else if (otpArray[index] !== "") {
         const newOtp = [...otpArray];
         newOtp[index] = "";
@@ -3408,6 +4836,7 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
                   className: "w-12 h-14 bg-gray-50/50 border border-gray-200 rounded-xl text-center text-xl font-bold text-gray-900 focus:border-black focus:bg-white transition-all outline-none shadow-sm",
                   value: digit,
                   onPaste: (e) => {
+                    var _a;
                     e.preventDefault();
                     const pastedData = e.clipboardData.getData("text/plain").replace(/[^0-9]/g, "").slice(0, 6);
                     if (pastedData) {
@@ -3418,7 +4847,7 @@ function LoginForm({ settings, onSuccess, onSwitchToRegister, isModal }) {
                       setOtpArray(newOtp);
                       const nextEmptyIndex = newOtp.findIndex((v) => v === "");
                       const focusIndex = nextEmptyIndex !== -1 ? nextEmptyIndex : 5;
-                      inputRefs.current[focusIndex]?.focus();
+                      (_a = inputRefs.current[focusIndex]) == null ? void 0 : _a.focus();
                     }
                   },
                   onChange: (e) => handleOtpChange(index, e.target.value),
@@ -3680,7 +5109,7 @@ function LoginPage() {
     if (typeof val === "string") {
       try {
         return JSON.parse(val);
-      } catch {
+      } catch (e) {
         return {};
       }
     }
@@ -3705,12 +5134,13 @@ const __vite_glob_0_4 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.def
   default: LoginPage
 }, Symbol.toStringTag, { value: "Module" }));
 function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
+  var _a, _b, _c, _d, _e;
   const login = useAuthStore((state) => state.login);
   const parse = (val) => {
     if (typeof val === "string") {
       try {
         return JSON.parse(val);
-      } catch {
+      } catch (e) {
         return {};
       }
     }
@@ -3718,7 +5148,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
   };
   const rawFields = parse(settings.auth_fields);
   const { auth } = usePage().props;
-  const socialProviders = auth?.social_providers || [];
+  const socialProviders = (auth == null ? void 0 : auth.social_providers) || [];
   const authHeader = parse(settings.auth_header);
   const authFooter = parse(settings.auth_footer);
   const authAppearance = parse(settings.auth_appearance);
@@ -3731,12 +5161,11 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
   };
   const normalize = (field, defaultVisible = true, defaultRequired = false) => {
     if (typeof field === "object" && field !== null) {
-      return {
-        ...field,
+      return __spreadProps(__spreadValues({}, field), {
         visible: parseBool(field.visible, defaultVisible),
         required: parseBool(field.required, defaultRequired),
         auth_type: field.auth_type || "data_entry"
-      };
+      });
     }
     if (field === void 0) return { visible: defaultVisible, required: defaultRequired, auth_type: "data_entry" };
     return { visible: parseBool(field, defaultVisible), required: defaultRequired, auth_type: "data_entry" };
@@ -3771,6 +5200,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
   const inputRefs = useRef([]);
   const [finalSubmitPhone, setFinalSubmitPhone] = useState("");
   const handleSubmit = async (e) => {
+    var _a2, _b2, _c2, _d2, _e2, _f, _g, _h;
     e.preventDefault();
     setError("");
     setLoading(true);
@@ -3786,36 +5216,37 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
         }
         finalPhone = `${countryCode}${finalPhone}`;
       }
-      const isOtpRequired = authFields.phone.auth_type === "whatsapp_otp" || authFields.phone.auth_type === "sms_otp";
+      const isWhatsAppEnabled = ((_b2 = (_a2 = settings == null ? void 0 : settings.integrations) == null ? void 0 : _a2["integration.whatsapp"]) == null ? void 0 : _b2.enabled) === "1";
+      const isOtpRequired = authFields.phone.auth_type === "whatsapp_otp" && isWhatsAppEnabled || authFields.phone.auth_type === "sms_otp";
       if (isOtpRequired && finalPhone) {
-        const res = await api.post("/api/register/send-otp", { ...form, phone: finalPhone });
+        const res = await api.post("/api/register/send-otp", __spreadProps(__spreadValues({}, form), { phone: finalPhone }));
         if (res.data.requires_otp) {
           setIsOtpSent(true);
           setFinalSubmitPhone(finalPhone);
         }
       } else {
-        const payload = {
-          ...form,
+        const payload = __spreadProps(__spreadValues({}, form), {
           phone: finalPhone,
           has_consented_to_marketing: form.marketing_preferences.email || form.has_consented_to_marketing
-        };
+        });
         const res = await api.post("/api/register", payload);
         login(res.data.access_token, res.data.user);
         if (onSuccess) onSuccess();
         else router.visit("/");
       }
     } catch (err) {
-      if (err.response?.data?.errors) {
+      if ((_d2 = (_c2 = err.response) == null ? void 0 : _c2.data) == null ? void 0 : _d2.errors) {
         const firstError = Object.values(err.response.data.errors)[0];
         setError(firstError[0]);
       } else {
-        setError(err.response?.data?.error || err.response?.data?.message || "Something went wrong");
+        setError(((_f = (_e2 = err.response) == null ? void 0 : _e2.data) == null ? void 0 : _f.error) || ((_h = (_g = err.response) == null ? void 0 : _g.data) == null ? void 0 : _h.message) || "Something went wrong");
       }
     } finally {
       setLoading(false);
     }
   };
   const handleVerifyOtp = async (e) => {
+    var _a2, _b2, _c2, _d2;
     e.preventDefault();
     setError("");
     setLoading(true);
@@ -3829,12 +5260,13 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
       if (onSuccess) onSuccess();
       else router.visit("/");
     } catch (err) {
-      setError(err.response?.data?.message || err.response?.data?.error || "Invalid OTP. Please try again.");
+      setError(((_b2 = (_a2 = err.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || ((_d2 = (_c2 = err.response) == null ? void 0 : _c2.data) == null ? void 0 : _d2.error) || "Invalid OTP. Please try again.");
     } finally {
       setLoading(false);
     }
   };
   const handleOtpChange = (index, value) => {
+    var _a2, _b2;
     const val = value.replace(/[^0-9]/g, "");
     if (!val && value !== "") return;
     const newOtp = [...otpArray];
@@ -3845,22 +5277,23 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
       setOtpArray(newOtp);
       const nextEmptyIndex = newOtp.findIndex((v) => v === "");
       const focusIndex = nextEmptyIndex !== -1 ? nextEmptyIndex : 5;
-      inputRefs.current[focusIndex]?.focus();
+      (_a2 = inputRefs.current[focusIndex]) == null ? void 0 : _a2.focus();
       return;
     }
     newOtp[index] = val;
     setOtpArray(newOtp);
     if (val !== "" && index < 5) {
-      inputRefs.current[index + 1]?.focus();
+      (_b2 = inputRefs.current[index + 1]) == null ? void 0 : _b2.focus();
     }
   };
   const handleOtpKeyDown = (index, e) => {
+    var _a2;
     if (e.key === "Backspace") {
       if (otpArray[index] === "" && index > 0) {
         const newOtp = [...otpArray];
         newOtp[index - 1] = "";
         setOtpArray(newOtp);
-        inputRefs.current[index - 1]?.focus();
+        (_a2 = inputRefs.current[index - 1]) == null ? void 0 : _a2.focus();
       } else if (otpArray[index] !== "") {
         const newOtp = [...otpArray];
         newOtp[index] = "";
@@ -3917,6 +5350,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                   className: "w-12 h-14 bg-gray-50/50 border border-gray-200 rounded-xl text-center text-xl font-bold text-gray-900 focus:border-black focus:bg-white transition-all outline-none shadow-sm",
                   value: digit,
                   onPaste: (e) => {
+                    var _a2;
                     e.preventDefault();
                     const pastedData = e.clipboardData.getData("text/plain").replace(/[^0-9]/g, "").slice(0, 6);
                     if (pastedData) {
@@ -3927,7 +5361,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                       setOtpArray(newOtp);
                       const nextEmptyIndex = newOtp.findIndex((v) => v === "");
                       const focusIndex = nextEmptyIndex !== -1 ? nextEmptyIndex : 5;
-                      inputRefs.current[focusIndex]?.focus();
+                      (_a2 = inputRefs.current[focusIndex]) == null ? void 0 : _a2.focus();
                     }
                   },
                   onChange: (e) => handleOtpChange(index, e.target.value),
@@ -3968,7 +5402,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                     placeholder: "Enter your full name",
                     className: "w-full bg-gray-50/50 border border-gray-200 rounded-xl pl-11 pr-4 py-3 text-sm font-medium text-gray-900 focus:border-black focus:bg-white transition-all outline-none",
                     value: form.name,
-                    onChange: (e) => setForm({ ...form, name: e.target.value })
+                    onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { name: e.target.value }))
                   }
                 )
               ] })
@@ -3987,7 +5421,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                     placeholder: "name@example.com",
                     className: "w-full bg-gray-50/50 border border-gray-200 rounded-xl pl-11 pr-4 py-3 text-sm font-medium text-gray-900 focus:border-black focus:bg-white transition-all outline-none",
                     value: form.email,
-                    onChange: (e) => setForm({ ...form, email: e.target.value })
+                    onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { email: e.target.value }))
                   }
                 )
               ] })
@@ -3996,7 +5430,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
               /* @__PURE__ */ jsxs("label", { className: "text-xs font-bold uppercase tracking-widest text-gray-400 ml-1", children: [
                 "Phone",
                 authFields.phone.auth_type === "sms_otp" && /* @__PURE__ */ jsx("span", { className: "text-[10px] text-gray-300 ml-2", children: "(SMS OTP)" }),
-                authFields.phone.auth_type === "whatsapp_otp" && /* @__PURE__ */ jsx("span", { className: "text-[10px] text-gray-300 ml-2", children: "(WhatsApp OTP)" })
+                authFields.phone.auth_type === "whatsapp_otp" && ((_b = (_a = settings == null ? void 0 : settings.integrations) == null ? void 0 : _a["integration.whatsapp"]) == null ? void 0 : _b.enabled) === "1" && /* @__PURE__ */ jsx("span", { className: "text-[10px] text-gray-300 ml-2", children: "(WhatsApp OTP)" })
               ] }),
               /* @__PURE__ */ jsxs("div", { className: "flex bg-gray-50/50 border border-gray-200 rounded-xl focus-within:border-black focus-within:bg-white transition-all group", children: [
                 /* @__PURE__ */ jsx(CountryCodePicker, { value: countryCode, onChange: setCountryCode }),
@@ -4012,7 +5446,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                       placeholder: "555 000 0000",
                       className: "w-full bg-transparent pl-9 pr-4 py-3 text-sm font-medium text-gray-900 focus:outline-none",
                       value: form.phone,
-                      onChange: (e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })
+                      onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { phone: e.target.value.replace(/\D/g, "") }))
                     }
                   )
                 ] })
@@ -4032,7 +5466,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                       autoComplete: "new-password",
                       className: "w-full bg-gray-50/50 border border-gray-200 rounded-xl pl-10 pr-4 py-2.5 text-sm font-medium text-gray-900 focus:border-black focus:bg-white transition-all outline-none",
                       value: form.password,
-                      onChange: (e) => setForm({ ...form, password: e.target.value })
+                      onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { password: e.target.value }))
                     }
                   )
                 ] })
@@ -4050,7 +5484,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                       autoComplete: "new-password",
                       className: "w-full bg-gray-50/50 border border-gray-200 rounded-xl pl-10 pr-4 py-2.5 text-sm font-medium text-gray-900 focus:border-black focus:bg-white transition-all outline-none",
                       value: form.password_confirmation,
-                      onChange: (e) => setForm({ ...form, password_confirmation: e.target.value })
+                      onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { password_confirmation: e.target.value }))
                     }
                   )
                 ] })
@@ -4066,7 +5500,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                       required: true,
                       className: "peer w-4 h-4 border-2 border-gray-300 rounded appearance-none checked:bg-black checked:border-black transition-all cursor-pointer",
                       checked: form.has_consented_to_terms,
-                      onChange: (e) => setForm({ ...form, has_consented_to_terms: e.target.checked })
+                      onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { has_consented_to_terms: e.target.checked }))
                     }
                   ),
                   /* @__PURE__ */ jsx("svg", { className: "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 text-white pointer-events-none opacity-0 peer-checked:opacity-100 transition-opacity", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: "3", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M5 13l4 4L19 7" }) })
@@ -4080,7 +5514,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                   /* @__PURE__ */ jsx("span", { className: "text-red-500", children: "*" })
                 ] })
               ] }),
-              settings?.marketing_consent_fields?.whatsapp && /* @__PURE__ */ jsxs("label", { className: "flex items-start gap-3 cursor-pointer group", children: [
+              ((_c = settings == null ? void 0 : settings.marketing_consent_fields) == null ? void 0 : _c.whatsapp) && /* @__PURE__ */ jsxs("label", { className: "flex items-start gap-3 cursor-pointer group", children: [
                 /* @__PURE__ */ jsxs("div", { className: "relative flex items-start mt-0.5", children: [
                   /* @__PURE__ */ jsx(
                     "input",
@@ -4088,14 +5522,14 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                       type: "checkbox",
                       className: "peer w-4 h-4 border-2 border-gray-300 rounded appearance-none checked:bg-black checked:border-black transition-all cursor-pointer",
                       checked: form.marketing_preferences.whatsapp,
-                      onChange: (e) => setForm({ ...form, marketing_preferences: { ...form.marketing_preferences, whatsapp: e.target.checked } })
+                      onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { marketing_preferences: __spreadProps(__spreadValues({}, form.marketing_preferences), { whatsapp: e.target.checked }) }))
                     }
                   ),
                   /* @__PURE__ */ jsx("svg", { className: "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 text-white pointer-events-none opacity-0 peer-checked:opacity-100 transition-opacity", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: "3", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M5 13l4 4L19 7" }) })
                 ] }),
                 /* @__PURE__ */ jsx("div", { className: "text-sm text-gray-600 group-hover:text-black transition-colors", children: "I consent to receiving marketing WhatsApp messages. (Optional)" })
               ] }),
-              settings?.marketing_consent_fields?.email && /* @__PURE__ */ jsxs("label", { className: "flex items-start gap-3 cursor-pointer group", children: [
+              ((_d = settings == null ? void 0 : settings.marketing_consent_fields) == null ? void 0 : _d.email) && /* @__PURE__ */ jsxs("label", { className: "flex items-start gap-3 cursor-pointer group", children: [
                 /* @__PURE__ */ jsxs("div", { className: "relative flex items-start mt-0.5", children: [
                   /* @__PURE__ */ jsx(
                     "input",
@@ -4103,14 +5537,14 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                       type: "checkbox",
                       className: "peer w-4 h-4 border-2 border-gray-300 rounded appearance-none checked:bg-black checked:border-black transition-all cursor-pointer",
                       checked: form.marketing_preferences.email || form.has_consented_to_marketing,
-                      onChange: (e) => setForm({ ...form, has_consented_to_marketing: e.target.checked, marketing_preferences: { ...form.marketing_preferences, email: e.target.checked } })
+                      onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { has_consented_to_marketing: e.target.checked, marketing_preferences: __spreadProps(__spreadValues({}, form.marketing_preferences), { email: e.target.checked }) }))
                     }
                   ),
                   /* @__PURE__ */ jsx("svg", { className: "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 text-white pointer-events-none opacity-0 peer-checked:opacity-100 transition-opacity", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: "3", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M5 13l4 4L19 7" }) })
                 ] }),
                 /* @__PURE__ */ jsx("div", { className: "text-sm text-gray-600 group-hover:text-black transition-colors", children: "I consent to receiving marketing emails and exclusive offers. (Optional)" })
               ] }),
-              settings?.marketing_consent_fields?.sms && /* @__PURE__ */ jsxs("label", { className: "flex items-start gap-3 cursor-pointer group", children: [
+              ((_e = settings == null ? void 0 : settings.marketing_consent_fields) == null ? void 0 : _e.sms) && /* @__PURE__ */ jsxs("label", { className: "flex items-start gap-3 cursor-pointer group", children: [
                 /* @__PURE__ */ jsxs("div", { className: "relative flex items-start mt-0.5", children: [
                   /* @__PURE__ */ jsx(
                     "input",
@@ -4118,7 +5552,7 @@ function RegisterForm({ settings, onSuccess, onSwitchToLogin, isModal }) {
                       type: "checkbox",
                       className: "peer w-4 h-4 border-2 border-gray-300 rounded appearance-none checked:bg-black checked:border-black transition-all cursor-pointer",
                       checked: form.marketing_preferences.sms,
-                      onChange: (e) => setForm({ ...form, marketing_preferences: { ...form.marketing_preferences, sms: e.target.checked } })
+                      onChange: (e) => setForm(__spreadProps(__spreadValues({}, form), { marketing_preferences: __spreadProps(__spreadValues({}, form.marketing_preferences), { sms: e.target.checked }) }))
                     }
                   ),
                   /* @__PURE__ */ jsx("svg", { className: "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 text-white pointer-events-none opacity-0 peer-checked:opacity-100 transition-opacity", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: "3", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M5 13l4 4L19 7" }) })
@@ -4200,7 +5634,7 @@ function RegisterPage() {
     if (typeof val === "string") {
       try {
         return JSON.parse(val);
-      } catch {
+      } catch (e) {
         return {};
       }
     }
@@ -4231,6 +5665,7 @@ function ResetPassword({ token, email }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const handleSubmit = async (e) => {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
     e.preventDefault();
     setLoading(true);
     setError("");
@@ -4246,7 +5681,7 @@ function ResetPassword({ token, email }) {
         router.visit("/login");
       }, 3e3);
     } catch (err) {
-      setError(err.response?.data?.message || err.response?.data?.errors?.email?.[0] || err.response?.data?.errors?.password?.[0] || "Failed to reset password.");
+      setError(((_b = (_a = err.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || ((_f = (_e = (_d = (_c = err.response) == null ? void 0 : _c.data) == null ? void 0 : _d.errors) == null ? void 0 : _e.email) == null ? void 0 : _f[0]) || ((_j = (_i = (_h = (_g = err.response) == null ? void 0 : _g.data) == null ? void 0 : _h.errors) == null ? void 0 : _i.password) == null ? void 0 : _j[0]) || "Failed to reset password.");
     } finally {
       setLoading(false);
     }
@@ -4353,28 +5788,17 @@ const hasSnapchatConsent = () => {
     return consentRaw === "all";
   }
 };
-const hasGoogleConsent = () => {
-  if (typeof window === "undefined") return false;
-  const consentRaw = localStorage.getItem("cookie_consent");
-  if (!consentRaw || consentRaw === "essential") return false;
-  try {
-    const consent = JSON.parse(consentRaw);
-    return !!consent.google_analytics;
-  } catch (e) {
-    return consentRaw === "all";
-  }
-};
 const getCookie = (name) => {
+  var _a;
   if (typeof document === "undefined") return null;
   const value = `; ${document.cookie}`;
   const parts = value.split(`; ${name}=`);
   if (parts.length === 2) {
-    return parts.pop()?.split(";").shift() || null;
+    return ((_a = parts.pop()) == null ? void 0 : _a.split(";").shift()) || null;
   }
   return null;
 };
 const gtag = (...args) => {
-  if (!hasGoogleConsent()) return;
   if (typeof window !== "undefined" && typeof window.gtag === "function") {
     window.gtag(...args);
   } else if (typeof window !== "undefined" && window.dataLayer) {
@@ -4392,17 +5816,18 @@ const fbq = (action, eventName, eventData = {}, userData, customEventId) => {
     return;
   }
   const eventId = customEventId || generateEventId();
-  if (typeof window !== "undefined" && typeof window.fbq === "function") {
-    window.fbq(action, eventName, eventData, { eventID: eventId });
+  if (typeof window !== "undefined") {
+    if (typeof window.fbq === "function") {
+      window.fbq(action, eventName, eventData, { eventID: eventId });
+    } else {
+      window.__pendingFbqEvents = window.__pendingFbqEvents || [];
+      window.__pendingFbqEvents.push([action, eventName, eventData, { eventID: eventId }]);
+    }
   }
   if (typeof window !== "undefined" && action === "track") {
     const fbp = getCookie("_fbp");
     const fbc = getCookie("_fbc");
-    const fullUserData = {
-      ...userData || {},
-      ...fbp ? { fbp } : {},
-      ...fbc ? { fbc } : {}
-    };
+    const fullUserData = __spreadValues(__spreadValues(__spreadValues({}, userData || {}), fbp ? { fbp } : {}), fbc ? { fbc } : {});
     fetch("/api/tracking/meta-event", {
       method: "POST",
       headers: {
@@ -4424,8 +5849,14 @@ const snaptr = (action, eventName, eventData = {}) => {
     return;
   }
   const eventId = generateEventId();
-  if (typeof window !== "undefined" && typeof window.snaptr === "function") {
-    window.snaptr(action, eventName, { ...eventData, client_dedup_id: eventId });
+  if (typeof window !== "undefined") {
+    const payload = __spreadProps(__spreadValues({}, eventData), { client_dedup_id: eventId });
+    if (typeof window.snaptr === "function") {
+      window.snaptr(action, eventName, payload);
+    } else {
+      window.__pendingSnapEvents = window.__pendingSnapEvents || [];
+      window.__pendingSnapEvents.push([action, eventName, payload]);
+    }
   }
   if (typeof window !== "undefined" && action === "track") {
     const scid = getCookie("_scid");
@@ -4446,8 +5877,9 @@ const snaptr = (action, eventName, eventData = {}) => {
   }
 };
 const trackViewContent = (product, variantSkuCode) => {
+  var _a;
   const value = parseFloat(product.price) || 0;
-  const skuCode = variantSkuCode || product.sku_code || product.code || product.sku || product.variants && product.variants[0]?.code;
+  const skuCode = variantSkuCode || product.sku_code || product.code || product.sku || product.variants && ((_a = product.variants[0]) == null ? void 0 : _a.code);
   const productId = String(skuCode || product.id);
   const title = product.name || product.title || "";
   gtag("event", "view_item", {
@@ -4477,9 +5909,10 @@ const trackViewContent = (product, variantSkuCode) => {
   });
 };
 const trackAddToCart = (product, quantity = 1, variantSkuCode) => {
+  var _a;
   const price = parseFloat(product.price) || 0;
   const value = price * quantity;
-  const skuCode = variantSkuCode || product.sku_code || product.code || product.sku || product.variants && product.variants[0]?.code;
+  const skuCode = variantSkuCode || product.sku_code || product.code || product.sku || product.variants && ((_a = product.variants[0]) == null ? void 0 : _a.code);
   const productId = String(skuCode || product.id || product.productId);
   const title = product.name || product.title || "";
   gtag("event", "add_to_cart", {
@@ -4508,8 +5941,9 @@ const trackAddToCart = (product, quantity = 1, variantSkuCode) => {
   });
 };
 const trackAddToWishlist = (product, variantSkuCode) => {
+  var _a;
   const value = parseFloat(product.price) || 0;
-  const skuCode = product.sku_code || product.code || product.sku || product.variants && product.variants[0]?.code;
+  const skuCode = product.sku_code || product.code || product.sku || product.variants && ((_a = product.variants[0]) == null ? void 0 : _a.code);
   const productId = String(skuCode || product.id || product.productId);
   const title = product.name || product.title || "";
   gtag("event", "add_to_wishlist", {
@@ -4565,13 +5999,19 @@ const trackInitiateCheckout = (cartTotal, items, customerData) => {
   });
 };
 const trackPurchase = (transactionId, total, items, customerData) => {
-  const productIds = items.map((item) => String(item.sku?.code || item.skuCode || item.sku_code || item.code || item.skuId || item.productId || item.product_id || item.id));
-  const gaItems = items.map((item) => ({
-    item_id: String(item.sku?.code || item.skuCode || item.sku_code || item.code || item.productId || item.product_id || item.id),
-    item_name: item.name || item.title || item.product_name,
-    price: parseFloat(item.price) || 0,
-    quantity: item.quantity || 1
-  }));
+  const productIds = items.map((item) => {
+    var _a;
+    return String(((_a = item.sku) == null ? void 0 : _a.code) || item.skuCode || item.sku_code || item.code || item.skuId || item.productId || item.product_id || item.id);
+  });
+  const gaItems = items.map((item) => {
+    var _a;
+    return {
+      item_id: String(((_a = item.sku) == null ? void 0 : _a.code) || item.skuCode || item.sku_code || item.code || item.productId || item.product_id || item.id),
+      item_name: item.name || item.title || item.product_name,
+      price: parseFloat(item.price) || 0,
+      quantity: item.quantity || 1
+    };
+  });
   gtag("event", "purchase", {
     transaction_id: transactionId,
     value: total,
@@ -4600,14 +6040,16 @@ function MilestoneTimeline({
   onApply,
   applying = false,
   showContinueShoppingLink = false,
-  customSettings
+  customSettings,
+  compact = false
 }) {
+  var _a, _b;
   let pageProps = null;
   try {
-    pageProps = usePage()?.props;
-  } catch {
+    pageProps = (_a = usePage()) == null ? void 0 : _a.props;
+  } catch (e) {
   }
-  const s = customSettings || pageProps?.settings || {};
+  const s = customSettings || (pageProps == null ? void 0 : pageProps.settings) || {};
   const title = s.milestone_title || "Savings Milestones";
   const bgType = s.milestone_bg_type || "single";
   const bgColor = s.milestone_bg_color || "#ffffff";
@@ -4680,8 +6122,112 @@ function MilestoneTimeline({
   const progressPercent = calculateProgress();
   const diffToNext = nextMilestone ? Math.max(0, Math.ceil(Number(nextMilestone.min_cart_value) - subtotal)) : 0;
   const isApplied = (code) => {
-    return appliedCoupon?.code?.toUpperCase() === code?.toUpperCase();
+    var _a2;
+    return ((_a2 = appliedCoupon == null ? void 0 : appliedCoupon.code) == null ? void 0 : _a2.toUpperCase()) === (code == null ? void 0 : code.toUpperCase());
   };
+  if (compact) {
+    return /* @__PURE__ */ jsxs(
+      "div",
+      {
+        className: "rounded-xl border px-3.5 py-2.5 shadow-2xs",
+        style: {
+          background: containerBackground,
+          borderColor
+        },
+        children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between gap-2 mb-1.5", children: [
+            /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 min-w-0", children: [
+              /* @__PURE__ */ jsx("span", { className: "flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gray-900 text-white", children: /* @__PURE__ */ jsx(Sparkles, { size: 9 }) }),
+              /* @__PURE__ */ jsx("span", { className: "text-[11px] font-bold text-gray-800 truncate", children: nextMilestone ? `Add ₹${diffToNext.toLocaleString("en-IN")} for ${formatDiscount(nextMilestone)}` : bestUnlocked ? `${formatDiscount(bestUnlocked)} unlocked!` : title })
+            ] }),
+            bestUnlocked && isApplied(bestUnlocked.code) && /* @__PURE__ */ jsx(
+              "span",
+              {
+                className: "shrink-0 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border",
+                style: {
+                  backgroundColor: badgeBg,
+                  color: badgeTextColor,
+                  borderColor: badgeBorderColor
+                },
+                children: "Applied ✓"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "relative pt-1 pb-0.5", children: [
+            /* @__PURE__ */ jsxs("div", { className: "relative h-4 flex items-center", children: [
+              /* @__PURE__ */ jsx(
+                "div",
+                {
+                  className: "relative h-1.5 w-full rounded-full overflow-hidden",
+                  style: { backgroundColor: trackColor },
+                  children: /* @__PURE__ */ jsx(
+                    "div",
+                    {
+                      className: "h-full rounded-full transition-all duration-500",
+                      style: {
+                        width: `${Math.min(100, Math.max(0, progressPercent))}%`,
+                        backgroundColor: progressColor
+                      }
+                    }
+                  )
+                }
+              ),
+              validMilestones.map((m, idx) => {
+                const pos = getNodePosition(idx);
+                const isUnlocked = subtotal >= Number(m.min_cart_value);
+                return /* @__PURE__ */ jsx(
+                  "div",
+                  {
+                    className: "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-10",
+                    style: { left: `${pos}%` },
+                    children: /* @__PURE__ */ jsx(
+                      "div",
+                      {
+                        className: "w-4 h-4 rounded-full flex items-center justify-center border shadow-2xs",
+                        style: {
+                          backgroundColor: isUnlocked ? unlockedCircleColor : targetCircleBg,
+                          borderColor: isUnlocked ? unlockedCircleColor : targetCircleColor,
+                          color: isUnlocked ? unlockedIconColor : targetCircleColor
+                        },
+                        children: isUnlocked ? /* @__PURE__ */ jsx(Check, { size: 9, strokeWidth: 3 }) : /* @__PURE__ */ jsx(Lock, { size: 8 })
+                      }
+                    )
+                  },
+                  m.id
+                );
+              })
+            ] }),
+            /* @__PURE__ */ jsx("div", { className: "relative h-7 mt-1", children: validMilestones.map((m, idx) => {
+              const pos = getNodePosition(idx);
+              const isUnlocked = subtotal >= Number(m.min_cart_value);
+              return /* @__PURE__ */ jsxs(
+                "div",
+                {
+                  className: "absolute top-0 -translate-x-1/2 flex flex-col items-center text-center leading-tight whitespace-nowrap",
+                  style: { left: `${pos}%` },
+                  children: [
+                    /* @__PURE__ */ jsx(
+                      "span",
+                      {
+                        className: "text-[9px] font-black uppercase tracking-tight",
+                        style: { color: isUnlocked ? badgeTextColor : targetBadgeText },
+                        children: formatDiscount(m)
+                      }
+                    ),
+                    /* @__PURE__ */ jsxs("span", { className: "text-[9px] font-semibold text-gray-500", children: [
+                      "₹",
+                      Number(m.min_cart_value).toLocaleString("en-IN")
+                    ] })
+                  ]
+                },
+                m.id
+              );
+            }) })
+          ] })
+        ]
+      }
+    );
+  }
   const containerRef = useRef(null);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const [showPopper, setShowPopper] = useState(false);
@@ -4724,7 +6270,7 @@ function MilestoneTimeline({
     }
     prevBestIdRef.current = bestUnlocked ? bestUnlocked.id : null;
     prevSubtotalRef.current = subtotal;
-  }, [bestUnlocked?.id, subtotal, updateContainerSize]);
+  }, [bestUnlocked == null ? void 0 : bestUnlocked.id, subtotal, updateContainerSize]);
   return /* @__PURE__ */ jsxs(
     "div",
     {
@@ -4838,9 +6384,9 @@ function MilestoneTimeline({
           validMilestones.map((m, idx) => {
             const pos = getNodePosition(idx);
             const unlocked = subtotal >= Number(m.min_cart_value);
-            const isNext = nextMilestone?.id === m.id;
+            const isNext = (nextMilestone == null ? void 0 : nextMilestone.id) === m.id;
             const applied = isApplied(m.code);
-            const isJustUnlockedNode = justUnlocked?.id === m.id;
+            const isJustUnlockedNode = (justUnlocked == null ? void 0 : justUnlocked.id) === m.id;
             return /* @__PURE__ */ jsxs(
               "div",
               {
@@ -4909,33 +6455,19 @@ function MilestoneTimeline({
             );
           })
         ] }),
-        bestUnlocked && /* @__PURE__ */ jsx("div", { className: "mt-6 pt-3 border-t border-gray-100 flex items-center justify-between text-xs", children: appliedCoupon?.code?.toUpperCase() === bestUnlocked.code.toUpperCase() ? /* @__PURE__ */ jsxs(Fragment, { children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 text-gray-600", children: [
-            /* @__PURE__ */ jsx(
-              "span",
-              {
-                className: "flex h-1.5 w-1.5 rounded-full",
-                style: { backgroundColor: progressColor }
-              }
-            ),
-            /* @__PURE__ */ jsxs("span", { children: [
-              "Code ",
-              /* @__PURE__ */ jsx("span", { className: "font-mono font-semibold text-gray-900", children: bestUnlocked.code }),
-              " applied"
-            ] })
-          ] }),
+        bestUnlocked && /* @__PURE__ */ jsx("div", { className: "mt-6 pt-3 border-t border-gray-100 flex items-center justify-between text-xs", children: ((_b = appliedCoupon == null ? void 0 : appliedCoupon.code) == null ? void 0 : _b.toUpperCase()) === bestUnlocked.code.toUpperCase() ? /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 text-gray-600", children: [
           /* @__PURE__ */ jsx(
             "span",
             {
-              style: {
-                backgroundColor: badgeBg,
-                color: badgeTextColor,
-                borderColor: badgeBorderColor
-              },
-              className: "text-[11px] font-bold px-2 py-0.5 rounded-full border",
-              children: formatDiscount(bestUnlocked)
+              className: "flex h-1.5 w-1.5 rounded-full",
+              style: { backgroundColor: progressColor }
             }
-          )
+          ),
+          /* @__PURE__ */ jsxs("span", { children: [
+            "Code ",
+            /* @__PURE__ */ jsx("span", { className: "font-mono font-semibold text-gray-900", children: bestUnlocked.code }),
+            " applied"
+          ] })
         ] }) : /* @__PURE__ */ jsxs(Fragment, { children: [
           /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 text-gray-600", children: [
             /* @__PURE__ */ jsx(
@@ -5142,13 +6674,15 @@ function WishlistRow({ item, remove }) {
   ] });
 }
 function CartPage() {
+  var _a, _b, _c;
   const { settings: sharedSettings } = usePage().props;
-  sharedSettings?.store_name || "Store";
+  (sharedSettings == null ? void 0 : sharedSettings.store_name) || "Store";
   const cart = useCartStore();
   const subtotal = cart.items.reduce((s, i) => s + Number(i.price) * (i.quantity || 1), 0);
   const wishlist = useWishlistStore();
   const [mounted, setMounted] = useState(false);
   const [settings, setSettings] = useState(null);
+  const [magicCoupons, setMagicCoupons] = useState([]);
   const [milestoneCoupons, setMilestoneCoupons] = useState([]);
   const userDismissedRef = useRef(false);
   const prevItemsLengthRef = useRef(cart.items.length);
@@ -5175,7 +6709,8 @@ function CartPage() {
     api.get("/api/settings").then((r) => setSettings(r.data)).catch(() => {
     });
     api.get("/api/coupons/public").then(async (r) => {
-      const magicCoupons = r.data.magic_coupons || [];
+      const fetchedMagic = r.data.magic_coupons || [];
+      setMagicCoupons(fetchedMagic);
       const milestones = r.data.milestone_coupons || [];
       setMilestoneCoupons(milestones);
       const state = useCartStore.getState();
@@ -5197,8 +6732,8 @@ function CartPage() {
             }
           }
         }
-        if (!applied && magicCoupons.length > 0) {
-          for (const mc of magicCoupons) {
+        if (!applied && fetchedMagic.length > 0) {
+          for (const mc of fetchedMagic) {
             try {
               const applyRes = await api.post("/api/coupons/apply", { code: mc.code, cart: { subtotal: sub, items } });
               if (applyRes.data.success) {
@@ -5214,6 +6749,7 @@ function CartPage() {
     });
   }, []);
   useEffect(() => {
+    var _a2, _b2;
     if (!mounted) return;
     if (cart.items.length === 0) {
       if (cart.appliedCoupon) {
@@ -5225,10 +6761,14 @@ function CartPage() {
     const items = cart.items.map((i) => ({ product_id: i.productId, price: i.price, original_price: i.mrp || i.price, quantity: i.quantity }));
     const eligibleMilestones = milestoneCoupons.filter((m) => sub >= Number(m.min_cart_value)).sort((a, b) => Number(b.min_cart_value) - Number(a.min_cart_value));
     const bestMilestone = eligibleMilestones[0];
-    const currentCode = cart.appliedCoupon?.code?.toUpperCase();
+    const currentCode = (_b2 = (_a2 = cart.appliedCoupon) == null ? void 0 : _a2.code) == null ? void 0 : _b2.toUpperCase();
     const isCurrentAMilestone = milestoneCoupons.some((m) => m.code.toUpperCase() === currentCode);
+    const isCurrentAMagic = magicCoupons.some((mc) => {
+      var _a3;
+      return ((_a3 = mc.code) == null ? void 0 : _a3.toUpperCase()) === currentCode;
+    });
     if (bestMilestone) {
-      if (!cart.appliedCoupon && !userDismissedRef.current || isCurrentAMilestone) {
+      if (!cart.appliedCoupon && !userDismissedRef.current || isCurrentAMilestone || isCurrentAMagic) {
         if (currentCode !== bestMilestone.code.toUpperCase()) {
           const autoApply = async () => {
             try {
@@ -5248,13 +6788,14 @@ function CartPage() {
           autoApply();
         } else {
           const revalidate = async () => {
+            var _a3;
             try {
               const res = await api.post("/api/coupons/apply", {
                 code: bestMilestone.code,
                 cart: { subtotal: sub, items }
               });
               if (res.data.success) {
-                if (res.data.data.discount_amount !== cart.appliedCoupon?.discountAmount) {
+                if (res.data.data.discount_amount !== ((_a3 = cart.appliedCoupon) == null ? void 0 : _a3.discountAmount)) {
                   cart.setAppliedCoupon({
                     code: res.data.data.coupon.code,
                     discountAmount: res.data.data.discount_amount
@@ -5298,7 +6839,7 @@ function CartPage() {
       };
       revalidateManual();
     }
-  }, [mounted, subtotal, milestoneCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), cart.appliedCoupon?.code]);
+  }, [mounted, subtotal, milestoneCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), (_a = cart.appliedCoupon) == null ? void 0 : _a.code]);
   if (!mounted) return /* @__PURE__ */ jsx("div", { className: "min-h-[60vh]" });
   if (cart.items.length === 0 && wishlist.items.length === 0) return /* @__PURE__ */ jsxs("div", { className: "max-w-sm mx-auto px-4 py-28 text-center", children: [
     /* @__PURE__ */ jsx(ShoppingBag, { className: "w-12 h-12 text-gray-200 mx-auto mb-5" }),
@@ -5311,17 +6852,17 @@ function CartPage() {
   ] });
   const mrpTotal = cart.items.reduce((s, i) => s + Math.max(Number(i.mrp) || 0, Number(i.price)) * i.quantity, 0);
   const mrpDiscount = mrpTotal > subtotal ? mrpTotal - subtotal : 0;
-  const discount = cart.appliedCoupon?.discountAmount || 0;
+  const discount = ((_b = cart.appliedCoupon) == null ? void 0 : _b.discountAmount) || 0;
   let shippingLabel = "Calculated at checkout";
-  if (settings?.shipping_rules?.prepaid) {
+  if ((_c = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _c.prepaid) {
     if (settings.shipping_rules.prepaid.type === "free") shippingLabel = "Free";
     else if (settings.shipping_rules.prepaid.type === "included") shippingLabel = "Included";
     else if (settings.shipping_rules.prepaid.type === "flat" && parseFloat(settings.shipping_rules.prepaid.fee) === 0) shippingLabel = "Free";
   }
   let taxAmount = 0;
-  const isTaxEnabled = settings?.is_tax_enabled == "1";
-  const taxLabel = settings?.tax_label || "Tax";
-  const taxInclusive = settings?.tax_inclusion === "include";
+  const isTaxEnabled = (settings == null ? void 0 : settings.is_tax_enabled) == "1";
+  const taxLabel = (settings == null ? void 0 : settings.tax_label) || "Tax";
+  const taxInclusive = (settings == null ? void 0 : settings.tax_inclusion) === "include";
   const taxBreakdown = {};
   let trueSubtotal = 0;
   cart.items.forEach((item) => {
@@ -5330,7 +6871,7 @@ function CartPage() {
     let trueItemTotal = itemTotal;
     if (isTaxEnabled) {
       let taxRate = 0;
-      if (item.tax_class && settings?.taxes) {
+      if (item.tax_class && (settings == null ? void 0 : settings.taxes)) {
         const t = settings.taxes.find((t2) => t2.id === item.tax_class);
         if (t) taxRate = parseFloat(t.rate);
       }
@@ -5432,7 +6973,7 @@ function CartPage() {
               /* @__PURE__ */ jsx("span", { children: "Shipping" }),
               /* @__PURE__ */ jsx("span", { children: shippingLabel })
             ] }),
-            isTaxEnabled && settings?.show_tax_in_cart_checkout !== "0" && /* @__PURE__ */ jsx(Fragment, { children: Object.entries(taxBreakdown).map(([rate, amount]) => /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 text-xs", children: [
+            isTaxEnabled && (settings == null ? void 0 : settings.show_tax_in_cart_checkout) !== "0" && /* @__PURE__ */ jsx(Fragment, { children: Object.entries(taxBreakdown).map(([rate, amount]) => /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 text-xs", children: [
               /* @__PURE__ */ jsxs("span", { children: [
                 taxLabel,
                 " @ ",
@@ -5467,7 +7008,7 @@ const useCartDrawerStore = create((set) => ({
   closeCartDrawer: () => set({ isOpen: false }),
   toggleCartDrawer: () => set((state) => ({ isOpen: !state.isOpen }))
 }));
-function ProductCard({ product, activeCategory, onRemove }) {
+function ProductCard$1({ product, activeCategory, onRemove }) {
   const { settings } = usePage().props;
   const { addItem: addToWishlist, removeItem: removeFromWishlist, isInWishlist } = useWishlistStore();
   const wishlisted = isInWishlist(product.id);
@@ -5475,6 +7016,7 @@ function ProductCard({ product, activeCategory, onRemove }) {
   const cart = useCartStore();
   const [loadingAction, setLoadingAction] = useState(null);
   const handleAction = async (e, action) => {
+    var _a, _b, _c, _d, _e, _f, _g;
     e.preventDefault();
     e.stopPropagation();
     setLoadingAction(action);
@@ -5484,33 +7026,36 @@ function ProductCard({ product, activeCategory, onRemove }) {
       if (data.variants && data.variants.length > 1) {
         openQuickView(data, action);
       } else {
-        const v = data.variants?.[0];
-        const colorAttr = v?.attributes?.find((a) => a.name === "Color");
-        const sizeAttr = v?.attributes?.find((a) => a.name === "Size");
-        const colorImg = colorAttr ? data.images?.find((img) => img.color_id?.toString() === colorAttr.id?.toString()) : null;
+        const v = (_a = data.variants) == null ? void 0 : _a[0];
+        const colorAttr = (_b = v == null ? void 0 : v.attributes) == null ? void 0 : _b.find((a) => a.name === "Color");
+        const sizeAttr = (_c = v == null ? void 0 : v.attributes) == null ? void 0 : _c.find((a) => a.name === "Size");
+        const colorImg = colorAttr ? (_d = data.images) == null ? void 0 : _d.find((img) => {
+          var _a2, _b2;
+          return ((_a2 = img.color_id) == null ? void 0 : _a2.toString()) === ((_b2 = colorAttr.id) == null ? void 0 : _b2.toString());
+        }) : null;
         cart.addItem({
-          skuId: v?.id || data.id,
-          skuCode: v?.code || void 0,
+          skuId: (v == null ? void 0 : v.id) || data.id,
+          skuCode: (v == null ? void 0 : v.code) || void 0,
           productId: data.id,
           name: data.name,
           slug: data.slug,
           variant: v ? v.code : "",
-          price: v?.price || data.price,
-          mrp: v?.mrp || data.mrp,
-          image: colorImg?.url || data.image || data.images?.[0]?.url || "",
+          price: (v == null ? void 0 : v.price) || data.price,
+          mrp: (v == null ? void 0 : v.mrp) || data.mrp,
+          image: (colorImg == null ? void 0 : colorImg.url) || data.image || ((_f = (_e = data.images) == null ? void 0 : _e[0]) == null ? void 0 : _f.url) || "",
           quantity: 1,
-          colorName: colorAttr?.value || void 0,
-          colorHex: colorAttr?.meta || void 0,
-          sizeName: sizeAttr?.value || void 0,
-          size: sizeAttr?.value || void 0,
-          deliveryDate: data.delivery_timeline?.formatted_date || void 0,
+          colorName: (colorAttr == null ? void 0 : colorAttr.value) || void 0,
+          colorHex: (colorAttr == null ? void 0 : colorAttr.meta) || void 0,
+          sizeName: (sizeAttr == null ? void 0 : sizeAttr.value) || void 0,
+          size: (sizeAttr == null ? void 0 : sizeAttr.value) || void 0,
+          deliveryDate: ((_g = data.delivery_timeline) == null ? void 0 : _g.formatted_date) || void 0,
           exchangeDays: data.is_exchangeable ? data.exchange_days : null,
           returnDays: data.is_returnable ? data.return_days : null
         });
-        trackAddToCart(data, 1, v?.code);
+        trackAddToCart(data, 1, v == null ? void 0 : v.code);
         if (action === "buy") {
           router.visit("/checkout");
-        } else if (settings?.cart_drawer_enabled !== "0") {
+        } else if ((settings == null ? void 0 : settings.cart_drawer_enabled) !== "0") {
           useCartDrawerStore.getState().openCartDrawer();
         }
       }
@@ -5521,6 +7066,7 @@ function ProductCard({ product, activeCategory, onRemove }) {
     }
   };
   const handleWishlistToggle = (e) => {
+    var _a, _b;
     e.preventDefault();
     e.stopPropagation();
     if (wishlisted) {
@@ -5536,29 +7082,29 @@ function ProductCard({ product, activeCategory, onRemove }) {
         image: product.image,
         video: product.video,
         brand: product.brand,
-        category: product.category?.name || "",
-        deliveryDate: product.delivery_timeline?.formatted_date || void 0
+        category: ((_a = product.category) == null ? void 0 : _a.name) || "",
+        deliveryDate: ((_b = product.delivery_timeline) == null ? void 0 : _b.formatted_date) || void 0
       });
       trackAddToWishlist(product);
     }
   };
-  const cardStyle = settings?.pc_style || "lift";
-  const bgColor = settings?.pc_bg_color || "#ffffff";
-  const borderRadius = settings?.pc_border_radius || "rounded";
-  const shadowInt = settings?.pc_shadow || "soft";
-  const buyNowStyle = settings?.pc_buynow_style || (settings?.pc_btn_layout === "icon_only" ? "icon_only" : settings?.pc_btn_layout === "both" ? "text_icon" : "text_only");
-  const cartStyle = settings?.pc_cart_style || "hidden";
-  const wishlistStyle = settings?.pc_wishlist_style || (settings?.pc_show_wishlist === "false" ? "hidden" : "icon_only");
-  const textColor = settings?.pc_text_color || "#000000";
-  const buynowBg = settings?.pc_buynow_bg_color || "#000000";
-  const buynowText = settings?.pc_buynow_text_color || "#ffffff";
-  const cartBg = settings?.pc_cart_bg_color || "#f3f4f6";
-  const cartText = settings?.pc_cart_text_color || "#1f2937";
-  const wishlistBg = settings?.pc_wishlist_bg_color || "#ffffff";
-  const wishlistText = settings?.pc_wishlist_text_color || "#9ca3af";
-  const imageAspect = settings?.pc_image_aspect || "aspect-[4/5]";
-  const showColors = settings?.pc_show_colors || "0";
-  const colorStyle = settings?.pc_color_style || "overlap";
+  const cardStyle = (settings == null ? void 0 : settings.pc_style) || "lift";
+  const bgColor = (settings == null ? void 0 : settings.pc_bg_color) || "#ffffff";
+  const borderRadius = (settings == null ? void 0 : settings.pc_border_radius) || "rounded";
+  const shadowInt = (settings == null ? void 0 : settings.pc_shadow) || "soft";
+  const buyNowStyle = (settings == null ? void 0 : settings.pc_buynow_style) || ((settings == null ? void 0 : settings.pc_btn_layout) === "icon_only" ? "icon_only" : (settings == null ? void 0 : settings.pc_btn_layout) === "both" ? "text_icon" : "text_only");
+  const cartStyle = (settings == null ? void 0 : settings.pc_cart_style) || "hidden";
+  const wishlistStyle = (settings == null ? void 0 : settings.pc_wishlist_style) || ((settings == null ? void 0 : settings.pc_show_wishlist) === "false" ? "hidden" : "icon_only");
+  const textColor = (settings == null ? void 0 : settings.pc_text_color) || "#000000";
+  const buynowBg = (settings == null ? void 0 : settings.pc_buynow_bg_color) || "#000000";
+  const buynowText = (settings == null ? void 0 : settings.pc_buynow_text_color) || "#ffffff";
+  const cartBg = (settings == null ? void 0 : settings.pc_cart_bg_color) || "#f3f4f6";
+  const cartText = (settings == null ? void 0 : settings.pc_cart_text_color) || "#1f2937";
+  const wishlistBg = (settings == null ? void 0 : settings.pc_wishlist_bg_color) || "#ffffff";
+  const wishlistText = (settings == null ? void 0 : settings.pc_wishlist_text_color) || "#9ca3af";
+  const imageAspect = (settings == null ? void 0 : settings.pc_image_aspect) || "aspect-[4/5]";
+  const showColors = (settings == null ? void 0 : settings.pc_show_colors) || "0";
+  const colorStyle = (settings == null ? void 0 : settings.pc_color_style) || "overlap";
   let cardClasses = "group block transition-all duration-300 relative border overflow-hidden ";
   if (borderRadius === "square") cardClasses += "rounded-none ";
   else if (borderRadius === "pill") cardClasses += "rounded-[2rem] ";
@@ -5593,9 +7139,11 @@ function ProductCard({ product, activeCategory, onRemove }) {
           {
             src: product.image,
             alt: product.name,
-            fill: true,
-            unoptimized: true,
-            className: `object-cover object-center transition-all duration-500 ease-out ${product.hover_image ? "group-hover:opacity-0 group-hover:scale-[1.03]" : "group-hover:scale-[1.03]"}`
+            width: 400,
+            height: 500,
+            loading: "lazy",
+            decoding: "async",
+            className: `w-full h-full object-cover object-center transition-all duration-500 ease-out ${product.hover_image ? "group-hover:opacity-0 group-hover:scale-[1.03]" : "group-hover:scale-[1.03]"}`
           }
         ),
         product.hover_image && (product.hover_image.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx(
@@ -5613,9 +7161,11 @@ function ProductCard({ product, activeCategory, onRemove }) {
           {
             src: product.hover_image,
             alt: `${product.name} alternate view`,
-            fill: true,
-            unoptimized: true,
-            className: "object-cover object-center absolute inset-0 opacity-0 group-hover:opacity-100 group-hover:scale-[1.03] transition-all duration-500 ease-out"
+            width: 400,
+            height: 500,
+            loading: "lazy",
+            decoding: "async",
+            className: "w-full h-full object-cover object-center absolute inset-0 opacity-0 group-hover:opacity-100 group-hover:scale-[1.03] transition-all duration-500 ease-out"
           }
         )),
         /* @__PURE__ */ jsx("div", { className: `absolute inset-0 bg-gradient-to-t from-black/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 ${imgRadiusClass}` })
@@ -5672,11 +7222,19 @@ function ProductCard({ product, activeCategory, onRemove }) {
           "% OFF"
         ] })
       ] }),
-      product.coupon_price && /* @__PURE__ */ jsxs("div", { className: "text-[11px] text-gray-500 mt-1 font-medium bg-green-50/50 p-1.5 rounded-md border border-green-100/50", children: [
-        "Best Price ",
-        /* @__PURE__ */ jsx("span", { className: "text-green-700 font-bold", children: formatPrice(product.coupon_price) }),
-        " with coupon"
-      ] }),
+      product.coupon_price && /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: (e) => handleAction(e, "buy"),
+          className: "w-full text-left text-[11px] text-gray-600 mt-1 font-medium bg-green-50/70 hover:bg-green-100/70 p-1.5 rounded-md border border-green-200/70 transition-colors cursor-pointer",
+          children: [
+            "✓ Best Price ",
+            /* @__PURE__ */ jsx("span", { className: "text-green-700 font-bold", children: formatPrice(product.coupon_price) }),
+            " · Auto-applied"
+          ]
+        }
+      ),
       /* @__PURE__ */ jsx("div", { className: "flex-grow" }),
       (buyNowStyle !== "hidden" || cartStyle !== "hidden" || wishlistStyle !== "hidden") && /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center gap-1.5 mt-3 pt-2", children: [
         buyNowStyle !== "hidden" && /* @__PURE__ */ jsx(
@@ -5724,7 +7282,11 @@ function ProductCard({ product, activeCategory, onRemove }) {
     ] })
   ] }) });
 }
-function FaqAccordion({ faqs }) {
+const ProductCard$2 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+  __proto__: null,
+  ProductCard: ProductCard$1
+}, Symbol.toStringTag, { value: "Module" }));
+function FaqAccordion$1({ faqs }) {
   if (!faqs || faqs.length === 0) return null;
   const [openIndex, setOpenIndex] = useState(null);
   const toggleFaq = (index) => {
@@ -5771,6 +7333,10 @@ function FaqAccordion({ faqs }) {
     )) })
   ] });
 }
+const FaqAccordion$2 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+  __proto__: null,
+  FaqAccordion: FaqAccordion$1
+}, Symbol.toStringTag, { value: "Module" }));
 const SORT_OPTIONS = [
   { label: "Newest Arrivals", value: "new" },
   { label: "Featured", value: "featured" },
@@ -5784,7 +7350,7 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
   const { settings } = usePage().props;
   const { url } = usePage();
   const searchParams = new URLSearchParams(url.includes("?") ? url.substring(url.indexOf("?")) : "");
-  const primaryColor = settings?.tc_primary_color || "#000000";
+  const primaryColor = (settings == null ? void 0 : settings.tc_primary_color) || "#000000";
   const activeQueryKey = queryKey || (searchParams.has("category") ? "category" : searchParams.has("collection") ? "collection" : void 0);
   const activeQueryValue = queryValue || (activeQueryKey ? searchParams.get(activeQueryKey) : void 0) || void 0;
   const rememberKey = `listing-${baseEndpoint}-${activeQueryKey || "root"}-${activeQueryValue || "all"}`;
@@ -5802,18 +7368,18 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
     const searchString = typeof window !== "undefined" && window.location.search ? window.location.search : url.includes("?") ? url.substring(url.indexOf("?")) : "";
     const spInitial = new URLSearchParams(searchString);
     return {
-      in_stock: spInitial.has("in_stock") ? spInitial.get("in_stock") === "1" : Boolean(initialFilters?.in_stock),
-      sort: spInitial.get("sort") || initialFilters?.sort || "new",
-      min_price: spInitial.get("min_price") || initialFilters?.min_price || "",
-      max_price: spInitial.get("max_price") || initialFilters?.max_price || "",
-      size: spInitial.get("size") ? spInitial.get("size").split(",").filter(Boolean) : initialFilters?.size || [],
-      color: spInitial.get("color") ? spInitial.get("color").split(",").filter(Boolean) : initialFilters?.color || [],
-      fit: spInitial.get("fit") ? spInitial.get("fit").split(",").filter(Boolean) : initialFilters?.fit || [],
-      fabric: spInitial.get("fabric") ? spInitial.get("fabric").split(",").filter(Boolean) : initialFilters?.fabric || []
+      in_stock: spInitial.has("in_stock") ? spInitial.get("in_stock") === "1" : Boolean(initialFilters == null ? void 0 : initialFilters.in_stock),
+      sort: spInitial.get("sort") || (initialFilters == null ? void 0 : initialFilters.sort) || "new",
+      min_price: spInitial.get("min_price") || (initialFilters == null ? void 0 : initialFilters.min_price) || "",
+      max_price: spInitial.get("max_price") || (initialFilters == null ? void 0 : initialFilters.max_price) || "",
+      size: spInitial.get("size") ? spInitial.get("size").split(",").filter(Boolean) : (initialFilters == null ? void 0 : initialFilters.size) || [],
+      color: spInitial.get("color") ? spInitial.get("color").split(",").filter(Boolean) : (initialFilters == null ? void 0 : initialFilters.color) || [],
+      fit: spInitial.get("fit") ? spInitial.get("fit").split(",").filter(Boolean) : (initialFilters == null ? void 0 : initialFilters.fit) || [],
+      fabric: spInitial.get("fabric") ? spInitial.get("fabric").split(",").filter(Boolean) : (initialFilters == null ? void 0 : initialFilters.fabric) || []
     };
   };
   const hasInteractedWithSort = useRef(Boolean(
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("sort") || initialFilters?.sort
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("sort") || (initialFilters == null ? void 0 : initialFilters.sort)
   ));
   const [rawFilters, setFilters] = useState(getInitialFilterState);
   const filters = useMemo(() => ({
@@ -5821,19 +7387,19 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
     sort: rawFilters && typeof rawFilters === "object" && rawFilters.sort || "new",
     min_price: rawFilters && typeof rawFilters === "object" && rawFilters.min_price || "",
     max_price: rawFilters && typeof rawFilters === "object" && rawFilters.max_price || "",
-    size: Array.isArray(rawFilters?.size) ? rawFilters.size : [],
-    color: Array.isArray(rawFilters?.color) ? rawFilters.color : [],
-    fit: Array.isArray(rawFilters?.fit) ? rawFilters.fit : [],
-    fabric: Array.isArray(rawFilters?.fabric) ? rawFilters.fabric : []
+    size: Array.isArray(rawFilters == null ? void 0 : rawFilters.size) ? rawFilters.size : [],
+    color: Array.isArray(rawFilters == null ? void 0 : rawFilters.color) ? rawFilters.color : [],
+    fit: Array.isArray(rawFilters == null ? void 0 : rawFilters.fit) ? rawFilters.fit : [],
+    fabric: Array.isArray(rawFilters == null ? void 0 : rawFilters.fabric) ? rawFilters.fabric : []
   }), [
-    rawFilters?.in_stock,
-    rawFilters?.sort,
-    rawFilters?.min_price,
-    rawFilters?.max_price,
-    rawFilters?.size,
-    rawFilters?.color,
-    rawFilters?.fit,
-    rawFilters?.fabric
+    rawFilters == null ? void 0 : rawFilters.in_stock,
+    rawFilters == null ? void 0 : rawFilters.sort,
+    rawFilters == null ? void 0 : rawFilters.min_price,
+    rawFilters == null ? void 0 : rawFilters.max_price,
+    rawFilters == null ? void 0 : rawFilters.size,
+    rawFilters == null ? void 0 : rawFilters.color,
+    rawFilters == null ? void 0 : rawFilters.fit,
+    rawFilters == null ? void 0 : rawFilters.fabric
   ]);
   const serializedFilters = useMemo(() => {
     return JSON.stringify({
@@ -5858,7 +7424,7 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
     fabric: true
   });
   const toggleSection = (section) => {
-    setExpandedSections((prev) => ({ ...prev, [section]: !prev[section] }));
+    setExpandedSections((prev) => __spreadProps(__spreadValues({}, prev), { [section]: !prev[section] }));
   };
   const loader = useRef(null);
   const buildQueryString = (currentPage) => {
@@ -5931,13 +7497,11 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
     const newUrl = window.location.pathname + (queryString ? "?" + queryString : "");
     if (window.location.pathname + window.location.search !== newUrl) {
       const currentState = window.history.state || {};
-      const updatedState = {
-        ...currentState,
-        page: currentState.page && typeof currentState.page === "object" ? {
-          ...currentState.page,
+      const updatedState = __spreadProps(__spreadValues({}, currentState), {
+        page: currentState.page && typeof currentState.page === "object" ? __spreadProps(__spreadValues({}, currentState.page), {
           url: newUrl
-        } : currentState.page
-      };
+        }) : currentState.page
+      });
       try {
         window.history.replaceState(updatedState, "", newUrl);
       } catch (e) {
@@ -5985,14 +7549,14 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
       const sp = new URLSearchParams(window.location.search);
       hasInteractedWithSort.current = sp.has("sort");
       setFilters({
-        in_stock: sp.has("in_stock") ? sp.get("in_stock") === "1" : Boolean(initialFilters?.in_stock),
-        sort: sp.get("sort") || initialFilters?.sort || "new",
-        min_price: sp.get("min_price") || initialFilters?.min_price || "",
-        max_price: sp.get("max_price") || initialFilters?.max_price || "",
-        size: sp.get("size") ? sp.get("size").split(",").filter(Boolean) : initialFilters?.size || [],
-        color: sp.get("color") ? sp.get("color").split(",").filter(Boolean) : initialFilters?.color || [],
-        fit: sp.get("fit") ? sp.get("fit").split(",").filter(Boolean) : initialFilters?.fit || [],
-        fabric: sp.get("fabric") ? sp.get("fabric").split(",").filter(Boolean) : initialFilters?.fabric || []
+        in_stock: sp.has("in_stock") ? sp.get("in_stock") === "1" : Boolean(initialFilters == null ? void 0 : initialFilters.in_stock),
+        sort: sp.get("sort") || (initialFilters == null ? void 0 : initialFilters.sort) || "new",
+        min_price: sp.get("min_price") || (initialFilters == null ? void 0 : initialFilters.min_price) || "",
+        max_price: sp.get("max_price") || (initialFilters == null ? void 0 : initialFilters.max_price) || "",
+        size: sp.get("size") ? sp.get("size").split(",").filter(Boolean) : (initialFilters == null ? void 0 : initialFilters.size) || [],
+        color: sp.get("color") ? sp.get("color").split(",").filter(Boolean) : (initialFilters == null ? void 0 : initialFilters.color) || [],
+        fit: sp.get("fit") ? sp.get("fit").split(",").filter(Boolean) : (initialFilters == null ? void 0 : initialFilters.fit) || [],
+        fabric: sp.get("fabric") ? sp.get("fabric").split(",").filter(Boolean) : (initialFilters == null ? void 0 : initialFilters.fabric) || []
       });
     };
     window.addEventListener("popstate", handlePopState);
@@ -6018,15 +7582,15 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
     if (key === "sort") {
       hasInteractedWithSort.current = true;
     }
-    setFilters((prev) => ({ ...prev || {}, [key]: value }));
+    setFilters((prev) => __spreadProps(__spreadValues({}, prev || {}), { [key]: value }));
   };
   const toggleArrayFilter = (key, value) => {
     setFilters((prev) => {
       const current = prev && Array.isArray(prev[key]) ? prev[key] : [];
       if (current.includes(value)) {
-        return { ...prev || {}, [key]: current.filter((item) => item !== value) };
+        return __spreadProps(__spreadValues({}, prev || {}), { [key]: current.filter((item) => item !== value) });
       }
-      return { ...prev || {}, [key]: [...current, value] };
+      return __spreadProps(__spreadValues({}, prev || {}), { [key]: [...current, value] });
     });
   };
   const clearFilters = () => {
@@ -6233,7 +7797,7 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
           /* @__PURE__ */ jsx("h3", { className: "text-xl font-bold mb-2 text-gray-900", children: "No products found" }),
           /* @__PURE__ */ jsx("p", { className: "text-gray-500 mb-6 max-w-sm", children: "We couldn't find any products matching your current filters." }),
           /* @__PURE__ */ jsx("button", { onClick: clearFilters, className: "px-6 py-3 bg-black text-white font-bold rounded-xl shadow-sm hover:translate-y(-1px) transition-all", children: "Clear Filters" })
-        ] }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-8 lg:gap-y-12", children: products.map((product) => /* @__PURE__ */ jsx(ProductCard, { product, activeCategory: activeQueryKey === "category" ? activeQueryValue : void 0 }, product.id)) }),
+        ] }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-8 lg:gap-y-12", children: products.map((product) => /* @__PURE__ */ jsx(ProductCard$1, { product, activeCategory: activeQueryKey === "category" ? activeQueryValue : void 0 }, product.id)) }),
         hasMore && products.length > 0 && /* @__PURE__ */ jsx("div", { ref: loader, className: "w-full flex justify-center py-12 mt-4 text-gray-400", children: loadingMore ? /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
           /* @__PURE__ */ jsx("div", { className: "w-2 h-2 bg-black rounded-full animate-bounce [animation-delay:-0.3s]" }),
           /* @__PURE__ */ jsx("div", { className: "w-2 h-2 bg-black rounded-full animate-bounce [animation-delay:-0.15s]" }),
@@ -6243,12 +7807,12 @@ function ProductListingInner({ title, subtitle, bannerImage, description, faqs, 
     ] }),
     description && description !== "<p><br></p>" || faqs && faqs.length > 0 ? /* @__PURE__ */ jsxs("div", { className: "mt-16 pt-8 border-t border-gray-100", children: [
       description && description !== "<p><br></p>" && /* @__PURE__ */ jsx("div", { className: "prose prose-sm sm:prose-base max-w-none text-gray-600 mb-12", dangerouslySetInnerHTML: { __html: description } }),
-      faqs && faqs.length > 0 && /* @__PURE__ */ jsx(FaqAccordion, { faqs })
+      faqs && faqs.length > 0 && /* @__PURE__ */ jsx(FaqAccordion$1, { faqs })
     ] }) : null
   ] });
 }
 function ProductListing(props) {
-  return /* @__PURE__ */ jsx(Suspense, { fallback: /* @__PURE__ */ jsx("div", { className: "flex justify-center items-center h-64", children: /* @__PURE__ */ jsx("div", { className: "w-8 h-8 border-4 border-black border-t-transparent rounded-full animate-spin" }) }), children: /* @__PURE__ */ jsx(ProductListingInner, { ...props }) });
+  return /* @__PURE__ */ jsx(Suspense, { fallback: /* @__PURE__ */ jsx("div", { className: "flex justify-center items-center h-64", children: /* @__PURE__ */ jsx("div", { className: "w-8 h-8 border-4 border-black border-t-transparent rounded-full animate-spin" }) }), children: /* @__PURE__ */ jsx(ProductListingInner, __spreadValues({}, props)) });
 }
 function CategoryPage({ category }) {
   const { app_url } = usePage().props;
@@ -6304,6 +7868,30 @@ const __vite_glob_0_8 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.def
   __proto__: null,
   default: CategoryPage
 }, Symbol.toStringTag, { value: "Module" }));
+const STORAGE_KEY = "vyora_ref";
+const EXPIRY_KEY = "vyora_ref_expires_at";
+function getStoredReferralCode() {
+  try {
+    const code = localStorage.getItem(STORAGE_KEY);
+    const expiresAt = localStorage.getItem(EXPIRY_KEY);
+    if (code && expiresAt) {
+      if (Date.now() < Number(expiresAt)) {
+        return code;
+      }
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(EXPIRY_KEY);
+    }
+    const match = document.cookie.match(/(?:^|;\s*)vyora_ref=([^;]+)/);
+    if (match && match[1]) {
+      const cookieCode = decodeURIComponent(match[1]).trim();
+      if (/^[A-Za-z0-9_-]{4,32}$/.test(cookieCode)) {
+        return cookieCode;
+      }
+    }
+  } catch (e) {
+  }
+  return null;
+}
 function Inp({ label, value, onChange, placeholder, req, readOnly }) {
   return /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-1", children: [
     /* @__PURE__ */ jsxs("label", { className: "text-[10px] font-bold text-gray-500 uppercase tracking-wider", children: [
@@ -6336,7 +7924,7 @@ function CheckoutAddress({ selectedId, onChange }) {
     api.get("/api/localization/countries").then((res) => {
       if (res.data && res.data.length > 0) {
         setActiveCountryId(res.data[0].id);
-        setForm((p) => ({ ...p, country: res.data[0].name }));
+        setForm((p) => __spreadProps(__spreadValues({}, p), { country: res.data[0].name }));
       }
     }).catch(() => {
     });
@@ -6347,32 +7935,30 @@ function CheckoutAddress({ selectedId, onChange }) {
         try {
           const res = await api.get(`/api/localization/postal-code/${activeCountryId}/${form.pincode}`);
           if (res.data.found) {
-            setForm((p) => ({
-              ...p,
+            setForm((p) => __spreadProps(__spreadValues({}, p), {
               city: res.data.city || p.city,
               district: res.data.district || p.district,
               state: res.data.state || p.state
             }));
-            setLocked((p) => ({
-              ...p,
+            setLocked((p) => __spreadProps(__spreadValues({}, p), {
               city: !!res.data.city,
               district: !!res.data.district,
               state: !!res.data.state
             }));
           } else {
-            setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+            setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
           }
         } catch (e) {
-          setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+          setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
         }
       } else if (form.pincode.length < 6) {
-        setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+        setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
       }
     };
     fetchPincode();
   }, [form.pincode]);
   const [countryCode, setCountryCode] = useState("+91");
-  const f = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+  const f = (k, v) => setForm((p) => __spreadProps(__spreadValues({}, p), { [k]: v }));
   const load = async () => {
     if (!user) return;
     setLoading(true);
@@ -6382,7 +7968,7 @@ function CheckoutAddress({ selectedId, onChange }) {
       setAddresses(list);
       const def = list.find((a) => a.is_default) || (list.length === 1 ? list[0] : null);
       if (def && !selectedId) onChange(def);
-    } catch {
+    } catch (e) {
     } finally {
       setLoading(false);
     }
@@ -6391,6 +7977,7 @@ function CheckoutAddress({ selectedId, onChange }) {
     load();
   }, [user]);
   const save = async () => {
+    var _a, _b;
     if (!form.name || !form.phone || !form.line1 || !form.city || !form.state || !form.pincode) {
       setErr("Please fill all required fields.");
       return;
@@ -6407,13 +7994,13 @@ function CheckoutAddress({ selectedId, onChange }) {
     }
     finalPhone = `${countryCode}${finalPhone}`;
     try {
-      await api.post("/api/account/addresses", { ...form, phone: finalPhone });
+      await api.post("/api/account/addresses", __spreadProps(__spreadValues({}, form), { phone: finalPhone }));
       setShowForm(false);
       setForm({ name: "", phone: "", line1: "", line2: "", pincode: "", state: "", city: "", district: "", country: form.country });
       setLocked({ city: false, district: false, state: false, country: true });
       await load();
     } catch (e) {
-      setErr(e.response?.data?.message || "Could not save.");
+      setErr(((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "Could not save.");
     } finally {
       setSaving(false);
     }
@@ -6544,7 +8131,10 @@ function CouponModal({ open, onClose, coupons, onApply, applying }) {
     ] })
   ] });
 }
-function CartRow({ item, update, remove }) {
+function CartRow({ item, update, remove, itemDiscount = 0 }) {
+  const itemTotal = Number(item.price) * (item.quantity || 1);
+  const hasMagicDiscount = itemDiscount > 0;
+  const discountedTotal = Math.max(0, Math.round(itemTotal - itemDiscount));
   return /* @__PURE__ */ jsxs("div", { className: "flex flex-col py-5 border-b border-gray-100 last:border-0", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex gap-4", children: [
       /* @__PURE__ */ jsx(Link, { href: `/product/${item.slug}`, className: "relative w-20 h-24 bg-gray-50 rounded-xl overflow-hidden shrink-0 border border-gray-100", children: item.image && /* @__PURE__ */ jsx("img", { src: item.image, alt: item.name, fill: true, className: "object-cover", unoptimized: true }) }),
@@ -6569,10 +8159,13 @@ function CartRow({ item, update, remove }) {
             /* @__PURE__ */ jsx("span", { className: "text-sm font-bold text-gray-900 w-7 text-center", children: item.quantity }),
             /* @__PURE__ */ jsx("button", { onClick: () => update(item.skuId, item.quantity + 1), className: "px-2.5 py-1.5 hover:bg-gray-50 transition-colors text-gray-500", children: /* @__PURE__ */ jsx(Plus, { size: 12, strokeWidth: 3 }) })
           ] }),
-          /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-end", children: [
-            /* @__PURE__ */ jsx("p", { className: "text-sm font-bold text-gray-900", children: formatPrice(item.price * item.quantity) }),
+          /* @__PURE__ */ jsx("div", { className: "flex flex-col items-end", children: hasMagicDiscount ? /* @__PURE__ */ jsxs(Fragment, { children: [
+            /* @__PURE__ */ jsx("p", { className: "text-sm font-bold text-gray-900", children: formatPrice(discountedTotal) }),
+            /* @__PURE__ */ jsx("p", { className: "text-[10px] text-gray-400 line-through mt-0.5", children: formatPrice(itemTotal) })
+          ] }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+            /* @__PURE__ */ jsx("p", { className: "text-sm font-bold text-gray-900", children: formatPrice(itemTotal) }),
             item.mrp && item.mrp > item.price ? /* @__PURE__ */ jsx("p", { className: "text-[10px] text-gray-400 line-through mt-0.5", children: formatPrice(item.mrp * item.quantity) }) : null
-          ] })
+          ] }) })
         ] })
       ] })
     ] }),
@@ -6627,15 +8220,23 @@ function Field({ label, value, onChange, placeholder, type = "text", span = fals
   ] });
 }
 function CheckoutPage() {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
   const { settings: sharedSettings } = usePage().props;
-  sharedSettings?.store_name || "Store";
+  (sharedSettings == null ? void 0 : sharedSettings.store_name) || "Store";
   const cart = useCartStore();
+  const wishlist = useWishlistStore();
   const subtotal = cart.items.reduce((s, i) => s + Number(i.price) * (i.quantity || 1), 0);
   const { user } = useAuthStore();
-  const { openAuthModal } = useUIStore();
+  const { openAuthModal, openQuickView } = useUIStore();
   const [mounted, setMounted] = useState(false);
+  const buynowBg = (sharedSettings == null ? void 0 : sharedSettings.pc_buynow_bg_color) || (sharedSettings == null ? void 0 : sharedSettings.primary_color) || "#16a34a";
+  const buynowText = (sharedSettings == null ? void 0 : sharedSettings.pc_buynow_text_color) || "#ffffff";
+  const [recommendedProducts, setRecommendedProducts] = useState([]);
+  const [addingRecommendedId, setAddingRecommendedId] = useState(null);
+  const [mobileAddressModal, setMobileAddressModal] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [publicCoupons, setPublicCoupons] = useState([]);
+  const [magicCoupons, setMagicCoupons] = useState([]);
   const [milestoneCoupons, setMilestoneCoupons] = useState([]);
   const [couponModal, setCouponModal] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -6687,7 +8288,7 @@ function CheckoutPage() {
   const [locked, setLocked] = useState({ city: false, district: false, state: false, country: true });
   const [activeCountryId, setActiveCountryId] = useState(null);
   const [guestCountryCode, setGuestCountryCode] = useState("+91");
-  const g = (k, v) => setGuest((p) => ({ ...p, [k]: v }));
+  const g = (k, v) => setGuest((p) => __spreadProps(__spreadValues({}, p), { [k]: v }));
   const [placing, setPlacing] = useState(false);
   const [orderErr, setOrderErr] = useState("");
   const [orderUUID, setOrderUUID] = useState("");
@@ -6725,13 +8326,14 @@ function CheckoutPage() {
     api.get("/api/localization/countries").then((res) => {
       if (res.data && res.data.length > 0) {
         setActiveCountryId(res.data[0].id);
-        setGuest((p) => ({ ...p, country: res.data[0].name }));
+        setGuest((p) => __spreadProps(__spreadValues({}, p), { country: res.data[0].name }));
       }
     }).catch(() => {
     });
     api.get("/api/coupons/public").then(async (r) => {
       setPublicCoupons(r.data.checkout_coupons || []);
-      const magicCoupons = r.data.magic_coupons || [];
+      const fetchedMagic = r.data.magic_coupons || [];
+      setMagicCoupons(fetchedMagic);
       const milestones = r.data.milestone_coupons || [];
       setMilestoneCoupons(milestones);
       const state = useCartStore.getState();
@@ -6753,8 +8355,8 @@ function CheckoutPage() {
             }
           }
         }
-        if (!applied && magicCoupons.length > 0) {
-          for (const mc of magicCoupons) {
+        if (!applied && fetchedMagic.length > 0) {
+          for (const mc of fetchedMagic) {
             try {
               const applyRes = await api.post("/api/coupons/apply", { code: mc.code, cart: { subtotal: sub, items } });
               if (applyRes.data.success) {
@@ -6769,12 +8371,91 @@ function CheckoutPage() {
     }).catch(() => {
     });
   }, []);
+  const fetchRecommendations = useCallback(async () => {
+    var _a2;
+    if (!mounted || cart.items.length === 0) return;
+    try {
+      const productIds = cart.items.map((i) => i.productId).join(",");
+      const res = await api.get("/api/cart/recommendations", {
+        params: { subtotal, cart_product_ids: productIds }
+      });
+      if ((_a2 = res.data) == null ? void 0 : _a2.products) {
+        setRecommendedProducts(res.data.products);
+      }
+    } catch (e) {
+    }
+  }, [mounted, subtotal, cart.items.length]);
+  useEffect(() => {
+    fetchRecommendations();
+  }, [fetchRecommendations]);
+  const handleQuickAddRecommended = async (prod) => {
+    var _a2, _b2, _c2, _d2, _e2, _f2, _g2;
+    setAddingRecommendedId(prod.id);
+    try {
+      const res = await api.get(`/api/products/${prod.slug}`);
+      const data = res.data.data || res.data;
+      const hasMultipleVariants = data.variants && data.variants.length > 1;
+      const hasAttributes = (_a2 = data.variants) == null ? void 0 : _a2.some((v) => v.attributes && v.attributes.length > 0);
+      if (hasMultipleVariants || hasAttributes || data.size_chart) {
+        openQuickView(data, "cart");
+      } else {
+        const v = (_b2 = data.variants) == null ? void 0 : _b2[0];
+        cart.addItem({
+          skuId: (v == null ? void 0 : v.id) || data.id,
+          skuCode: (v == null ? void 0 : v.code) || void 0,
+          productId: data.id,
+          name: data.name,
+          slug: data.slug,
+          variant: "",
+          price: (_c2 = v == null ? void 0 : v.price) != null ? _c2 : data.price,
+          mrp: (_d2 = v == null ? void 0 : v.mrp) != null ? _d2 : data.mrp,
+          image: data.image || ((_f2 = (_e2 = data.images) == null ? void 0 : _e2[0]) == null ? void 0 : _f2.url) || "",
+          quantity: 1,
+          deliveryDate: ((_g2 = data.delivery_timeline) == null ? void 0 : _g2.formatted_date) || void 0,
+          exchangeDays: data.is_exchangeable ? data.exchange_days : null,
+          returnDays: data.is_returnable ? data.return_days : null
+        });
+      }
+    } catch (e) {
+    } finally {
+      setAddingRecommendedId(null);
+    }
+  };
+  const handleMoveWishlistToCart = async (wItem) => {
+    if (wItem.skuId) {
+      cart.addItem({
+        skuId: wItem.skuId,
+        productId: wItem.productId,
+        name: wItem.name,
+        slug: wItem.slug,
+        variant: wItem.variant || "",
+        price: wItem.price,
+        mrp: wItem.mrp,
+        image: wItem.image,
+        quantity: 1,
+        colorName: wItem.colorName,
+        colorHex: wItem.colorHex,
+        sizeName: wItem.sizeName,
+        size: wItem.size,
+        deliveryDate: wItem.deliveryDate
+      });
+      wishlist.removeItem(wItem.productId);
+      return;
+    }
+    try {
+      const res = await api.get(`/api/products/${wItem.slug}`);
+      const data = res.data.data || res.data;
+      openQuickView(data, "cart");
+    } catch (e) {
+    }
+  };
   useEffect(() => {
     if (guest.email && guest.email.includes("@")) {
       cart.setGuestEmail(guest.email);
     }
   }, [guest.email]);
   useEffect(() => {
+    var _a2, _b2;
     if (!mounted) return;
     if (cart.items.length === 0) {
       if (cart.appliedCoupon) {
@@ -6786,10 +8467,14 @@ function CheckoutPage() {
     const items = cart.items.map((i) => ({ product_id: i.productId, price: i.price, original_price: i.mrp || i.price, quantity: i.quantity }));
     const eligibleMilestones = milestoneCoupons.filter((m) => sub >= Number(m.min_cart_value)).sort((a, b) => Number(b.min_cart_value) - Number(a.min_cart_value));
     const bestMilestone = eligibleMilestones[0];
-    const currentCode = cart.appliedCoupon?.code?.toUpperCase();
+    const currentCode = (_b2 = (_a2 = cart.appliedCoupon) == null ? void 0 : _a2.code) == null ? void 0 : _b2.toUpperCase();
     const isCurrentAMilestone = milestoneCoupons.some((m) => m.code.toUpperCase() === currentCode);
+    const isCurrentAMagic = magicCoupons.some((mc) => {
+      var _a3;
+      return ((_a3 = mc.code) == null ? void 0 : _a3.toUpperCase()) === currentCode;
+    });
     if (bestMilestone) {
-      if (!cart.appliedCoupon && !userDismissedRef.current || isCurrentAMilestone) {
+      if (!cart.appliedCoupon && !userDismissedRef.current || isCurrentAMilestone || isCurrentAMagic) {
         if (currentCode !== bestMilestone.code.toUpperCase()) {
           const autoApply = async () => {
             try {
@@ -6812,40 +8497,59 @@ function CheckoutPage() {
     } else {
       if (isCurrentAMilestone) {
         cart.setAppliedCoupon(null);
+      } else if (!cart.appliedCoupon && !userDismissedRef.current && magicCoupons.length > 0) {
+        const autoApplyMagic = async () => {
+          for (const mc of magicCoupons) {
+            try {
+              const res = await api.post("/api/coupons/apply", {
+                code: mc.code,
+                cart: { subtotal: sub, items }
+              });
+              if (res.data.success) {
+                cart.setAppliedCoupon({
+                  code: res.data.data.coupon.code,
+                  discountAmount: res.data.data.discount_amount
+                });
+                break;
+              }
+            } catch (e) {
+            }
+          }
+        };
+        autoApplyMagic();
       }
     }
-  }, [mounted, subtotal, milestoneCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), cart.appliedCoupon?.code]);
+  }, [mounted, subtotal, milestoneCoupons, magicCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), (_a = cart.appliedCoupon) == null ? void 0 : _a.code]);
   useEffect(() => {
     const fetchPincode = async () => {
       if (guest.zip.length === 6 && activeCountryId) {
         try {
           const res = await api.get(`/api/localization/postal-code/${activeCountryId}/${guest.zip}`);
           if (res.data.found) {
-            setGuest((p) => ({
-              ...p,
+            setGuest((p) => __spreadProps(__spreadValues({}, p), {
               city: res.data.city || p.city,
               district: res.data.district || p.district,
               state: res.data.state || p.state
             }));
-            setLocked((p) => ({
-              ...p,
+            setLocked((p) => __spreadProps(__spreadValues({}, p), {
               city: !!res.data.city,
               district: !!res.data.district,
               state: !!res.data.state
             }));
           } else {
-            setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+            setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
           }
         } catch (e) {
-          setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+          setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
         }
       } else if (guest.zip.length < 6) {
-        setLocked((p) => ({ ...p, city: false, district: false, state: false }));
+        setLocked((p) => __spreadProps(__spreadValues({}, p), { city: false, district: false, state: false }));
       }
     };
     fetchPincode();
   }, [guest.zip, activeCountryId]);
   const handleApplyCoupon = async (code) => {
+    var _a2, _b2;
     userDismissedRef.current = false;
     const c = (code || couponInput).trim().toUpperCase();
     if (!c) return;
@@ -6865,12 +8569,13 @@ function CheckoutPage() {
         setCouponErr(r.data.message);
       }
     } catch (e) {
-      setCouponErr(e.response?.data?.message || "Invalid coupon.");
+      setCouponErr(((_b2 = (_a2 = e.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Invalid coupon.");
     } finally {
       setApplying(false);
     }
   };
   const handleValidateGiftCard = async () => {
+    var _a2, _b2;
     const c = gcInput.trim().toUpperCase();
     if (!c) return;
     setGcValidating(true);
@@ -6884,12 +8589,13 @@ function CheckoutPage() {
         setGcErr(r.data.message);
       }
     } catch (e) {
-      setGcErr(e.response?.data?.message || "Invalid gift card.");
+      setGcErr(((_b2 = (_a2 = e.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Invalid gift card.");
     } finally {
       setGcValidating(false);
     }
   };
   const handlePlaceOrder = async () => {
+    var _a2, _b2, _c2, _d2, _e2;
     if (placing) return;
     setOrderErr("");
     let addrPayload, custPayload;
@@ -6920,8 +8626,9 @@ function CheckoutPage() {
         customer: custPayload,
         address: addrPayload,
         payment_method: paymentMethod,
-        coupon_code: cart.appliedCoupon?.code || null,
-        gift_card_code: gcApplied?.code || null,
+        coupon_code: ((_a2 = cart.appliedCoupon) == null ? void 0 : _a2.code) || null,
+        gift_card_code: (gcApplied == null ? void 0 : gcApplied.code) || null,
+        referral_code: getStoredReferralCode(),
         cart_token: cart.cartToken || null,
         items: cart.items.map((i) => ({ sku_id: i.skuId, quantity: i.quantity, image: i.image }))
       });
@@ -6944,11 +8651,11 @@ function CheckoutPage() {
             description: initRes.data.description,
             order_id: initRes.data.order_id,
             handler: async (response) => {
+              var _a3, _b3;
               try {
-                const verifyRes = await api.post("/api/payment/verify", {
-                  ...response,
+                const verifyRes = await api.post("/api/payment/verify", __spreadProps(__spreadValues({}, response), {
                   order_uuid: orderUUID2
-                });
+                }));
                 if (verifyRes.data.success) {
                   cart.clearCart();
                   setOrderUUID(orderUUID2);
@@ -6961,7 +8668,7 @@ function CheckoutPage() {
                   }
                 }
               } catch (err) {
-                setOrderErr(err.response?.data?.message || "Verification failed.");
+                setOrderErr(((_b3 = (_a3 = err.response) == null ? void 0 : _a3.data) == null ? void 0 : _b3.message) || "Verification failed.");
                 try {
                   await api.post("/api/payment/failed", { order_uuid: orderUUID2 });
                 } catch (e) {
@@ -6984,7 +8691,7 @@ function CheckoutPage() {
           const rzp = new window.Razorpay(options);
           rzp.open();
         } catch (err) {
-          setOrderErr(err.response?.data?.message || "Could not initiate payment.");
+          setOrderErr(((_c2 = (_b2 = err.response) == null ? void 0 : _b2.data) == null ? void 0 : _c2.message) || "Could not initiate payment.");
           setPlacing(false);
           try {
             await api.post("/api/payment/failed", { order_uuid: orderUUID2 });
@@ -6996,7 +8703,7 @@ function CheckoutPage() {
         setPlacing(false);
       }
     } catch (e) {
-      setOrderErr(e.response?.data?.message || "Something went wrong. Please try again.");
+      setOrderErr(((_e2 = (_d2 = e.response) == null ? void 0 : _d2.data) == null ? void 0 : _e2.message) || "Something went wrong. Please try again.");
       setPlacing(false);
     }
   };
@@ -7025,13 +8732,13 @@ function CheckoutPage() {
   ] });
   const mrpTotal = cart.items.reduce((s, i) => s + Math.max(Number(i.mrp) || 0, Number(i.price)) * i.quantity, 0);
   const mrpDiscount = mrpTotal > subtotal ? mrpTotal - subtotal : 0;
-  const discount = cart.appliedCoupon?.discountAmount || 0;
+  const discount = ((_b = cart.appliedCoupon) == null ? void 0 : _b.discountAmount) || 0;
   const subtotalAfterDiscount = Math.max(0, subtotal - discount);
   let taxAmount = 0;
   const taxBreakdown = {};
-  const isTaxEnabled = settings?.is_tax_enabled == "1";
-  const taxLabel = settings?.tax_label || "Tax";
-  const taxInclusive = settings?.tax_inclusion === "include";
+  const isTaxEnabled = (settings == null ? void 0 : settings.is_tax_enabled) == "1";
+  const taxLabel = (settings == null ? void 0 : settings.tax_label) || "Tax";
+  const taxInclusive = (settings == null ? void 0 : settings.tax_inclusion) === "include";
   cart.items.forEach((item) => {
     const itemTotal = item.price * item.quantity;
     const itemDiscount = subtotal > 0 ? itemTotal / subtotal * discount : 0;
@@ -7040,7 +8747,7 @@ function CheckoutPage() {
     let trueItemFinal = itemFinal;
     if (isTaxEnabled) {
       let taxRate = 0;
-      if (item.tax_class && settings?.taxes) {
+      if (item.tax_class && (settings == null ? void 0 : settings.taxes)) {
         const t = settings.taxes.find((t2) => t2.id === item.tax_class);
         if (t) taxRate = parseFloat(t.rate);
       }
@@ -7077,11 +8784,11 @@ function CheckoutPage() {
     }
     return 0;
   };
-  const codApplicableCharge = calcShipping(settings?.shipping_rules?.cod);
+  const codApplicableCharge = calcShipping((_c = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _c.cod);
   let shipping = 0;
   let shippingType = "Calculated at next step";
   let prepaidDiscount = 0;
-  const activeRule = paymentMethod === "prepaid" ? settings?.shipping_rules?.prepaid : settings?.shipping_rules?.cod;
+  const activeRule = paymentMethod === "prepaid" ? (_d = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _d.prepaid : (_e = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _e.cod;
   if (activeRule) {
     if (activeRule.type === "free") {
       shipping = 0;
@@ -7127,7 +8834,7 @@ function CheckoutPage() {
   }
   let trueShipping = shipping;
   if (isTaxEnabled && shipping > 0) {
-    const shippingTaxRate = parseFloat(settings?.shipping_tax_rate || "18");
+    const shippingTaxRate = parseFloat((settings == null ? void 0 : settings.shipping_tax_rate) || "18");
     if (shippingTaxRate > 0) {
       let shippingTax = 0;
       if (taxInclusive) {
@@ -7145,8 +8852,8 @@ function CheckoutPage() {
   const gcDiscount = gcApplied ? Math.min(gcApplied.balance, taxInclusive ? subtotal - discount + shipping - prepaidDiscount : subtotal - discount + shipping + taxAmount - prepaidDiscount) : 0;
   const total = taxInclusive ? Math.max(0, subtotal - discount + shipping - prepaidDiscount - gcDiscount) : Math.max(0, subtotal - discount + shipping + taxAmount - prepaidDiscount - gcDiscount);
   const totalSavings = mrpDiscount + discount + prepaidDiscount + gcDiscount;
-  const codRule = settings?.shipping_rules?.cod;
-  const codMinOrderAmount = parseFloat(codRule?.min_order_amount) || 0;
+  const codRule = (_f = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _f.cod;
+  const codMinOrderAmount = parseFloat(codRule == null ? void 0 : codRule.min_order_amount) || 0;
   const isCodAvailable = codMinOrderAmount === 0 || subtotalAfterDiscount >= codMinOrderAmount;
   let codUpfrontAmount = 0;
   if (codRule && codRule.upfront_type !== "none") {
@@ -7163,8 +8870,18 @@ function CheckoutPage() {
     }
     codUpfrontAmount = Math.min(codUpfrontAmount, total);
   }
-  return /* @__PURE__ */ jsxs("div", { className: "max-w-7xl mx-auto px-4 sm:px-6 py-12 md:py-16", children: [
-    /* @__PURE__ */ jsx(Head, { title: "Checkout" }),
+  const hasSelectedAddress = user ? !!selectedAddr : Boolean(guest.name && guest.email && guest.phone && guest.line1 && guest.city && guest.state && guest.zip);
+  const mobileAddressTitle = user ? selectedAddr ? selectedAddr.name : "Select Address" : guest.name || "Guest Address";
+  const mobileAddressSubtitle = user ? selectedAddr ? [selectedAddr.address_line1, selectedAddr.address_line2, selectedAddr.city, selectedAddr.zip_code].filter(Boolean).join(", ") : "Tap to choose or add a delivery address" : hasSelectedAddress ? [guest.line1, guest.line2, guest.city, guest.zip].filter(Boolean).join(", ") : "Tap to enter your delivery address";
+  const handleMobilePlaceOrder = () => {
+    if (!hasSelectedAddress) {
+      setMobileAddressModal(true);
+      return;
+    }
+    handlePlaceOrder();
+  };
+  return /* @__PURE__ */ jsxs("div", { className: "max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-40 lg:py-16", children: [
+    /* @__PURE__ */ jsx(Head, { title: "Checkout", children: /* @__PURE__ */ jsx("script", { src: "https://checkout.razorpay.com/v1/checkout.js" }) }),
     placing && /* @__PURE__ */ jsxs("div", { className: "fixed inset-0 z-50 flex items-center justify-center p-4", children: [
       /* @__PURE__ */ jsx("div", { className: "absolute inset-0 bg-white/80 backdrop-blur-sm" }),
       /* @__PURE__ */ jsxs("div", { className: "relative bg-white border border-gray-100 p-8 rounded-3xl shadow-2xl flex flex-col items-center max-w-sm w-full mx-auto text-center z-10 animate-in fade-in zoom-in-95 duration-200", children: [
@@ -7176,18 +8893,309 @@ function CheckoutPage() {
         /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500 leading-relaxed", children: "Please wait while we secure your items and send your order confirmations... Do not close this window." })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "mb-10", children: [
-      /* @__PURE__ */ jsx("h1", { className: "text-2xl font-bold text-gray-900", children: "Checkout" }),
-      /* @__PURE__ */ jsxs("p", { className: "text-sm text-gray-400 mt-1", children: [
+    /* @__PURE__ */ jsxs("div", { className: "mb-5 lg:mb-10", children: [
+      /* @__PURE__ */ jsx("h1", { className: "text-xl lg:text-2xl font-bold text-gray-900", children: "Checkout" }),
+      /* @__PURE__ */ jsxs("p", { className: "text-xs lg:text-sm text-gray-400 mt-0.5 lg:mt-1", children: [
         cart.items.length,
         " ",
         cart.items.length === 1 ? "item" : "items",
         " in your bag"
       ] })
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "flex flex-col lg:flex-row gap-10 items-start", children: [
+    /* @__PURE__ */ jsxs("div", { className: "lg:hidden space-y-4", children: [
+      milestoneCoupons.length > 0 && /* @__PURE__ */ jsx(
+        MilestoneTimeline,
+        {
+          subtotal,
+          milestones: milestoneCoupons,
+          appliedCoupon: cart.appliedCoupon,
+          onApply: handleApplyCoupon,
+          applying,
+          compact: true
+        }
+      ),
+      /* @__PURE__ */ jsx("section", { children: /* @__PURE__ */ jsx("div", { className: "bg-white border-y sm:border sm:rounded-2xl px-4 divide-y divide-gray-50 -mx-4 sm:mx-0", children: cart.items.map((item) => {
+        const itemTotal = Number(item.price) * (item.quantity || 1);
+        const itemDisc = subtotal > 0 ? itemTotal / subtotal * discount : 0;
+        return /* @__PURE__ */ jsx(
+          CartRow,
+          {
+            item,
+            update: cart.updateQuantity,
+            remove: cart.removeItem,
+            itemDiscount: itemDisc
+          },
+          item.skuId
+        );
+      }) }) }),
+      recommendedProducts.length > 0 && /* @__PURE__ */ jsxs("section", { className: "bg-white border border-gray-100 rounded-2xl p-4 space-y-3", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5", children: [
+          /* @__PURE__ */ jsx(Sparkles, { size: 14, className: "text-amber-500 shrink-0" }),
+          /* @__PURE__ */ jsx("h2", { className: "text-xs font-bold text-gray-900 uppercase tracking-wider", children: (sharedSettings == null ? void 0 : sharedSettings.cart_drawer_recommendations_title) || "Recommended For You" })
+        ] }),
+        /* @__PURE__ */ jsx("div", { className: "flex gap-3 overflow-x-auto pb-1 -mx-1 px-1", children: recommendedProducts.map((prod) => {
+          var _a2, _b2;
+          return /* @__PURE__ */ jsxs("div", { className: "w-36 shrink-0 border border-gray-100 rounded-xl p-2 bg-gray-50/60 flex flex-col justify-between gap-2", children: [
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx(Link, { href: `/product/${prod.slug}`, className: "block aspect-[3/4] bg-white rounded-lg overflow-hidden border border-gray-100 mb-2", children: prod.image ? /* @__PURE__ */ jsx("img", { src: prod.image, alt: prod.name, className: "w-full h-full object-cover" }) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-[10px] text-gray-300 font-bold", children: "NO IMG" }) }),
+              /* @__PURE__ */ jsx("p", { className: "text-xs font-semibold text-gray-900 line-clamp-1", children: prod.name }),
+              /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-1.5 mt-0.5", children: [
+                /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-900", children: formatPrice((_a2 = prod.coupon_price) != null ? _a2 : prod.price) }),
+                (prod.coupon_price ? prod.price : prod.mrp) > ((_b2 = prod.coupon_price) != null ? _b2 : prod.price) && /* @__PURE__ */ jsx("span", { className: "text-[10px] text-gray-400 line-through", children: formatPrice(prod.coupon_price ? prod.price : prod.mrp) })
+              ] })
+            ] }),
+            /* @__PURE__ */ jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => handleQuickAddRecommended(prod),
+                disabled: addingRecommendedId === prod.id,
+                className: "w-full py-1.5 rounded-lg bg-black text-white text-[10px] font-bold uppercase tracking-wider hover:bg-gray-800 disabled:opacity-50",
+                children: addingRecommendedId === prod.id ? "Adding…" : "Add"
+              }
+            )
+          ] }, prod.id);
+        }) })
+      ] }),
+      wishlist.items.length > 0 && /* @__PURE__ */ jsxs("section", { className: "bg-white border border-gray-100 rounded-2xl p-4 space-y-3", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5", children: [
+          /* @__PURE__ */ jsx(Heart, { size: 13, className: "text-red-500 shrink-0" }),
+          /* @__PURE__ */ jsx("h2", { className: "text-xs font-bold text-gray-900 uppercase tracking-wider", children: "From Your Wishlist" })
+        ] }),
+        /* @__PURE__ */ jsx("div", { className: "flex gap-3 overflow-x-auto pb-1 -mx-1 px-1", children: wishlist.items.map((wItem) => /* @__PURE__ */ jsxs("div", { className: "w-36 shrink-0 border border-gray-100 rounded-xl p-2 bg-gray-50/60 flex flex-col justify-between gap-2", children: [
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx(Link, { href: `/product/${wItem.slug}`, className: "block aspect-[3/4] bg-white rounded-lg overflow-hidden border border-gray-100 mb-2", children: wItem.image ? /* @__PURE__ */ jsx("img", { src: wItem.image, alt: wItem.name, className: "w-full h-full object-cover" }) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-[10px] text-gray-300 font-bold", children: "NO IMG" }) }),
+            /* @__PURE__ */ jsx("p", { className: "text-xs font-semibold text-gray-900 line-clamp-1", children: wItem.name }),
+            /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-1.5 mt-0.5", children: [
+              /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-900", children: formatPrice(wItem.price) }),
+              wItem.mrp && wItem.mrp > wItem.price && /* @__PURE__ */ jsx("span", { className: "text-[10px] text-gray-400 line-through", children: formatPrice(wItem.mrp) })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              onClick: () => handleMoveWishlistToCart(wItem),
+              className: "w-full py-1.5 rounded-lg border border-black text-black bg-white text-[10px] font-bold uppercase tracking-wider hover:bg-black hover:text-white transition-colors",
+              children: "Move to Bag"
+            }
+          )
+        ] }, wItem.productId)) })
+      ] }),
+      /* @__PURE__ */ jsxs("section", { className: "space-y-3", children: [
+        /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-100 rounded-2xl p-4", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 mb-3", children: [
+            /* @__PURE__ */ jsx(Tag, { size: 14, className: "text-gray-500" }),
+            /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-700", children: "Apply Coupon" })
+          ] }),
+          cart.appliedCoupon ? /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between bg-green-50 border border-green-100 rounded-xl px-4 py-3", children: [
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("p", { className: "text-xs font-black text-green-700 tracking-widest uppercase", children: cart.appliedCoupon.code }),
+              /* @__PURE__ */ jsxs("p", { className: "text-xs text-green-600 mt-0.5", children: [
+                "−",
+                formatPrice(discount),
+                " saved"
+              ] })
+            ] }),
+            /* @__PURE__ */ jsx(
+              "button",
+              {
+                onClick: () => {
+                  userDismissedRef.current = true;
+                  cart.setAppliedCoupon(null);
+                },
+                className: "text-green-400 hover:text-green-700 transition-colors p-1",
+                title: "Remove coupon",
+                children: /* @__PURE__ */ jsx(X, { size: 15 })
+              }
+            )
+          ] }) : /* @__PURE__ */ jsxs("div", { className: "space-y-2", children: [
+            /* @__PURE__ */ jsxs("div", { className: "flex gap-2", children: [
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  value: couponInput,
+                  onChange: (e) => setCouponInput(e.target.value.toUpperCase()),
+                  onKeyDown: (e) => e.key === "Enter" && handleApplyCoupon(""),
+                  placeholder: "Coupon code",
+                  className: "flex-1 min-w-0 border border-gray-200 rounded-lg px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-300 uppercase font-mono tracking-wider focus:outline-none focus:border-gray-500 transition-all"
+                }
+              ),
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  onClick: () => handleApplyCoupon(""),
+                  disabled: !couponInput || applying,
+                  className: "bg-gray-900 text-white text-xs font-bold px-4 rounded-lg hover:bg-black transition-all disabled:opacity-30 shrink-0",
+                  children: applying ? "…" : "Apply"
+                }
+              )
+            ] }),
+            couponErr && /* @__PURE__ */ jsxs("p", { className: "text-xs text-red-500 flex items-center gap-1", children: [
+              /* @__PURE__ */ jsx(AlertCircle, { size: 11 }),
+              couponErr
+            ] }),
+            /* @__PURE__ */ jsxs("button", { onClick: () => setCouponModal(true), className: "w-full flex items-center justify-between text-xs text-gray-500 hover:text-gray-800 py-1.5 px-1 transition-colors", children: [
+              /* @__PURE__ */ jsxs("span", { className: "flex items-center gap-1.5", children: [
+                /* @__PURE__ */ jsx(Ticket, { size: 13 }),
+                "View available coupons"
+              ] }),
+              /* @__PURE__ */ jsx(ChevronRight, { size: 13 })
+            ] })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-100 rounded-2xl p-4", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 mb-3", children: [
+            /* @__PURE__ */ jsx(Gift, { size: 14, className: "text-gray-500" }),
+            /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-700", children: "Gift Card" })
+          ] }),
+          gcApplied ? /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between bg-violet-50 border border-violet-100 rounded-xl px-4 py-3", children: [
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("p", { className: "text-xs font-black text-violet-700 tracking-widest uppercase", children: gcApplied.code }),
+              /* @__PURE__ */ jsxs("p", { className: "text-xs text-violet-500 mt-0.5", children: [
+                "−",
+                formatPrice(gcDiscount),
+                " applied · ₹",
+                (gcApplied.balance - gcDiscount).toFixed(0),
+                " left on card"
+              ] })
+            ] }),
+            /* @__PURE__ */ jsx("button", { onClick: () => setGcApplied(null), className: "text-violet-300 hover:text-violet-700 transition-colors p-1", children: /* @__PURE__ */ jsx(X, { size: 15 }) })
+          ] }) : /* @__PURE__ */ jsxs("div", { className: "space-y-2", children: [
+            /* @__PURE__ */ jsxs("div", { className: "flex gap-2", children: [
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  value: gcInput,
+                  onChange: (e) => setGcInput(e.target.value.toUpperCase()),
+                  onKeyDown: (e) => e.key === "Enter" && handleValidateGiftCard(),
+                  placeholder: "Gift card code",
+                  className: "flex-1 min-w-0 border border-gray-200 rounded-lg px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-300 uppercase font-mono tracking-wider focus:outline-none focus:border-gray-500 transition-all"
+                }
+              ),
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  onClick: handleValidateGiftCard,
+                  disabled: !gcInput || gcValidating,
+                  className: "bg-violet-700 text-white text-xs font-bold px-4 rounded-lg hover:bg-violet-800 transition-all disabled:opacity-30 shrink-0",
+                  children: gcValidating ? "…" : "Apply"
+                }
+              )
+            ] }),
+            gcErr && /* @__PURE__ */ jsxs("p", { className: "text-xs text-red-500 flex items-center gap-1", children: [
+              /* @__PURE__ */ jsx(AlertCircle, { size: 11 }),
+              gcErr
+            ] })
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs("section", { className: "space-y-4", children: [
+        milestoneCoupons.length > 0 && /* @__PURE__ */ jsx(
+          MilestoneTimeline,
+          {
+            subtotal,
+            milestones: milestoneCoupons,
+            appliedCoupon: cart.appliedCoupon,
+            onApply: handleApplyCoupon,
+            applying
+          }
+        ),
+        /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-100 rounded-2xl p-4", children: [
+          /* @__PURE__ */ jsx("p", { className: "text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3", children: "Order Summary" }),
+          /* @__PURE__ */ jsxs("div", { className: "space-y-2 text-sm", children: [
+            /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600", children: [
+              /* @__PURE__ */ jsx("span", { children: "MRP Total" }),
+              /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-900", children: formatPrice(mrpTotal) })
+            ] }),
+            mrpDiscount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
+              /* @__PURE__ */ jsx("span", { children: "Discount on MRP" }),
+              /* @__PURE__ */ jsxs("span", { children: [
+                "−",
+                formatPrice(mrpDiscount)
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600 font-medium", children: [
+              /* @__PURE__ */ jsx("span", { children: "Cart Subtotal" }),
+              /* @__PURE__ */ jsx("span", { children: formatPrice(subtotal) })
+            ] }),
+            discount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
+              /* @__PURE__ */ jsxs("span", { children: [
+                "Coupon Discount ",
+                ((_g = cart.appliedCoupon) == null ? void 0 : _g.code) && `(${cart.appliedCoupon.code})`
+              ] }),
+              /* @__PURE__ */ jsxs("span", { children: [
+                "−",
+                formatPrice(discount)
+              ] })
+            ] }),
+            prepaidDiscount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
+              /* @__PURE__ */ jsx("span", { children: "Prepaid Discount" }),
+              /* @__PURE__ */ jsxs("span", { children: [
+                "−",
+                formatPrice(prepaidDiscount)
+              ] })
+            ] }),
+            gcDiscount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-violet-600", children: [
+              /* @__PURE__ */ jsxs("span", { children: [
+                "Gift Card (",
+                gcApplied == null ? void 0 : gcApplied.code,
+                ")"
+              ] }),
+              /* @__PURE__ */ jsxs("span", { children: [
+                "−",
+                formatPrice(gcDiscount)
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500", children: [
+              /* @__PURE__ */ jsx("span", { children: "Shipping" }),
+              /* @__PURE__ */ jsx("span", { children: shippingType === "Free" || shippingType === "Included" ? shippingType : shippingType === "Calculated at next step" ? shippingType : formatPrice(shipping) })
+            ] }),
+            isTaxEnabled && (settings == null ? void 0 : settings.show_tax_in_cart_checkout) !== "0" && /* @__PURE__ */ jsx(Fragment, { children: Object.entries(taxBreakdown).map(([rate, amount]) => /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 text-xs", children: [
+              /* @__PURE__ */ jsxs("span", { children: [
+                taxLabel,
+                " @ ",
+                rate,
+                "% ",
+                taxInclusive ? "(Included)" : "(Excluded)"
+              ] }),
+              /* @__PURE__ */ jsx("span", { children: formatPrice(amount) })
+            ] }, rate)) }),
+            totalSavings > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600 font-medium pt-1", children: [
+              /* @__PURE__ */ jsx("span", { children: "Total Savings" }),
+              /* @__PURE__ */ jsx("span", { children: formatPrice(totalSavings) })
+            ] }),
+            /* @__PURE__ */ jsx("div", { className: "h-px bg-gray-100 my-1" }),
+            /* @__PURE__ */ jsxs("div", { className: "flex justify-between font-bold text-gray-900 text-base", children: [
+              /* @__PURE__ */ jsx("span", { children: "Total" }),
+              /* @__PURE__ */ jsx("span", { children: formatPrice(total) })
+            ] }),
+            paymentMethod === "cod" && codUpfrontAmount > 0 && /* @__PURE__ */ jsxs("div", { className: "mt-2 p-3 bg-orange-50 border border-orange-100 rounded-lg space-y-1.5", children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-sm text-orange-800 font-semibold", children: [
+                /* @__PURE__ */ jsx("span", { children: "To Pay Now (Upfront)" }),
+                /* @__PURE__ */ jsx("span", { children: formatPrice(codUpfrontAmount) })
+              ] }),
+              /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-xs text-orange-700", children: [
+                /* @__PURE__ */ jsx("span", { children: "To Pay on Delivery" }),
+                /* @__PURE__ */ jsx("span", { children: formatPrice(Math.max(0, total - codUpfrontAmount)) })
+              ] })
+            ] })
+          ] }),
+          orderErr && /* @__PURE__ */ jsxs("div", { className: "mt-3 p-3 bg-red-50 border border-red-100 rounded-xl flex items-start gap-2 text-xs text-red-600", children: [
+            /* @__PURE__ */ jsx(AlertCircle, { size: 13, className: "mt-0.5 shrink-0" }),
+            " ",
+            orderErr
+          ] })
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxs("div", { className: "hidden lg:flex flex-row gap-10 items-start", children: [
       /* @__PURE__ */ jsxs("div", { className: "flex-1 space-y-10 min-w-0", children: [
-        /* @__PURE__ */ jsx("section", { children: /* @__PURE__ */ jsx("div", { className: "bg-white border-y sm:border sm:rounded-2xl px-4 sm:px-5 divide-y divide-gray-50 -mx-4 sm:mx-0", children: cart.items.map((item) => /* @__PURE__ */ jsx(CartRow, { item, update: cart.updateQuantity, remove: cart.removeItem }, item.skuId)) }) }),
+        /* @__PURE__ */ jsx("section", { children: /* @__PURE__ */ jsx("div", { className: "bg-white border-y sm:border sm:rounded-2xl px-4 sm:px-5 divide-y divide-gray-50 -mx-4 sm:mx-0", children: cart.items.map((item) => {
+          const itemTotal = Number(item.price) * (item.quantity || 1);
+          const itemDisc = subtotal > 0 ? itemTotal / subtotal * discount : 0;
+          return /* @__PURE__ */ jsx(CartRow, { item, update: cart.updateQuantity, remove: cart.removeItem, itemDiscount: itemDisc }, item.skuId);
+        }) }) }),
         !user && /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-100 rounded-2xl p-6 text-center shadow-sm -mx-4 sm:mx-0", children: [
           /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-gray-900 mb-2", children: "Already have an account?" }),
           /* @__PURE__ */ jsx(
@@ -7205,7 +9213,7 @@ function CheckoutPage() {
             /* @__PURE__ */ jsx(MapPin, { size: 12 }),
             " Delivery Address"
           ] }),
-          user ? /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-5", children: /* @__PURE__ */ jsx(CheckoutAddress, { selectedId: selectedAddr?.id ?? null, onChange: setSelectedAddr }) }) : /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-5 space-y-4", children: /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 gap-3", children: [
+          user ? /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-5", children: /* @__PURE__ */ jsx(CheckoutAddress, { selectedId: (_h = selectedAddr == null ? void 0 : selectedAddr.id) != null ? _h : null, onChange: setSelectedAddr }) }) : /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-5 space-y-4", children: /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 gap-3", children: [
             /* @__PURE__ */ jsx(Field, { label: "Full Name", value: guest.name, onChange: (v) => g("name", v), placeholder: "Your name" }),
             /* @__PURE__ */ jsxs("div", { className: "", children: [
               /* @__PURE__ */ jsx("label", { className: "block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1", children: "Phone" }),
@@ -7233,7 +9241,7 @@ function CheckoutPage() {
           ] }) })
         ] })
       ] }),
-      /* @__PURE__ */ jsxs("div", { className: "w-full lg:w-[340px] shrink-0 space-y-4", children: [
+      /* @__PURE__ */ jsxs("div", { className: "w-full lg:w-[340px] shrink-0 space-y-4 lg:sticky lg:top-24", children: [
         /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-100 rounded-2xl p-5", children: [
           /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 mb-4", children: [
             /* @__PURE__ */ jsx(Tag, { size: 14, className: "text-gray-500" }),
@@ -7371,7 +9379,7 @@ function CheckoutPage() {
             discount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
               /* @__PURE__ */ jsxs("span", { children: [
                 "Coupon Discount ",
-                cart.appliedCoupon?.code && `(${cart.appliedCoupon.code})`
+                ((_i = cart.appliedCoupon) == null ? void 0 : _i.code) && `(${cart.appliedCoupon.code})`
               ] }),
               /* @__PURE__ */ jsxs("span", { children: [
                 "−",
@@ -7388,7 +9396,7 @@ function CheckoutPage() {
             gcDiscount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-violet-600", children: [
               /* @__PURE__ */ jsxs("span", { children: [
                 "Gift Card (",
-                gcApplied?.code,
+                gcApplied == null ? void 0 : gcApplied.code,
                 ")"
               ] }),
               /* @__PURE__ */ jsxs("span", { children: [
@@ -7400,7 +9408,7 @@ function CheckoutPage() {
               /* @__PURE__ */ jsx("span", { children: "Shipping" }),
               /* @__PURE__ */ jsx("span", { children: shippingType === "Free" || shippingType === "Included" ? shippingType : shippingType === "Calculated at next step" ? shippingType : formatPrice(shipping) })
             ] }),
-            isTaxEnabled && settings?.show_tax_in_cart_checkout !== "0" && /* @__PURE__ */ jsx(Fragment, { children: Object.entries(taxBreakdown).map(([rate, amount]) => /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 text-xs", children: [
+            isTaxEnabled && (settings == null ? void 0 : settings.show_tax_in_cart_checkout) !== "0" && /* @__PURE__ */ jsx(Fragment, { children: Object.entries(taxBreakdown).map(([rate, amount]) => /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 text-xs", children: [
               /* @__PURE__ */ jsxs("span", { children: [
                 taxLabel,
                 " @ ",
@@ -7459,6 +9467,139 @@ function CheckoutPage() {
       ] })
     ] }),
     /* @__PURE__ */ jsx(CouponModal, { open: couponModal, onClose: () => setCouponModal(false), coupons: publicCoupons, onApply: handleApplyCoupon, applying }),
+    /* @__PURE__ */ jsxs("div", { className: "lg:hidden fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 bg-white border-t border-gray-200 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]", children: [
+      /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between gap-2 px-4 py-2.5 border-b border-gray-100", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
+          /* @__PURE__ */ jsx("div", { className: "w-7 h-7 rounded-lg bg-amber-50 border border-amber-200/70 flex items-center justify-center shrink-0", children: /* @__PURE__ */ jsx(Home$1, { size: 14, className: "text-amber-600" }) }),
+          /* @__PURE__ */ jsxs("div", { className: "min-w-0", children: [
+            /* @__PURE__ */ jsxs("p", { className: "text-xs text-gray-700 truncate", children: [
+              "Delivering to ",
+              /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: mobileAddressTitle })
+            ] }),
+            /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-500 truncate", children: mobileAddressSubtitle })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => setMobileAddressModal(true),
+            className: "shrink-0 text-xs font-bold text-emerald-700 hover:text-emerald-800 px-2 py-1",
+            children: hasSelectedAddress ? "Change" : "Add Address"
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between gap-3 px-4 py-2.5", children: [
+        /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            onClick: () => setPaymentModal(true),
+            className: "flex flex-col items-start min-w-0 text-left",
+            children: [
+              /* @__PURE__ */ jsxs("span", { className: "flex items-center gap-1 text-[10px] font-bold text-gray-500 uppercase tracking-wider", children: [
+                "Pay Using ",
+                /* @__PURE__ */ jsx(ChevronUp, { size: 12 })
+              ] }),
+              /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-900 truncate mt-0.5", children: paymentMethod === "prepaid" ? "UPI / Online" : "Cash on Delivery" })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            onClick: handleMobilePlaceOrder,
+            disabled: placing,
+            style: { backgroundColor: buynowBg, color: buynowText },
+            className: "flex-1 max-w-[230px] rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-md active:scale-[0.98] transition-all disabled:opacity-50",
+            children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-start leading-tight", children: [
+                /* @__PURE__ */ jsx("span", { className: "text-sm font-black", children: formatPrice(total) }),
+                /* @__PURE__ */ jsx("span", { className: "text-[9px] font-bold uppercase tracking-wider opacity-90", children: "Total" })
+              ] }),
+              /* @__PURE__ */ jsxs("span", { className: "text-xs font-bold flex items-center gap-1 whitespace-nowrap", children: [
+                placing ? "Placing…" : "Place Order",
+                !placing && /* @__PURE__ */ jsx(ChevronRight, { size: 14 })
+              ] })
+            ]
+          }
+        )
+      ] })
+    ] }),
+    mobileAddressModal && /* @__PURE__ */ jsxs("div", { className: "fixed inset-0 z-50 flex items-end justify-center lg:hidden", children: [
+      /* @__PURE__ */ jsx("div", { className: "absolute inset-0 bg-black/40 backdrop-blur-[2px]", onClick: () => setMobileAddressModal(false) }),
+      /* @__PURE__ */ jsxs("div", { className: "relative bg-white w-full rounded-t-2xl shadow-2xl z-10 max-h-[85vh] flex flex-col overflow-hidden", children: [
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0", children: [
+          /* @__PURE__ */ jsxs("p", { className: "font-bold text-gray-900 text-sm flex items-center gap-1.5", children: [
+            /* @__PURE__ */ jsx(MapPin, { size: 15 }),
+            " Delivery Address"
+          ] }),
+          /* @__PURE__ */ jsx("button", { onClick: () => setMobileAddressModal(false), className: "p-1.5 hover:bg-gray-100 rounded-lg transition-colors", children: /* @__PURE__ */ jsx(X, { size: 16 }) })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { className: "p-4 overflow-y-auto flex-1 space-y-4", children: [
+          !user && /* @__PURE__ */ jsxs("div", { className: "bg-gray-50 border border-gray-100 rounded-xl p-3 flex items-center justify-between gap-3", children: [
+            /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-600", children: "Have an account? Sign in for saved addresses." }),
+            /* @__PURE__ */ jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => {
+                  setMobileAddressModal(false);
+                  openAuthModal("login");
+                },
+                className: "shrink-0 px-3 py-1.5 bg-black text-white text-[11px] font-bold rounded-lg",
+                children: "Sign In"
+              }
+            )
+          ] }),
+          user ? /* @__PURE__ */ jsx(
+            CheckoutAddress,
+            {
+              selectedId: (_j = selectedAddr == null ? void 0 : selectedAddr.id) != null ? _j : null,
+              onChange: (addr) => {
+                setSelectedAddr(addr);
+                setMobileAddressModal(false);
+              }
+            }
+          ) : /* @__PURE__ */ jsxs("div", { className: "space-y-3", children: [
+            /* @__PURE__ */ jsx(Field, { label: "Full Name", value: guest.name, onChange: (v) => g("name", v), placeholder: "Your name" }),
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("label", { className: "block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1", children: "Phone" }),
+              /* @__PURE__ */ jsxs("div", { className: "flex bg-white rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-gray-200 focus-within:border-gray-500 border border-gray-200 transition-all", children: [
+                /* @__PURE__ */ jsx(CountryCodePicker, { value: guestCountryCode, onChange: setGuestCountryCode }),
+                /* @__PURE__ */ jsx(
+                  "input",
+                  {
+                    value: guest.phone,
+                    onChange: (e) => g("phone", e.target.value),
+                    placeholder: "10-digit",
+                    className: "flex-1 bg-transparent px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-300 focus:outline-none"
+                  }
+                )
+              ] })
+            ] }),
+            /* @__PURE__ */ jsx(Field, { label: "Email", value: guest.email, onChange: (v) => g("email", v), placeholder: "you@email.com", type: "email", span: true }),
+            /* @__PURE__ */ jsx(Field, { label: "Address Line 1", value: guest.line1, onChange: (v) => g("line1", v), placeholder: "House, Street", span: true }),
+            /* @__PURE__ */ jsx(Field, { label: "Address Line 2", value: guest.line2, onChange: (v) => g("line2", v), placeholder: "Area, Landmark (optional)", span: true }),
+            /* @__PURE__ */ jsx(Field, { label: "Pincode", value: guest.zip, onChange: (v) => g("zip", v), span: true }),
+            /* @__PURE__ */ jsx(Field, { label: "State", value: guest.state, onChange: (v) => g("state", v), readOnly: locked.state }),
+            /* @__PURE__ */ jsx(Field, { label: "City", value: guest.city, onChange: (v) => g("city", v), readOnly: locked.city }),
+            /* @__PURE__ */ jsx(Field, { label: "District", value: guest.district, onChange: (v) => g("district", v), readOnly: locked.district, placeholder: "District (optional)" }),
+            /* @__PURE__ */ jsx(Field, { label: "Country", value: guest.country, onChange: (v) => g("country", v), readOnly: locked.country }),
+            /* @__PURE__ */ jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => setMobileAddressModal(false),
+                className: "w-full bg-black text-white py-3 rounded-xl text-xs font-bold uppercase tracking-wider mt-2",
+                children: "Save Address"
+              }
+            )
+          ] })
+        ] })
+      ] })
+    ] }),
     paymentModal && /* @__PURE__ */ jsxs("div", { className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4", children: [
       /* @__PURE__ */ jsx("div", { className: "absolute inset-0 bg-black/30 backdrop-blur-[2px]", onClick: () => setPaymentModal(false) }),
       /* @__PURE__ */ jsxs("div", { className: "relative bg-white w-full max-w-md rounded-2xl shadow-xl z-10 overflow-hidden", children: [
@@ -7477,7 +9618,7 @@ function CheckoutPage() {
               /* @__PURE__ */ jsx("p", { className: "text-xs text-green-600 font-medium mt-0.5", children: "Get extra discounts on prepaid orders" })
             ] })
           ] }) }),
-          settings?.shipping_rules?.cod && /* @__PURE__ */ jsx("label", { className: `block border rounded-xl p-4 transition-all ${!isCodAvailable ? "opacity-50 cursor-not-allowed bg-gray-50 border-gray-100" : paymentMethod === "cod" ? "border-black bg-gray-50 cursor-pointer" : "border-gray-200 hover:border-gray-300 cursor-pointer"}`, children: /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
+          ((_k = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _k.cod) && /* @__PURE__ */ jsx("label", { className: `block border rounded-xl p-4 transition-all ${!isCodAvailable ? "opacity-50 cursor-not-allowed bg-gray-50 border-gray-100" : paymentMethod === "cod" ? "border-black bg-gray-50 cursor-pointer" : "border-gray-200 hover:border-gray-300 cursor-pointer"}`, children: /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
             /* @__PURE__ */ jsx("input", { type: "radio", name: "payment_method", value: "cod", disabled: !isCodAvailable, checked: paymentMethod === "cod", onChange: () => {
               if (isCodAvailable) {
                 setPaymentMethod("cod");
@@ -7520,14 +9661,15 @@ function ThankYouPage({ order }) {
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
+    var _a, _b, _c;
     if (order && order.id) {
       const firedKey = `purchase_fired_${order.id}`;
       if (!sessionStorage.getItem(firedKey)) {
         const addr = order.shipping_address || order.billing_address;
         const customerData = addr ? {
-          email: addr.email || order.user?.email,
-          phone: addr.phone || order.user?.phone,
-          name: addr.name || order.user?.name,
+          email: addr.email || ((_a = order.user) == null ? void 0 : _a.email),
+          phone: addr.phone || ((_b = order.user) == null ? void 0 : _b.phone),
+          name: addr.name || ((_c = order.user) == null ? void 0 : _c.name),
           city: addr.city,
           state: addr.state,
           zip: addr.zip_code,
@@ -7598,28 +9740,39 @@ function ThankYouPage({ order }) {
             "Items Ordered"
           ] }),
           /* @__PURE__ */ jsx("div", { className: "space-y-6 mb-8", children: order.items.map((item) => {
-            const imgUrl = item.image_url || item.product?.featured_image || item.sku?.product?.featured_image;
+            var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+            const imgUrl = item.image_url || ((_a = item.product) == null ? void 0 : _a.featured_image) || ((_c = (_b = item.sku) == null ? void 0 : _b.product) == null ? void 0 : _c.featured_image);
             return /* @__PURE__ */ jsxs("div", { className: "flex gap-4", children: [
               /* @__PURE__ */ jsx("div", { className: "w-20 h-28 bg-gray-50 rounded-xl overflow-hidden shrink-0 border border-gray-100", children: imgUrl ? /* @__PURE__ */ jsx(
                 "img",
                 {
                   src: imgUrl,
-                  alt: item.product_name || item.product?.name,
+                  alt: item.product_name || ((_d = item.product) == null ? void 0 : _d.name),
                   className: "w-full h-full object-cover object-top"
                 }
               ) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-[10px] text-gray-400 font-medium", children: "No Image" }) }),
               /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0 flex flex-col py-1", children: [
-                /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-gray-900 leading-tight mb-1", children: item.product_name || item.product?.name }),
-                (item.variant_name || item.sku?.color || item.sku?.size) && /* @__PURE__ */ jsx("div", { className: "text-sm text-gray-500 mb-2", children: item.variant_name || [
-                  item.sku?.color?.name,
-                  item.sku?.size?.name ? `Size: ${item.sku.size.name}` : ""
+                /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-gray-900 leading-tight mb-1", children: item.product_name || ((_e = item.product) == null ? void 0 : _e.name) }),
+                (item.variant_name || ((_f = item.sku) == null ? void 0 : _f.color) || ((_g = item.sku) == null ? void 0 : _g.size)) && /* @__PURE__ */ jsx("div", { className: "text-sm text-gray-500 mb-2", children: item.variant_name || [
+                  (_i = (_h = item.sku) == null ? void 0 : _h.color) == null ? void 0 : _i.name,
+                  ((_k = (_j = item.sku) == null ? void 0 : _j.size) == null ? void 0 : _k.name) ? `Size: ${item.sku.size.name}` : ""
                 ].filter(Boolean).join(" | ") }),
                 /* @__PURE__ */ jsxs("div", { className: "text-sm text-gray-500 flex items-center justify-between mt-auto", children: [
                   /* @__PURE__ */ jsxs("span", { children: [
                     "Qty: ",
                     item.quantity
                   ] }),
-                  /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: formatPrice2(parseFloat(item.price || "0") * item.quantity) })
+                  (() => {
+                    const itemTotal = parseFloat(item.price || "0") * item.quantity;
+                    const orderSub = order.items.reduce((s, it) => s + parseFloat(it.price || "0") * it.quantity, 0);
+                    const couponDisc = parseFloat(order.coupon_discount_amount || "0") > 0 ? parseFloat(order.coupon_discount_amount || "0") : parseFloat(order.prepaid_discount_amount || "0") === 0 && parseFloat(order.gift_card_discount_amount || "0") === 0 ? parseFloat(order.discount_amount || "0") : 0;
+                    const itemDisc = orderSub > 0 ? itemTotal / orderSub * couponDisc : 0;
+                    const purchasedPrice = Math.max(0, Math.round(itemTotal - itemDisc));
+                    return itemDisc > 0 ? /* @__PURE__ */ jsxs("span", { className: "flex items-baseline gap-1.5", children: [
+                      /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: formatPrice2(purchasedPrice) }),
+                      /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-400 line-through", children: formatPrice2(itemTotal) })
+                    ] }) : /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: formatPrice2(itemTotal) });
+                  })()
                 ] })
               ] })
             ] }, item.id);
@@ -7630,13 +9783,22 @@ function ThankYouPage({ order }) {
             /* @__PURE__ */ jsxs("div", { className: "space-y-2.5 text-sm", children: [
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600", children: [
                 /* @__PURE__ */ jsx("span", { children: "MRP Total" }),
-                /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-900", children: formatPrice2(order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0)) })
+                /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-900", children: formatPrice2(order.items.reduce((acc, item) => {
+                  var _a;
+                  return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
+                }, 0)) })
               ] }),
-              order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0) > safeSubtotal && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
+              order.items.reduce((acc, item) => {
+                var _a;
+                return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
+              }, 0) > safeSubtotal && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
                 /* @__PURE__ */ jsx("span", { children: "Discount on MRP" }),
                 /* @__PURE__ */ jsxs("span", { children: [
                   "−",
-                  formatPrice2(order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0) - safeSubtotal)
+                  formatPrice2(order.items.reduce((acc, item) => {
+                    var _a;
+                    return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
+                  }, 0) - safeSubtotal)
                 ] })
               ] }),
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600 font-medium", children: [
@@ -7694,9 +9856,15 @@ function ThankYouPage({ order }) {
                 ] }),
                 /* @__PURE__ */ jsx("span", { children: formatPrice2(taxAmount) })
               ] }),
-              order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0) - safeSubtotal + parseFloat(order.discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600 font-medium pt-1", children: [
+              order.items.reduce((acc, item) => {
+                var _a;
+                return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
+              }, 0) - safeSubtotal + parseFloat(order.discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600 font-medium pt-1", children: [
                 /* @__PURE__ */ jsx("span", { children: "Total Savings" }),
-                /* @__PURE__ */ jsx("span", { children: formatPrice2(order.items.reduce((acc, item) => acc + parseFloat(item.sku?.mrp || item.price || "0") * item.quantity, 0) - safeSubtotal + parseFloat(order.discount_amount || "0")) })
+                /* @__PURE__ */ jsx("span", { children: formatPrice2(order.items.reduce((acc, item) => {
+                  var _a;
+                  return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
+                }, 0) - safeSubtotal + parseFloat(order.discount_amount || "0")) })
               ] }),
               /* @__PURE__ */ jsx("div", { className: "h-px bg-gray-100 my-1" }),
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between font-bold text-gray-900 text-base", children: [
@@ -7749,9 +9917,10 @@ const __vite_glob_0_10 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.de
   default: ThankYouPage
 }, Symbol.toStringTag, { value: "Module" }));
 function HeroSlider({ data, sectionSettings }) {
+  var _a;
   const id = useId();
   const sectionId = id.replace(/:/g, "");
-  if (!data?.slides || data.slides.length === 0) return null;
+  if (!(data == null ? void 0 : data.slides) || data.slides.length === 0) return null;
   const heightClass = {
     auto: "",
     small: "h-[300px] md:h-[400px]",
@@ -7759,12 +9928,12 @@ function HeroSlider({ data, sectionSettings }) {
     large: "h-[500px] md:h-[700px] lg:h-[800px]",
     fullscreen: "h-screen"
   };
-  const heightSetting = sectionSettings?.section_height || data.section_height || "large";
+  const heightSetting = (sectionSettings == null ? void 0 : sectionSettings.section_height) || data.section_height || "large";
   const isAutoHeight = heightSetting === "auto";
-  const selectedHeight = heightClass[heightSetting] ?? heightClass.large;
+  const selectedHeight = (_a = heightClass[heightSetting]) != null ? _a : heightClass.large;
   const fitClass = { cover: "object-cover", contain: "object-contain", fill: "object-fill" };
   const selectedFit = fitClass[data.image_fit || "cover"] || "object-cover";
-  return /* @__PURE__ */ jsxs("div", { className: `w-full relative group/hero ${selectedHeight}`, children: [
+  return /* @__PURE__ */ jsxs("div", { className: `w-full relative group/hero ${selectedHeight} ${isAutoHeight ? "min-h-[320px] md:min-h-[480px]" : ""}`, children: [
     /* @__PURE__ */ jsx(
       Swiper,
       {
@@ -7791,11 +9960,14 @@ function HeroSlider({ data, sectionSettings }) {
               {
                 src: slide.image || "/placeholder.jpg",
                 alt: slide.title || "Banner",
+                fetchPriority: index === 0 ? "high" : "auto",
+                loading: index === 0 ? "eager" : "lazy",
+                decoding: index === 0 ? "sync" : "async",
                 className: `w-full block ${isAutoHeight ? "h-auto object-cover" : "h-full " + selectedFit}`
               }
             ),
-            /* @__PURE__ */ jsx("div", { className: "absolute inset-0 bg-gradient-to-r from-black/40 via-black/10 to-transparent flex items-center px-6 md:px-20 lg:px-32", children: /* @__PURE__ */ jsxs("div", { className: "max-w-3xl text-white", children: [
-              /* @__PURE__ */ jsx("div", { className: "space-y-6 mb-10", children: slide.title && /* @__PURE__ */ jsx("h2", { className: "text-4xl md:text-8xl font-heading font-black leading-[0.95] animate-in fade-in slide-in-from-left-12 duration-1000", children: slide.title }) }),
+            (slide.title || slide.subtitle) && /* @__PURE__ */ jsx("div", { className: "absolute inset-0 flex items-center px-6 md:px-20 lg:px-32", children: /* @__PURE__ */ jsxs("div", { className: "max-w-3xl text-white", children: [
+              slide.title && /* @__PURE__ */ jsx("div", { className: "space-y-6 mb-10", children: /* @__PURE__ */ jsx("h2", { className: "text-4xl md:text-8xl font-heading font-black leading-[0.95] animate-in fade-in slide-in-from-left-12 duration-1000", children: slide.title }) }),
               slide.subtitle && /* @__PURE__ */ jsx("p", { className: "text-base md:text-xl mb-12 text-white/80 font-medium leading-relaxed max-w-lg animate-in fade-in slide-in-from-left-12 duration-1000 delay-200", children: slide.subtitle })
             ] }) })
           ] });
@@ -7825,7 +9997,13 @@ function ProductCarousel({ data, isFluid, settings }) {
       setLoading(false);
     });
   }, [data.collection]);
-  if (loading) return /* @__PURE__ */ jsx("div", { className: "py-12 text-center", children: "Loading products..." });
+  if (loading) {
+    return /* @__PURE__ */ jsx("section", { className: "bg-white overflow-hidden", children: /* @__PURE__ */ jsx("div", { className: isFluid ? "w-full px-4 md:px-8" : "container mx-auto px-4", children: /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 md:grid-cols-4 gap-4 py-8 min-h-[420px]", children: [1, 2, 3, 4].map((i) => /* @__PURE__ */ jsxs("div", { className: "space-y-3 animate-pulse", children: [
+      /* @__PURE__ */ jsx("div", { className: "aspect-[3/4] bg-gray-100 rounded-xl" }),
+      /* @__PURE__ */ jsx("div", { className: "h-4 bg-gray-100 rounded w-3/4" }),
+      /* @__PURE__ */ jsx("div", { className: "h-3 bg-gray-100 rounded w-1/2" })
+    ] }, i)) }) }) });
+  }
   if (products.length === 0) return null;
   return /* @__PURE__ */ jsx("section", { className: "bg-white overflow-hidden", children: /* @__PURE__ */ jsxs("div", { className: isFluid ? "w-full px-4 md:px-8" : "container mx-auto px-4", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex items-end justify-between mb-10", children: [
@@ -7855,6 +10033,7 @@ function ProductCarousel({ data, isFluid, settings }) {
         },
         className: "pb-8",
         children: products.slice(0, data.limit || 8).map((product) => {
+          var _a;
           const rawImage = product.image || (product.media && product.media.length > 0 ? product.media[0].original_url : null);
           const cleanImage = rawImage;
           const rawHoverImage = product.hover_image || null;
@@ -7870,10 +10049,10 @@ function ProductCarousel({ data, isFluid, settings }) {
             discount_percentage: product.discount_percentage || 0,
             image: cleanImage,
             hover_image: cleanHoverImage,
-            category: product.category?.name || "Apparel",
+            category: ((_a = product.category) == null ? void 0 : _a.name) || "Apparel",
             is_new: product.is_new || false
           };
-          return /* @__PURE__ */ jsx(SwiperSlide, { children: /* @__PURE__ */ jsx("div", { className: "px-2 pt-2 pb-6", children: /* @__PURE__ */ jsx(ProductCard, { product: mappedProduct }) }) }, product.id);
+          return /* @__PURE__ */ jsx(SwiperSlide, { children: /* @__PURE__ */ jsx("div", { className: "px-2 pt-2 pb-6", children: /* @__PURE__ */ jsx(ProductCard$1, { product: mappedProduct }) }) }, product.id);
         })
       }
     ) })
@@ -7890,7 +10069,7 @@ function TextBlock({ data, isFluid }) {
   ) });
 }
 function ImageGrid({ data, isFluid }) {
-  if (!data?.images || data.images.length === 0) return null;
+  if (!(data == null ? void 0 : data.images) || data.images.length === 0) return null;
   const columnClassMap = {
     "2": "grid-cols-2 lg:grid-cols-2",
     "3": "grid-cols-2 lg:grid-cols-3",
@@ -7957,7 +10136,8 @@ function ImageGrid({ data, isFluid }) {
   ] });
 }
 function ImageBanner({ data, sectionSettings }) {
-  if (!data?.image) return null;
+  var _a;
+  if (!(data == null ? void 0 : data.image)) return null;
   const fitClass = {
     cover: "object-cover",
     contain: "object-contain",
@@ -7982,10 +10162,10 @@ function ImageBanner({ data, sectionSettings }) {
     fullscreen: "h-screen"
   };
   const defaultHeight = data.text_position === "below" ? "small" : "large";
-  const heightSetting = sectionSettings?.section_height || data.section_height || defaultHeight;
+  const heightSetting = (sectionSettings == null ? void 0 : sectionSettings.section_height) || data.section_height || defaultHeight;
   const isAutoHeight = heightSetting === "auto";
-  const selectedHeight = heightClass[heightSetting] ?? heightClass[defaultHeight];
-  const customTextColor = sectionSettings?.text_color ? sectionSettings.text_color : void 0;
+  const selectedHeight = (_a = heightClass[heightSetting]) != null ? _a : heightClass[defaultHeight];
+  const customTextColor = (sectionSettings == null ? void 0 : sectionSettings.text_color) ? sectionSettings.text_color : void 0;
   const isExternal = data.link_url && (data.link_url.startsWith("http://") || data.link_url.startsWith("https://"));
   const LinkWrapper = ({ children }) => {
     if (!data.link_url) return /* @__PURE__ */ jsx(Fragment, { children });
@@ -8026,7 +10206,7 @@ function ImageBanner({ data, sectionSettings }) {
 function HorizontalScrollCards({ data, isFluid }) {
   const id = useId();
   const sectionId = id.replace(/:/g, "");
-  if (!data?.cards || data.cards.length === 0) return null;
+  if (!(data == null ? void 0 : data.cards) || data.cards.length === 0) return null;
   const enableHoverZoom = data.hover_animation !== "none";
   return /* @__PURE__ */ jsx("section", { className: "bg-white overflow-hidden", children: /* @__PURE__ */ jsxs("div", { className: isFluid ? "w-full px-4 md:px-8" : "container mx-auto px-4", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex items-end justify-between mb-10", children: [
@@ -8082,6 +10262,7 @@ function HorizontalScrollCards({ data, isFluid }) {
   ] }) });
 }
 function ProductHorizontalScroll({ data, isFluid, settings }) {
+  var _a;
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const scrollContainerRef = useRef(null);
@@ -8124,7 +10305,7 @@ function ProductHorizontalScroll({ data, isFluid, settings }) {
     return () => {
       isMounted = false;
     };
-  }, [data.collection, data.limit, data.product_slugs?.join(",")]);
+  }, [data.collection, data.limit, (_a = data.product_slugs) == null ? void 0 : _a.join(",")]);
   if (loading) {
     return /* @__PURE__ */ jsxs("section", { className: `px-4 md:px-8${isFluid ? " w-full" : " max-w-7xl mx-auto"}`, children: [
       /* @__PURE__ */ jsx("div", { className: "h-10 w-64 bg-gray-200 animate-pulse rounded-lg mb-8" }),
@@ -8144,13 +10325,13 @@ function ProductHorizontalScroll({ data, isFluid, settings }) {
   };
   return /* @__PURE__ */ jsxs("section", { className: `px-4 md:px-8${isFluid ? " w-full" : " max-w-7xl mx-auto"}`, children: [
     data.title && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-end mb-8 md:mb-10 px-2", children: [
-      /* @__PURE__ */ jsx("h2", { className: "text-3xl md:text-4xl font-bold tracking-tight", style: { color: settings?.text_color || "#111827" }, children: data.title }),
+      /* @__PURE__ */ jsx("h2", { className: "text-3xl md:text-4xl font-bold tracking-tight", style: { color: (settings == null ? void 0 : settings.text_color) || "#111827" }, children: data.title }),
       /* @__PURE__ */ jsx(
         Link,
         {
           href: data.collection && data.collection !== "undefined" ? `/collections/${data.collection}` : "/shop",
           className: "hidden md:flex font-bold uppercase tracking-widest text-xs hover:opacity-70 transition-opacity",
-          style: { color: settings?.primary_color || "#000" },
+          style: { color: (settings == null ? void 0 : settings.primary_color) || "#000" },
           children: "View All"
         }
       )
@@ -8180,6 +10361,7 @@ function ProductHorizontalScroll({ data, isFluid, settings }) {
           ref: scrollContainerRef,
           className: `flex overflow-x-auto pb-4 space-x-6 snap-x snap-mandatory px-2 -mx-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${getDesktopGridClass(products.length)}`,
           children: products.map((product) => {
+            var _a2, _b;
             const rawImage = product.image || product.thumbnail || (product.media && product.media.length > 0 ? product.media[0].original_url : null);
             const cleanImage = rawImage;
             const rawHoverImage = product.hover_image || null;
@@ -8195,16 +10377,16 @@ function ProductHorizontalScroll({ data, isFluid, settings }) {
               discount_percentage: product.discount_percentage || 0,
               image: cleanImage,
               hover_image: cleanHoverImage,
-              category: typeof product.category === "object" ? product.category?.name : product.category || "Apparel",
+              category: typeof product.category === "object" ? (_a2 = product.category) == null ? void 0 : _a2.name : product.category || "Apparel",
               is_new: product.is_new || false,
-              colors: product.colors?.map((c) => ({ name: c.name, hex: c.hex || c.meta, meta: c.hex || c.meta })) || [],
+              colors: ((_b = product.colors) == null ? void 0 : _b.map((c) => ({ name: c.name, hex: c.hex || c.meta, meta: c.hex || c.meta }))) || [],
               coupon_price: product.coupon_price || null
             };
             return /* @__PURE__ */ jsx(
               "div",
               {
                 className: `snap-start shrink-0 w-[70vw] ${products.length <= 4 ? "md:w-full" : "md:w-[280px]"}`,
-                children: /* @__PURE__ */ jsx(ProductCard, { product: mappedProduct })
+                children: /* @__PURE__ */ jsx(ProductCard$1, { product: mappedProduct })
               },
               product.id
             );
@@ -8216,7 +10398,7 @@ function ProductHorizontalScroll({ data, isFluid, settings }) {
         {
           href: data.collection && data.collection !== "undefined" ? `/collections/${data.collection}` : "/shop",
           className: "flex w-full justify-center px-6 py-3 border rounded-xl font-bold transition-all",
-          style: settings?.primary_color ? { borderColor: settings.primary_color, color: settings.primary_color } : { borderColor: "#d1d5db", color: "#374151" },
+          style: (settings == null ? void 0 : settings.primary_color) ? { borderColor: settings.primary_color, color: settings.primary_color } : { borderColor: "#d1d5db", color: "#374151" },
           children: "View All"
         }
       ) })
@@ -8224,6 +10406,7 @@ function ProductHorizontalScroll({ data, isFluid, settings }) {
   ] });
 }
 function ImageProductCarousel({ data, isFluid, settings, sectionTextColor }) {
+  var _a;
   const sectionId = useId().replace(/:/g, "");
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -8257,7 +10440,7 @@ function ImageProductCarousel({ data, isFluid, settings, sectionTextColor }) {
     return () => {
       isMounted = false;
     };
-  }, [data.product_slugs?.join(",")]);
+  }, [(_a = data.product_slugs) == null ? void 0 : _a.join(",")]);
   if (loading) {
     return /* @__PURE__ */ jsx("section", { className: `px-4 md:px-8${isFluid ? " w-full" : " max-w-7xl mx-auto"}`, children: /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 min-h-[500px]", children: [
       /* @__PURE__ */ jsx("div", { className: "bg-gray-100 animate-pulse rounded-2xl w-full h-[300px] lg:h-full" }),
@@ -8280,8 +10463,8 @@ function ImageProductCarousel({ data, isFluid, settings, sectionTextColor }) {
         /* @__PURE__ */ jsx(
           "h3",
           {
-            className: `text-2xl font-bold tracking-tight ${sectionTextColor || data.text_color || settings?.text_color ? "" : "text-gray-900"}`,
-            style: sectionTextColor || data.text_color || settings?.text_color ? { color: sectionTextColor || data.text_color || settings?.text_color } : void 0,
+            className: `text-2xl font-bold tracking-tight ${sectionTextColor || data.text_color || (settings == null ? void 0 : settings.text_color) ? "" : "text-gray-900"}`,
+            style: sectionTextColor || data.text_color || (settings == null ? void 0 : settings.text_color) ? { color: sectionTextColor || data.text_color || (settings == null ? void 0 : settings.text_color) } : void 0,
             children: "Featured Style"
           }
         ),
@@ -8304,6 +10487,7 @@ function ImageProductCarousel({ data, isFluid, settings, sectionTextColor }) {
           loop: true,
           className: "pb-12",
           children: products.map((product) => {
+            var _a2;
             const rawImage = product.image || product.thumbnail || (product.media && product.media.length > 0 ? product.media[0].original_url : null);
             const cleanImage = rawImage;
             const rawHoverImage = product.hover_image || null;
@@ -8319,10 +10503,10 @@ function ImageProductCarousel({ data, isFluid, settings, sectionTextColor }) {
               discount_percentage: product.discount_percentage || 0,
               image: cleanImage,
               hover_image: cleanHoverImage,
-              category: typeof product.category === "object" ? product.category?.name : product.category || "Apparel",
+              category: typeof product.category === "object" ? (_a2 = product.category) == null ? void 0 : _a2.name : product.category || "Apparel",
               is_new: product.is_new || false
             };
-            return /* @__PURE__ */ jsx(SwiperSlide, { children: /* @__PURE__ */ jsx("div", { className: "px-4 py-8 max-w-full sm:max-w-md mx-auto", children: /* @__PURE__ */ jsx(ProductCard, { product: mappedProduct }) }) }, product.id);
+            return /* @__PURE__ */ jsx(SwiperSlide, { children: /* @__PURE__ */ jsx("div", { className: "px-4 py-8 max-w-full sm:max-w-md mx-auto", children: /* @__PURE__ */ jsx(ProductCard$1, { product: mappedProduct }) }) }, product.id);
           })
         }
       ) : /* @__PURE__ */ jsx("div", { className: "flex items-center justify-center p-12 bg-gray-50 rounded-2xl border border-dashed border-gray-200", children: /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-medium", children: "No products selected" }) })
@@ -8330,7 +10514,7 @@ function ImageProductCarousel({ data, isFluid, settings, sectionTextColor }) {
   ] }) });
 }
 function AnnouncementMarquee({ data, isFluid, sectionBg }) {
-  if (!data?.items || data.items.length === 0) return null;
+  if (!(data == null ? void 0 : data.items) || data.items.length === 0) return null;
   const bg = sectionBg || data.bg_color || "#000000";
   const textColor = data.text_color || "#ffffff";
   const secondsPerItem = data.speed === "slow" ? 15 : data.speed === "fast" ? 5 : 10;
@@ -8352,7 +10536,7 @@ function AnnouncementMarquee({ data, isFluid, sectionBg }) {
   ] });
 }
 function FeatureHighlights({ data, isFluid, sectionBg }) {
-  if (!data?.items || data.items.length === 0) return null;
+  if (!(data == null ? void 0 : data.items) || data.items.length === 0) return null;
   const containerClass = isFluid ? "w-full px-4 md:px-8" : "max-w-7xl mx-auto px-4 md:px-8";
   const count = data.items.length;
   const gridCols = count <= 2 ? "grid-cols-2" : count === 3 ? "grid-cols-3" : "grid-cols-2 md:grid-cols-4";
@@ -8368,7 +10552,7 @@ function FeatureHighlights({ data, isFluid, sectionBg }) {
   ] }, idx)) }) }) });
 }
 function CategoryGrid({ data, isFluid, sectionBg }) {
-  const items = data?.categories || data?.items || [];
+  const items = (data == null ? void 0 : data.categories) || (data == null ? void 0 : data.items) || [];
   if (items.length === 0) return null;
   const containerClass = isFluid ? "w-full px-4 md:px-8" : "max-w-7xl mx-auto px-4 md:px-8";
   const colMap = { "2": "grid-cols-2", "3": "grid-cols-2 md:grid-cols-3", "4": "grid-cols-2 md:grid-cols-4" };
@@ -8397,7 +10581,7 @@ function CategoryGrid({ data, isFluid, sectionBg }) {
   ] }) });
 }
 function SplitBanner({ data, isFluid, sectionBg }) {
-  if (!data?.image && !data?.title) return null;
+  if (!(data == null ? void 0 : data.image) && !(data == null ? void 0 : data.title)) return null;
   const imageOnRight = data.image_side === "right";
   const fitClass = data.object_fit === "contain" ? "object-contain" : data.object_fit === "none" ? "object-none" : "object-cover";
   const textBg = sectionBg || data.text_bg || data.text_bg_color || "#ffffff";
@@ -8434,10 +10618,11 @@ function NewsletterSignup({ data, isFluid, sectionBg }) {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const isDark = data?.bg_style === "dark";
-  const hasBgImage = data?.bg_style === "image" && data?.bg_image;
+  const isDark = (data == null ? void 0 : data.bg_style) === "dark";
+  const hasBgImage = (data == null ? void 0 : data.bg_style) === "image" && (data == null ? void 0 : data.bg_image);
   const [error, setError] = useState("");
   const handleSubmit = async (e) => {
+    var _a, _b, _c, _d, _e;
     e.preventDefault();
     if (!email) return;
     setLoading(true);
@@ -8446,11 +10631,11 @@ function NewsletterSignup({ data, isFluid, sectionBg }) {
       await api.post("/api/subscribe", { email });
       setSubmitted(true);
     } catch (err) {
-      if (err.response?.status === 422) {
-        if (err.response.data.errors?.email?.[0].includes("already")) {
+      if (((_a = err.response) == null ? void 0 : _a.status) === 422) {
+        if ((_c = (_b = err.response.data.errors) == null ? void 0 : _b.email) == null ? void 0 : _c[0].includes("already")) {
           setError("This email is already subscribed.");
         } else {
-          setError(err.response.data.errors?.email?.[0] || "Invalid email address.");
+          setError(((_e = (_d = err.response.data.errors) == null ? void 0 : _d.email) == null ? void 0 : _e[0]) || "Invalid email address.");
         }
       } else {
         setError("Something went wrong. Please try again.");
@@ -8472,8 +10657,8 @@ function NewsletterSignup({ data, isFluid, sectionBg }) {
         ] }),
         !hasBgImage && !sectionBg && /* @__PURE__ */ jsx("div", { className: "absolute inset-0", style: { backgroundColor: isDark ? "#111111" : "#f9fafb" } }),
         /* @__PURE__ */ jsxs("div", { className: "relative z-10 max-w-2xl mx-auto px-4 text-center", children: [
-          data?.title && /* @__PURE__ */ jsx("h2", { className: `text-4xl md:text-5xl font-black tracking-tight mb-4 ${isDark || hasBgImage ? "text-white" : "text-gray-900"}`, children: data.title }),
-          data?.description && /* @__PURE__ */ jsx("p", { className: `text-lg mb-10 leading-relaxed ${isDark || hasBgImage ? "text-white/70" : "text-gray-500"}`, children: data.description }),
+          (data == null ? void 0 : data.title) && /* @__PURE__ */ jsx("h2", { className: `text-4xl md:text-5xl font-black tracking-tight mb-4 ${isDark || hasBgImage ? "text-white" : "text-gray-900"}`, children: data.title }),
+          (data == null ? void 0 : data.description) && /* @__PURE__ */ jsx("p", { className: `text-lg mb-10 leading-relaxed ${isDark || hasBgImage ? "text-white/70" : "text-gray-500"}`, children: data.description }),
           submitted ? /* @__PURE__ */ jsx("p", { className: `text-xl font-bold ${isDark || hasBgImage ? "text-white" : "text-[var(--primary)]"}`, children: "🎉 You're in! Thanks for subscribing." }) : /* @__PURE__ */ jsxs("div", { children: [
             /* @__PURE__ */ jsxs("form", { onSubmit: handleSubmit, className: "flex flex-col sm:flex-row gap-3 max-w-md mx-auto", children: [
               /* @__PURE__ */ jsx(
@@ -8482,7 +10667,7 @@ function NewsletterSignup({ data, isFluid, sectionBg }) {
                   type: "email",
                   value: email,
                   onChange: (e) => setEmail(e.target.value),
-                  placeholder: data?.placeholder || "Enter your email",
+                  placeholder: (data == null ? void 0 : data.placeholder) || "Enter your email",
                   className: "flex-1 px-5 py-4 rounded-full border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[var(--primary)] text-gray-900 text-sm bg-white",
                   required: true
                 }
@@ -8493,7 +10678,7 @@ function NewsletterSignup({ data, isFluid, sectionBg }) {
                   type: "submit",
                   disabled: loading,
                   className: "px-8 py-4 bg-[var(--primary)] text-[var(--secondary)] font-bold rounded-full hover:opacity-90 transition-opacity text-sm shrink-0 disabled:opacity-60",
-                  children: loading ? "..." : data?.button_text || "Subscribe"
+                  children: loading ? "..." : (data == null ? void 0 : data.button_text) || "Subscribe"
                 }
               )
             ] }),
@@ -8505,9 +10690,9 @@ function NewsletterSignup({ data, isFluid, sectionBg }) {
   );
 }
 function VideoBanner({ data, isFluid, sectionBg, sectionSettings }) {
-  if (!data?.video_url) return null;
+  if (!(data == null ? void 0 : data.video_url)) return null;
   const heightMap = { small: "h-[40vh]", medium: "h-[60vh]", large: "h-[80vh]", fullscreen: "h-screen" };
-  const heightSetting = sectionSettings?.section_height || data.height || "medium";
+  const heightSetting = (sectionSettings == null ? void 0 : sectionSettings.section_height) || data.height || "medium";
   const heightClass = heightMap[heightSetting] || "h-[60vh]";
   const overlayOpacity = data.overlay_opacity ? Number(data.overlay_opacity) / 100 : 0.4;
   return /* @__PURE__ */ jsxs("section", { className: `relative w-full overflow-hidden ${heightClass}`, children: [
@@ -8540,7 +10725,7 @@ function VideoBanner({ data, isFluid, sectionBg, sectionSettings }) {
 function TestimonialsSlider({ data, isFluid, sectionBg }) {
   const id = useId();
   const sectionId = id.replace(/:/g, "");
-  const testimonials = data?.testimonials || data?.items || [];
+  const testimonials = (data == null ? void 0 : data.testimonials) || (data == null ? void 0 : data.items) || [];
   if (testimonials.length === 0) return null;
   return /* @__PURE__ */ jsx("section", { className: "overflow-hidden", style: { backgroundColor: sectionBg || "#fdfdfd" }, children: /* @__PURE__ */ jsxs("div", { className: isFluid ? "w-full px-4 md:px-8" : "container mx-auto px-4", children: [
     /* @__PURE__ */ jsxs("div", { className: "flex items-end justify-between mb-12", children: [
@@ -8574,24 +10759,27 @@ function TestimonialsSlider({ data, isFluid, sectionBg }) {
           1024: { slidesPerView: 3 }
         },
         className: "pb-16 !overflow-visible",
-        children: testimonials.map((item, idx) => /* @__PURE__ */ jsx(SwiperSlide, { children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-[2rem] p-10 shadow-[0_20px_50px_rgba(0,0,0,0.03)] border border-gray-50 h-full flex flex-col group hover:shadow-xl hover:-translate-y-2 transition-all duration-500", children: [
-          /* @__PURE__ */ jsx("div", { className: "flex mb-8", children: [1, 2, 3, 4, 5].map((star) => /* @__PURE__ */ jsx("svg", { className: `w-5 h-5 ${star <= (Number(item.rating) || 5) ? "text-black" : "text-gray-100"}`, fill: "currentColor", viewBox: "0 0 20 20", children: /* @__PURE__ */ jsx("path", { d: "M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" }) }, star)) }),
-          /* @__PURE__ */ jsxs("blockquote", { className: "text-gray-700 text-lg md:text-xl font-heading font-medium leading-[1.6] flex-1 mb-10", children: [
-            '"',
-            item.quote,
-            '"'
-          ] }),
-          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-4 mt-auto", children: [
-            /* @__PURE__ */ jsxs("div", { className: "relative", children: [
-              item.avatar ? /* @__PURE__ */ jsx("img", { src: item.avatar, alt: item.name, className: "w-14 h-14 rounded-full object-cover grayscale group-hover:grayscale-0 transition-all duration-500" }) : /* @__PURE__ */ jsx("div", { className: "w-14 h-14 rounded-full bg-gray-900 flex items-center justify-center text-white text-lg font-black", children: item.name?.[0] || "?" }),
-              /* @__PURE__ */ jsx("div", { className: "absolute -bottom-1 -right-1 w-6 h-6 bg-green-500 border-4 border-white rounded-full shadow-sm" })
+        children: testimonials.map((item, idx) => {
+          var _a;
+          return /* @__PURE__ */ jsx(SwiperSlide, { children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-[2rem] p-10 shadow-[0_20px_50px_rgba(0,0,0,0.03)] border border-gray-50 h-full flex flex-col group hover:shadow-xl hover:-translate-y-2 transition-all duration-500", children: [
+            /* @__PURE__ */ jsx("div", { className: "flex mb-8", children: [1, 2, 3, 4, 5].map((star) => /* @__PURE__ */ jsx("svg", { className: `w-5 h-5 ${star <= (Number(item.rating) || 5) ? "text-black" : "text-gray-100"}`, fill: "currentColor", viewBox: "0 0 20 20", children: /* @__PURE__ */ jsx("path", { d: "M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" }) }, star)) }),
+            /* @__PURE__ */ jsxs("blockquote", { className: "text-gray-700 text-lg md:text-xl font-heading font-medium leading-[1.6] flex-1 mb-10", children: [
+              '"',
+              item.quote,
+              '"'
             ] }),
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("p", { className: "font-heading font-black text-gray-900 text-base uppercase tracking-tight", children: item.name }),
-              item.role && /* @__PURE__ */ jsx("p", { className: "text-gray-400 text-xs font-bold uppercase tracking-widest mt-0.5", children: item.role })
+            /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-4 mt-auto", children: [
+              /* @__PURE__ */ jsxs("div", { className: "relative", children: [
+                item.avatar ? /* @__PURE__ */ jsx("img", { src: item.avatar, alt: item.name, className: "w-14 h-14 rounded-full object-cover grayscale group-hover:grayscale-0 transition-all duration-500" }) : /* @__PURE__ */ jsx("div", { className: "w-14 h-14 rounded-full bg-gray-900 flex items-center justify-center text-white text-lg font-black", children: ((_a = item.name) == null ? void 0 : _a[0]) || "?" }),
+                /* @__PURE__ */ jsx("div", { className: "absolute -bottom-1 -right-1 w-6 h-6 bg-green-500 border-4 border-white rounded-full shadow-sm" })
+              ] }),
+              /* @__PURE__ */ jsxs("div", { children: [
+                /* @__PURE__ */ jsx("p", { className: "font-heading font-black text-gray-900 text-base uppercase tracking-tight", children: item.name }),
+                item.role && /* @__PURE__ */ jsx("p", { className: "text-gray-400 text-xs font-bold uppercase tracking-widest mt-0.5", children: item.role })
+              ] })
             ] })
-          ] })
-        ] }) }, idx))
+          ] }) }, idx);
+        })
       }
     ) })
   ] }) });
@@ -8667,10 +10855,10 @@ function useCountdown(endDate, timeZone) {
 }
 function CountdownTimer({ data, isFluid, sectionBg }) {
   const { settings } = usePage().props;
-  const timeZone = settings?.time_zone || "UTC";
-  const time = useCountdown(data?.end_date || "", timeZone);
-  if (!data?.end_date || time.expired) return null;
-  const isDark = data?.bg_style === "dark";
+  const timeZone = (settings == null ? void 0 : settings.time_zone) || "UTC";
+  const time = useCountdown((data == null ? void 0 : data.end_date) || "", timeZone);
+  if (!(data == null ? void 0 : data.end_date) || time.expired) return null;
+  const isDark = (data == null ? void 0 : data.bg_style) === "dark";
   const bg = sectionBg || (isDark ? "#111111" : "#ffffff");
   const textColor = isDark ? "text-white" : "text-gray-900";
   const mutedColor = isDark ? "text-white/50" : "text-gray-400";
@@ -8700,7 +10888,7 @@ function CountdownTimer({ data, isFluid, sectionBg }) {
   ] }) });
 }
 function Spacer({ data }) {
-  const size = data?.size || "md";
+  const size = (data == null ? void 0 : data.size) || "md";
   const paddingMap = {
     sm: "h-8 md:h-12",
     md: "h-16 md:h-24",
@@ -8710,9 +10898,263 @@ function Spacer({ data }) {
   const heightClass = paddingMap[size] || paddingMap.md;
   return /* @__PURE__ */ jsx("div", { className: `w-full ${heightClass}` });
 }
+function TopSellers({
+  data,
+  isFluid,
+  settings
+}) {
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const scrollContainerRef = useRef(null);
+  const limit = Number(data == null ? void 0 : data.limit) || 8;
+  const layoutStyle = (data == null ? void 0 : data.layout_style) || "carousel";
+  const scroll = (direction) => {
+    if (scrollContainerRef.current) {
+      const scrollAmount = window.innerWidth < 768 ? window.innerWidth * 0.75 : 320;
+      scrollContainerRef.current.scrollBy({
+        left: direction === "left" ? -scrollAmount : scrollAmount,
+        behavior: "smooth"
+      });
+    }
+  };
+  useEffect(() => {
+    let isMounted = true;
+    const fetchTopSellers = async () => {
+      try {
+        let url = `/api/products?sort=top_sellers&limit=${limit}`;
+        if (data == null ? void 0 : data.category) {
+          url += `&category=${encodeURIComponent(data.category)}`;
+        }
+        const res = await fetch(url, { cache: "no-store" });
+        const json = await res.json();
+        if (isMounted) {
+          const list = Array.isArray(json) ? json : (json == null ? void 0 : json.data) || [];
+          setProducts(list.slice(0, limit));
+          setLoading(false);
+        }
+      } catch (err) {
+        console.error("Failed to fetch top sellers:", err);
+        if (isMounted) setLoading(false);
+      }
+    };
+    fetchTopSellers();
+    return () => {
+      isMounted = false;
+    };
+  }, [limit, data == null ? void 0 : data.category]);
+  if (loading) {
+    return /* @__PURE__ */ jsxs("section", { className: `py-8 px-4 md:px-8 ${isFluid ? "w-full" : "max-w-7xl mx-auto"}`, children: [
+      /* @__PURE__ */ jsx("div", { className: "h-9 w-56 bg-gray-100 animate-pulse rounded-lg mb-8" }),
+      /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 md:grid-cols-4 gap-6", children: [1, 2, 3, 4].map((n) => /* @__PURE__ */ jsx("div", { className: "h-80 bg-gray-100 animate-pulse rounded-2xl" }, n)) })
+    ] });
+  }
+  if (products.length === 0) return null;
+  return /* @__PURE__ */ jsxs("section", { className: `py-6 px-4 md:px-8 ${isFluid ? "w-full" : "max-w-7xl mx-auto"}`, children: [
+    /* @__PURE__ */ jsxs("div", { className: "flex items-end justify-between mb-8 md:mb-10", children: [
+      /* @__PURE__ */ jsxs("div", { className: "space-y-1.5", children: [
+        /* @__PURE__ */ jsx(
+          "h2",
+          {
+            className: "text-2xl md:text-4xl font-bold tracking-tight text-gray-900",
+            style: (settings == null ? void 0 : settings.text_color) ? { color: settings.text_color } : void 0,
+            children: (data == null ? void 0 : data.title) || "Top Sellers"
+          }
+        ),
+        (data == null ? void 0 : data.subtitle) && /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500 max-w-xl", children: data.subtitle })
+      ] }),
+      /* @__PURE__ */ jsx(
+        Link,
+        {
+          href: "/shop?sort=best_seller",
+          className: "text-xs font-bold uppercase tracking-widest text-gray-900 hover:opacity-70 transition-opacity pb-1 border-b border-gray-900",
+          children: "View All"
+        }
+      )
+    ] }),
+    layoutStyle === "grid" ? /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6", children: products.map((product) => /* @__PURE__ */ jsx("div", { className: "relative", children: /* @__PURE__ */ jsx(ProductCard$1, { product }) }, product.id)) }) : /* @__PURE__ */ jsxs("div", { className: "relative group/top-sellers", children: [
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => scroll("left"),
+          className: `hidden md:flex absolute -left-4 top-[38%] -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white border border-gray-200 shadow-lg items-center justify-center opacity-0 group-hover/top-sellers:opacity-100 transition-all hover:scale-105 text-gray-900 ${products.length <= 4 ? "!hidden" : ""}`,
+          "aria-label": "Scroll left",
+          children: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: 2.2, d: "M15 19l-7-7 7-7" }) })
+        }
+      ),
+      /* @__PURE__ */ jsx(
+        "div",
+        {
+          ref: scrollContainerRef,
+          className: "flex space-x-4 md:space-x-6 overflow-x-auto pb-4 snap-x snap-mandatory pt-1",
+          style: { scrollbarWidth: "none", msOverflowStyle: "none" },
+          children: products.map((product) => /* @__PURE__ */ jsx(
+            "div",
+            {
+              className: "w-[72vw] sm:w-[45vw] md:w-[calc(25%-18px)] shrink-0 snap-start relative",
+              children: /* @__PURE__ */ jsx(ProductCard$1, { product })
+            },
+            product.id
+          ))
+        }
+      ),
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => scroll("right"),
+          className: `hidden md:flex absolute -right-4 top-[38%] -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white border border-gray-200 shadow-lg items-center justify-center opacity-0 group-hover/top-sellers:opacity-100 transition-all hover:scale-105 text-gray-900 ${products.length <= 4 ? "!hidden" : ""}`,
+          "aria-label": "Scroll right",
+          children: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: 2.2, d: "M9 5l7 7-7 7" }) })
+        }
+      )
+    ] })
+  ] });
+}
+function RecentlyViewedProducts({
+  data,
+  isFluid,
+  settings
+}) {
+  const [products, setProducts] = useState([]);
+  const [isFallback, setIsFallback] = useState(false);
+  const [isHidden, setIsHidden] = useState(false);
+  const [serverCartIds, setServerCartIds] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const scrollContainerRef = useRef(null);
+  const { visitorToken, viewedProductIds, cartProductIds } = useUserActivityStore();
+  const cartItems = useCartStore((s) => s.items);
+  const user = useAuthStore((s) => s.user);
+  const limit = Number(data == null ? void 0 : data.limit) || 8;
+  const sourceMode = (data == null ? void 0 : data.source_mode) || "both";
+  const fallbackMode = (data == null ? void 0 : data.fallback_mode) || "top_viewed";
+  const layoutStyle = (data == null ? void 0 : data.layout_style) || "carousel";
+  const activeCartProductIds = Array.from(
+    /* @__PURE__ */ new Set([
+      ...cartItems.map((i) => i.productId).filter(Boolean),
+      ...cartProductIds
+    ])
+  );
+  const scroll = (direction) => {
+    if (scrollContainerRef.current) {
+      const scrollAmount = window.innerWidth < 768 ? window.innerWidth * 0.75 : 320;
+      scrollContainerRef.current.scrollBy({
+        left: direction === "left" ? -scrollAmount : scrollAmount,
+        behavior: "smooth"
+      });
+    }
+  };
+  useEffect(() => {
+    let isMounted = true;
+    const fetchRecommendations = async () => {
+      try {
+        const res = await api.get("/api/user-activity/recommendations", {
+          params: {
+            visitor_token: visitorToken,
+            cart_ids: activeCartProductIds.join(","),
+            viewed_ids: viewedProductIds.join(","),
+            source_mode: sourceMode,
+            fallback_mode: fallbackMode,
+            limit
+          }
+        });
+        if (!isMounted) return;
+        const payload = res.data;
+        const list = Array.isArray(payload) ? payload : (payload == null ? void 0 : payload.data) || [];
+        const meta = (payload == null ? void 0 : payload.meta) || {};
+        if (meta.hidden) {
+          setIsHidden(true);
+          setProducts([]);
+        } else {
+          setIsHidden(false);
+          setIsFallback(Boolean(meta.is_fallback));
+          setServerCartIds(meta.cart_product_ids || []);
+          setProducts(list.slice(0, limit));
+        }
+        setLoading(false);
+      } catch (err) {
+        console.error("Failed to fetch recently viewed recommendations:", err);
+        if (isMounted) setLoading(false);
+      }
+    };
+    fetchRecommendations();
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    visitorToken,
+    viewedProductIds.join(","),
+    activeCartProductIds.join(","),
+    user == null ? void 0 : user.id,
+    sourceMode,
+    fallbackMode,
+    limit
+  ]);
+  if (loading) {
+    return null;
+  }
+  if (isHidden || products.length === 0) {
+    return null;
+  }
+  /* @__PURE__ */ new Set([...activeCartProductIds, ...serverCartIds]);
+  const displayTitle = isFallback ? (data == null ? void 0 : data.fallback_title) || (data == null ? void 0 : data.title) || "Trending & Most Viewed" : (data == null ? void 0 : data.title) || "Pick Up Where You Left Off";
+  return /* @__PURE__ */ jsxs("section", { className: `py-6 px-4 md:px-8 ${isFluid ? "w-full" : "max-w-7xl mx-auto"}`, children: [
+    /* @__PURE__ */ jsx("div", { className: "flex items-end justify-between mb-8 md:mb-10", children: /* @__PURE__ */ jsxs("div", { className: "space-y-1.5", children: [
+      /* @__PURE__ */ jsx(
+        "h2",
+        {
+          className: "text-2xl md:text-4xl font-bold tracking-tight text-gray-900",
+          style: (settings == null ? void 0 : settings.text_color) ? { color: settings.text_color } : void 0,
+          children: displayTitle
+        }
+      ),
+      (data == null ? void 0 : data.subtitle) && /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500 max-w-xl", children: data.subtitle })
+    ] }) }),
+    layoutStyle === "grid" ? /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6", children: products.map((product) => /* @__PURE__ */ jsx("div", { className: "relative", children: /* @__PURE__ */ jsx(ProductCard$1, { product }) }, product.id)) }) : /* @__PURE__ */ jsxs("div", { className: "relative group/recent-activity", children: [
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => scroll("left"),
+          className: `hidden md:flex absolute -left-4 top-[38%] -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white border border-gray-200 shadow-lg items-center justify-center opacity-0 group-hover/recent-activity:opacity-100 transition-all hover:scale-105 text-gray-900 ${products.length <= 4 ? "!hidden" : ""}`,
+          "aria-label": "Scroll left",
+          children: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: 2.2, d: "M15 19l-7-7 7-7" }) })
+        }
+      ),
+      /* @__PURE__ */ jsx(
+        "div",
+        {
+          ref: scrollContainerRef,
+          className: "flex space-x-4 md:space-x-6 overflow-x-auto pb-4 snap-x snap-mandatory pt-1",
+          style: { scrollbarWidth: "none", msOverflowStyle: "none" },
+          children: products.map((product) => /* @__PURE__ */ jsx(
+            "div",
+            {
+              className: "w-[72vw] sm:w-[45vw] md:w-[calc(25%-18px)] shrink-0 snap-start relative",
+              children: /* @__PURE__ */ jsx(ProductCard$1, { product })
+            },
+            product.id
+          ))
+        }
+      ),
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => scroll("right"),
+          className: `hidden md:flex absolute -right-4 top-[38%] -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white border border-gray-200 shadow-lg items-center justify-center opacity-0 group-hover/recent-activity:opacity-100 transition-all hover:scale-105 text-gray-900 ${products.length <= 4 ? "!hidden" : ""}`,
+          "aria-label": "Scroll right",
+          children: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: 2.2, d: "M9 5l7 7-7 7" }) })
+        }
+      )
+    ] })
+  ] });
+}
 const sectionComponents = {
   hero_slider: HeroSlider,
   product_carousel: ProductCarousel,
+  top_sellers: TopSellers,
+  recently_viewed: RecentlyViewedProducts,
   text_block: TextBlock,
   image_grid: ImageGrid,
   image_banner: ImageBanner,
@@ -8768,11 +11210,30 @@ const marginXMap = {
   "32": "mx-32 md:mx-40"
 };
 function PageRenderer({ content, layout = "default", settings = {} }) {
+  useEffect(() => {
+    const handleMessage = (event) => {
+      if (event.data && event.data.type === "SCROLL_TO_SECTION" && typeof event.data.index === "number") {
+        const el = document.getElementById(`preview-section-${event.data.index}`);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.style.outline = "2px solid #7c3aed";
+          el.style.outlineOffset = "-2px";
+          setTimeout(() => {
+            el.style.outline = "";
+            el.style.outlineOffset = "";
+          }, 1500);
+        }
+      }
+    };
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, []);
   if (!content || !Array.isArray(content)) return null;
   const pageOverride = layout || "default";
   const globalDefault = settings.default_page_layout || "contained";
   const isFluid = pageOverride === "fluid" || pageOverride === "default" && globalDefault === "fluid";
   return /* @__PURE__ */ jsx("div", { className: "w-full", children: content.map((section, index) => {
+    var _a, _b, _c, _d, _e;
     if (section.type === "page_meta") return null;
     const Component = sectionComponents[section.type];
     if (!Component) {
@@ -8788,11 +11249,11 @@ function PageRenderer({ content, layout = "default", settings = {} }) {
     if (!showMobile && !showDesktop) visibilityClass = "hidden";
     else if (!showMobile) visibilityClass = "hidden md:block";
     else if (!showDesktop) visibilityClass = "block md:hidden";
-    const innerPaddingYClass = paddingYMap[s.inner_padding_y ?? s.inner_padding] || "";
-    const innerPaddingXClass = paddingXMap[s.inner_padding_x ?? s.inner_padding] || "";
-    const outerMarginYClass = marginYMap[s.outer_margin_y ?? s.outer_padding] || "";
-    const outerMarginXClass = marginXMap[s.outer_margin_x ?? s.outer_padding] || "";
-    const sectionWidth = s.section_width && s.section_width !== "default" ? s.section_width : section.data?.section_width || "default";
+    const innerPaddingYClass = paddingYMap[(_a = s.inner_padding_y) != null ? _a : s.inner_padding] || "";
+    const innerPaddingXClass = paddingXMap[(_b = s.inner_padding_x) != null ? _b : s.inner_padding] || "";
+    const outerMarginYClass = marginYMap[(_c = s.outer_margin_y) != null ? _c : s.outer_padding] || "";
+    const outerMarginXClass = marginXMap[(_d = s.outer_margin_x) != null ? _d : s.outer_padding] || "";
+    const sectionWidth = s.section_width && s.section_width !== "default" ? s.section_width : ((_e = section.data) == null ? void 0 : _e.section_width) || "default";
     const isSectionFluid = section.type === "announcement_marquee" || sectionWidth === "full" || sectionWidth !== "contained" && isFluid;
     const sectionHeight = s.section_height || "auto";
     let heightClass = "";
@@ -8815,7 +11276,8 @@ function PageRenderer({ content, layout = "default", settings = {} }) {
     return /* @__PURE__ */ jsx(
       "div",
       {
-        className: `${wrapperClass} empty:hidden`,
+        id: `preview-section-${index}`,
+        className: `${wrapperClass} empty:hidden transition-all duration-300`,
         style: Object.keys(sectionStyle).length > 0 ? sectionStyle : void 0,
         children: /* @__PURE__ */ jsx(
           Component,
@@ -8978,7 +11440,7 @@ function GiftCardOption({ card, onBuy, buying, settings }) {
               /* @__PURE__ */ jsx("div", { className: "absolute inset-0 bg-black/40 pointer-events-none" }),
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start relative z-10", children: [
                 /* @__PURE__ */ jsx("div", { className: "w-12 h-12 rounded-2xl flex items-center justify-center bg-white/10 border border-white/20", children: /* @__PURE__ */ jsx(Gift, { className: "w-6 h-6" }) }),
-                settings?.main_logo ? /* @__PURE__ */ jsx("img", { src: `/${settings.main_logo}`, alt: "Logo", className: "h-5 w-auto object-contain brightness-0 invert" }) : /* @__PURE__ */ jsx("span", { className: "text-[11px] font-black tracking-[0.4em] uppercase text-white/70", children: settings?.store_name || "VYORA" })
+                (settings == null ? void 0 : settings.main_logo) ? /* @__PURE__ */ jsx("img", { src: `/${settings.main_logo}`, alt: "Logo", className: "h-5 w-auto object-contain brightness-0 invert" }) : /* @__PURE__ */ jsx("span", { className: "text-[11px] font-black tracking-[0.4em] uppercase text-white/70", children: (settings == null ? void 0 : settings.store_name) || "VYORA" })
               ] }),
               /* @__PURE__ */ jsxs("div", { className: "relative z-10", children: [
                 /* @__PURE__ */ jsx("p", { className: "text-[10px] font-black uppercase tracking-[0.2em] mb-2 text-white/60", children: "Gift Card Value" }),
@@ -8998,7 +11460,7 @@ function GiftCardOption({ card, onBuy, buying, settings }) {
           /* @__PURE__ */ jsx("div", { className: `absolute -right-20 -top-20 w-64 h-64 rounded-full blur-[80px] pointer-events-none ${theme.glow}` }),
           /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start relative z-10", children: [
             /* @__PURE__ */ jsx("div", { className: `w-12 h-12 rounded-2xl flex items-center justify-center ${theme.iconBg}`, children: /* @__PURE__ */ jsx(Gift, { className: "w-6 h-6" }) }),
-            settings?.main_logo ? /* @__PURE__ */ jsx("img", { src: `/${settings.main_logo}`, alt: "Logo", className: `h-5 w-auto object-contain ${theme.logo}` }) : /* @__PURE__ */ jsx("span", { className: `text-[11px] font-black tracking-[0.4em] uppercase ${theme.label}`, children: settings?.store_name || "VYORA" })
+            (settings == null ? void 0 : settings.main_logo) ? /* @__PURE__ */ jsx("img", { src: `/${settings.main_logo}`, alt: "Logo", className: `h-5 w-auto object-contain ${theme.logo}` }) : /* @__PURE__ */ jsx("span", { className: `text-[11px] font-black tracking-[0.4em] uppercase ${theme.label}`, children: (settings == null ? void 0 : settings.store_name) || "VYORA" })
           ] }),
           /* @__PURE__ */ jsxs("div", { className: "relative z-10", children: [
             /* @__PURE__ */ jsx("p", { className: `text-[10px] font-black uppercase tracking-[0.2em] mb-2 ${theme.label}`, children: "Gift Card Value" }),
@@ -9051,6 +11513,14 @@ function GiftCardOption({ card, onBuy, buying, settings }) {
   );
 }
 function GiftCardsPage() {
+  useEffect(() => {
+    if (typeof window !== "undefined" && !window.Razorpay) {
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  }, []);
   const { props } = usePage();
   const settings = props.settings;
   const { user } = useAuthStore();
@@ -9066,6 +11536,7 @@ function GiftCardsPage() {
     }).finally(() => setLoading(false));
   }, []);
   const handleBuy = async (card) => {
+    var _a;
     if (!user) {
       openAuthModal();
       return;
@@ -9076,7 +11547,7 @@ function GiftCardsPage() {
         type: "gift_card",
         template_id: card.id
       });
-      if (!orderRes.data?.order_id) throw new Error("Could not initiate payment");
+      if (!((_a = orderRes.data) == null ? void 0 : _a.order_id)) throw new Error("Could not initiate payment");
       const options = {
         key: orderRes.data.key,
         amount: orderRes.data.amount,
@@ -9085,11 +11556,10 @@ function GiftCardsPage() {
         description: orderRes.data.description,
         order_id: orderRes.data.order_id,
         handler: async (response) => {
-          const verifyRes = await api.post("/api/payment/verify", {
-            ...response,
+          const verifyRes = await api.post("/api/payment/verify", __spreadProps(__spreadValues({}, response), {
             type: "gift_card",
             template_id: card.id
-          });
+          }));
           if (verifyRes.data.success) {
             const activateRes = await api.post("/api/gift-cards/activate", {
               template_id: card.id
@@ -9097,7 +11567,7 @@ function GiftCardsPage() {
             if (activateRes.data.success) {
               setSuccess(`₹${card.amount} gift card added to your wallet!`);
               setCards((prev) => prev.map(
-                (c) => c.id === card.id ? { ...c, purchased_count: c.purchased_count + 1 } : c
+                (c) => c.id === card.id ? __spreadProps(__spreadValues({}, c), { purchased_count: c.purchased_count + 1 }) : c
               ));
               window.scrollTo({ top: 0, behavior: "smooth" });
             }
@@ -9248,7 +11718,7 @@ function ShareModal({ card, onClose, settings }) {
   const [emailSent, setEmailSent] = useState(false);
   const [emailError, setEmailError] = useState("");
   const shopUrl = typeof window !== "undefined" ? `${window.location.origin}/shop` : "";
-  const shareText = `🎁 I'm gifting you a ₹${card.amount.toLocaleString()} ${settings?.store_name || "Store"} Gift Card!
+  const shareText = `🎁 I'm gifting you a ₹${card.amount.toLocaleString()} ${(settings == null ? void 0 : settings.store_name) || "Store"} Gift Card!
 
 Use code: *${card.plain_code}* at checkout.
 
@@ -9262,6 +11732,7 @@ Shop now at: ${shopUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank");
   };
   const sendEmail = async () => {
+    var _a, _b;
     if (!email) {
       setEmailError("Please enter an email address");
       return;
@@ -9277,7 +11748,7 @@ Shop now at: ${shopUrl}`;
         setEmail("");
       }, 3e3);
     } catch (e) {
-      setEmailError(e.response?.data?.message || "Failed to send email.");
+      setEmailError(((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "Failed to send email.");
     } finally {
       setSendingEmail(false);
     }
@@ -9373,7 +11844,7 @@ Shop now at: ${shopUrl}`;
         ] }) }),
         !showEmailInput && /* @__PURE__ */ jsxs("p", { className: "text-center text-[9px] text-gray-300 uppercase tracking-widest font-bold pt-1", children: [
           "Secured · ",
-          settings?.store_name || "Store",
+          (settings == null ? void 0 : settings.store_name) || "Store",
           " Vault"
         ] })
       ] })
@@ -9436,6 +11907,7 @@ function AssignModal({ card, onClose, onSuccess }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const lookup = async () => {
+    var _a, _b;
     if (!identifier.trim()) return;
     setSearching(true);
     setError("");
@@ -9444,12 +11916,13 @@ function AssignModal({ card, onClose, onSuccess }) {
       const r = await api.post("/api/gift-cards/lookup-user", { identifier });
       setFoundUser(r.data.user);
     } catch (e) {
-      setError(e.response?.data?.message || "User not found.");
+      setError(((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "User not found.");
     } finally {
       setSearching(false);
     }
   };
   const assign = async () => {
+    var _a, _b;
     if (!confirmed || !foundUser) return;
     setAssigning(true);
     setError("");
@@ -9461,7 +11934,7 @@ function AssignModal({ card, onClose, onSuccess }) {
         onClose();
       }, 1500);
     } catch (e) {
-      setError(e.response?.data?.message || "Transaction failed.");
+      setError(((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "Transaction failed.");
     } finally {
       setAssigning(false);
     }
@@ -9548,12 +12021,13 @@ function AssignModal({ card, onClose, onSuccess }) {
   ] });
 }
 function GiftCardChip({ card, onShare, onAssign, onUse }) {
+  var _a;
   return /* @__PURE__ */ jsxs("div", { className: `bg-white border border-gray-200 rounded-2xl p-6 transition-all hover:shadow-sm flex flex-col justify-between ${card.is_redeemable ? "opacity-100" : "opacity-60 grayscale"}`, children: [
     /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start mb-6", children: [
       /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
         /* @__PURE__ */ jsx("div", { className: "w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center border border-gray-100 shrink-0", children: /* @__PURE__ */ jsx(Gift, { className: "w-5 h-5 text-gray-400" }) }),
         /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("p", { className: "text-sm font-bold text-gray-900", children: card.template_name ?? "Gift Card" }),
+          /* @__PURE__ */ jsx("p", { className: "text-sm font-bold text-gray-900", children: (_a = card.template_name) != null ? _a : "Gift Card" }),
           /* @__PURE__ */ jsx("p", { className: "font-mono text-xs text-gray-500 mt-0.5", children: card.card_number })
         ] })
       ] }),
@@ -9633,7 +12107,7 @@ function MyGiftCardsPage() {
       ]);
       setCards(cardsRes.data);
       setWallet(walletRes.data);
-    } catch {
+    } catch (e) {
     } finally {
       setLoading(false);
     }
@@ -9728,10 +12202,13 @@ function GiftCardSharePage() {
   const [codeCopied, setCodeCopied] = useState(false);
   useEffect(() => {
     if (!token) return;
-    api.get(`/api/gift-cards/share/${token}`).then((r) => setInfo(r.data)).catch((e) => setInfo({ success: false, message: e.response?.data?.message || "Invalid link." })).finally(() => setLoading(false));
+    api.get(`/api/gift-cards/share/${token}`).then((r) => setInfo(r.data)).catch((e) => {
+      var _a, _b;
+      return setInfo({ success: false, message: ((_b = (_a = e.response) == null ? void 0 : _a.data) == null ? void 0 : _b.message) || "Invalid link." });
+    }).finally(() => setLoading(false));
   }, [token]);
   const copyCode = () => {
-    if (!info?.plain_code) return;
+    if (!(info == null ? void 0 : info.plain_code)) return;
     navigator.clipboard.writeText(info.plain_code);
     setCodeCopied(true);
     setTimeout(() => setCodeCopied(false), 2500);
@@ -9743,7 +12220,7 @@ function GiftCardSharePage() {
     return /* @__PURE__ */ jsxs("div", { className: "min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4 text-center", children: [
       /* @__PURE__ */ jsx("div", { className: "w-20 h-20 rounded-[2rem] bg-white border border-red-100 flex items-center justify-center mb-6 shadow-sm", children: /* @__PURE__ */ jsx(AlertCircle, { className: "w-10 h-10 text-red-300" }) }),
       /* @__PURE__ */ jsx("h1", { className: "text-2xl font-black text-gray-900 mb-2", children: "Invalid Gift Link" }),
-      /* @__PURE__ */ jsx("p", { className: "text-gray-400 text-sm mb-8", children: info?.message || "This link is invalid or has expired." }),
+      /* @__PURE__ */ jsx("p", { className: "text-gray-400 text-sm mb-8", children: (info == null ? void 0 : info.message) || "This link is invalid or has expired." }),
       /* @__PURE__ */ jsx(Link, { href: "/gift-cards", className: "bg-black text-white px-8 py-3 rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-gray-800 transition-all", children: "Browse Gift Cards" })
     ] });
   }
@@ -9788,12 +12265,12 @@ function GiftCardSharePage() {
       chip: "bg-gray-200/50 border-gray-200"
     };
   };
-  const ogImage = settings?.favicon ? `/${settings.favicon}` : settings?.main_logo ? `/${settings.main_logo}` : "/favicon.ico";
+  const ogImage = (settings == null ? void 0 : settings.favicon) ? `/${settings.favicon}` : (settings == null ? void 0 : settings.main_logo) ? `/${settings.main_logo}` : "/favicon.ico";
   return /* @__PURE__ */ jsxs("div", { className: "min-h-screen bg-gray-50 pb-20", children: [
     /* @__PURE__ */ jsxs(Head, { children: [
-      /* @__PURE__ */ jsx("title", { children: `Gift Card | ${settings?.store_name || "Store"}` }),
+      /* @__PURE__ */ jsx("title", { children: `Gift Card | ${(settings == null ? void 0 : settings.store_name) || "Store"}` }),
       /* @__PURE__ */ jsx("meta", { property: "og:title", content: `You received a Gift Card!` }),
-      /* @__PURE__ */ jsx("meta", { property: "og:description", content: `Open to view and redeem your gift card at ${settings?.store_name || "our store"}.` }),
+      /* @__PURE__ */ jsx("meta", { property: "og:description", content: `Open to view and redeem your gift card at ${(settings == null ? void 0 : settings.store_name) || "our store"}.` }),
       /* @__PURE__ */ jsx("meta", { property: "og:image", content: ogImage })
     ] }),
     /* @__PURE__ */ jsxs("div", { className: "max-w-xl mx-auto px-4 pt-16", children: [
@@ -9816,7 +12293,7 @@ function GiftCardSharePage() {
         /* @__PURE__ */ jsxs("div", { className: "relative z-10", children: [
           /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start mb-8", children: [
             /* @__PURE__ */ jsx("div", { className: `w-12 h-12 rounded-2xl flex items-center justify-center ${getCardTheme(Number(info.amount)).iconBg}`, children: /* @__PURE__ */ jsx(Gift, { className: "w-6 h-6" }) }),
-            settings?.main_logo ? /* @__PURE__ */ jsx("img", { src: `/${settings.main_logo}`, alt: "Logo", className: `h-5 w-auto object-contain ${getCardTheme(Number(info.amount)).logo}` }) : /* @__PURE__ */ jsx("span", { className: `text-[10px] font-black tracking-[0.3em] uppercase ${getCardTheme(Number(info.amount)).label}`, children: settings?.store_name || "VYORA" })
+            (settings == null ? void 0 : settings.main_logo) ? /* @__PURE__ */ jsx("img", { src: `/${settings.main_logo}`, alt: "Logo", className: `h-5 w-auto object-contain ${getCardTheme(Number(info.amount)).logo}` }) : /* @__PURE__ */ jsx("span", { className: `text-[10px] font-black tracking-[0.3em] uppercase ${getCardTheme(Number(info.amount)).label}`, children: (settings == null ? void 0 : settings.store_name) || "VYORA" })
           ] }),
           /* @__PURE__ */ jsx("p", { className: `text-[10px] uppercase tracking-widest mb-1 ${getCardTheme(Number(info.amount)).label}`, children: "Gift Card Value" }),
           /* @__PURE__ */ jsxs("p", { className: "text-5xl font-black tracking-tight mb-6", children: [
@@ -9890,8 +12367,9 @@ const __vite_glob_0_15 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.de
   default: GiftCardSharePage
 }, Symbol.toStringTag, { value: "Module" }));
 function Home({ page, content, layout }) {
+  var _a;
   const { settings } = usePage().props;
-  const storeName = settings?.store_name || settings?.general?.store_name || "Dope Style";
+  const storeName = (settings == null ? void 0 : settings.store_name) || ((_a = settings == null ? void 0 : settings.general) == null ? void 0 : _a.store_name) || "Dope Style";
   if (!page || !content) {
     return /* @__PURE__ */ jsxs("div", { className: "flex min-h-screen flex-col items-center justify-center p-24", children: [
       /* @__PURE__ */ jsx(Head, { title: "Welcome to Our Store" }),
@@ -9968,6 +12446,7 @@ function PosLayout({
 }) {
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [showIosPrompt, setShowIosPrompt] = useState(false);
+  const [layoutNotice, setLayoutNotice] = useState(null);
   const [posBaseUrl, setPosBaseUrl] = useState("");
   const { url } = usePage();
   const isReturnsPage = url.includes("/returns");
@@ -9993,7 +12472,7 @@ function PosLayout({
   };
   const handleEndShift = () => {
     if (syncCount > 0) {
-      alert("You have pending offline orders! Please connect to the internet and sync before ending your shift.");
+      setLayoutNotice("You have pending offline orders! Please connect to the internet and sync before ending your shift.");
       return;
     }
     if (confirm("Are you sure you want to end this shift? This will clear your current POS session.")) {
@@ -10055,69 +12534,115 @@ function PosLayout({
             ] })
           }
         ),
-        /* @__PURE__ */ jsx(
+        /* @__PURE__ */ jsxs(
           "button",
           {
             onClick: () => setShowOptionsModal(true),
-            className: "bg-gray-900 hover:bg-gray-800 px-4 py-1.5 rounded-md text-sm transition font-medium shadow-sm border border-gray-700 flex items-center gap-2",
-            children: "Options ⚙️"
+            className: "bg-gray-800 hover:bg-gray-700 px-3.5 py-1.5 rounded-xl text-xs transition font-bold shadow-sm border border-gray-700 flex items-center gap-1.5",
+            children: [
+              /* @__PURE__ */ jsxs("svg", { className: "w-4 h-4 text-gray-300", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: [
+                /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" }),
+                /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M15 12a3 3 0 11-6 0 3 3 0 016 0z" })
+              ] }),
+              /* @__PURE__ */ jsx("span", { children: "Options" })
+            ]
           }
         )
       ] })
     ] }) }),
-    /* @__PURE__ */ jsxs("main", { className: "flex-1 flex overflow-hidden relative", children: [
+    /* @__PURE__ */ jsxs("main", { className: "flex-1 min-h-0 flex overflow-hidden relative", children: [
       children,
-      showOptionsModal && /* @__PURE__ */ jsx("div", { className: "absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 animate-fade-in-up", children: [
-        /* @__PURE__ */ jsx("h2", { className: "text-xl font-bold text-gray-900 mb-6 text-center uppercase tracking-wide", children: "POS Options" }),
-        /* @__PURE__ */ jsxs("div", { className: "space-y-4", children: [
-          posBaseUrl && /* @__PURE__ */ jsx(
-            Link,
+      showOptionsModal && /* @__PURE__ */ jsx(
+        "div",
+        {
+          className: "absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4",
+          onClick: () => setShowOptionsModal(false),
+          children: /* @__PURE__ */ jsxs(
+            "div",
             {
-              href: isReturnsPage ? posBaseUrl : `${posBaseUrl}/returns`,
-              className: "w-full bg-gray-900 hover:bg-black text-white px-4 py-4 rounded-lg font-bold text-lg shadow-sm transition flex items-center justify-center gap-2 mb-4",
-              children: isReturnsPage ? "Sales 🛒" : "Returns & Exchanges 🔄"
-            }
-          ),
-          /* @__PURE__ */ jsxs(
-            "button",
-            {
-              onClick: handleHardRefresh,
-              className: "w-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-4 rounded-lg font-bold text-lg shadow-sm transition flex items-center justify-center gap-2",
+              className: "bg-white border border-gray-100 rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden animate-fade-in-up",
+              onClick: (e) => e.stopPropagation(),
               children: [
-                /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" }) }),
-                "Hard Refresh App"
+                /* @__PURE__ */ jsxs("div", { className: "px-6 py-4 border-b border-gray-100 flex items-center justify-between", children: [
+                  /* @__PURE__ */ jsxs("div", { children: [
+                    /* @__PURE__ */ jsx("h2", { className: "text-base font-bold text-gray-900", children: "POS Options" }),
+                    /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-0.5", children: "Session & system actions" })
+                  ] }),
+                  /* @__PURE__ */ jsx(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => setShowOptionsModal(false),
+                      className: "w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 flex items-center justify-center text-sm font-bold transition-colors",
+                      children: "✕"
+                    }
+                  )
+                ] }),
+                /* @__PURE__ */ jsxs("div", { className: "p-5 space-y-2.5", children: [
+                  posBaseUrl && /* @__PURE__ */ jsxs(
+                    Link,
+                    {
+                      href: isReturnsPage ? posBaseUrl : `${posBaseUrl}/returns`,
+                      className: "w-full bg-gray-900 hover:bg-black text-white px-4 py-3 rounded-xl font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-2",
+                      children: [
+                        /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: isReturnsPage ? /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" }) : /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" }) }),
+                        /* @__PURE__ */ jsx("span", { children: isReturnsPage ? "Sales Register" : "Returns & Exchanges" })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: handleHardRefresh,
+                      className: "w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 py-3 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-2",
+                      children: [
+                        /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24", strokeWidth: 2, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" }) }),
+                        /* @__PURE__ */ jsx("span", { children: "Hard Refresh App" })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: handleEndShift,
+                      className: "w-full bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 hover:border-gray-300 px-4 py-3 rounded-xl font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-2",
+                      children: [
+                        /* @__PURE__ */ jsx("svg", { className: "w-4 h-4 text-gray-500", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" }) }),
+                        /* @__PURE__ */ jsx("span", { children: "End Shift" })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs(
+                    Link,
+                    {
+                      href: "/logout",
+                      method: "post",
+                      as: "button",
+                      onClick: handleLogout,
+                      className: "w-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-4 py-3 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-2",
+                      children: [
+                        /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" }) }),
+                        /* @__PURE__ */ jsx("span", { children: "Exit POS (Log Out)" })
+                      ]
+                    }
+                  )
+                ] }),
+                /* @__PURE__ */ jsx("div", { className: "px-5 pb-5", children: /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => setShowOptionsModal(false),
+                    className: "w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl font-bold text-xs transition-colors",
+                    children: "Cancel"
+                  }
+                ) })
               ]
             }
-          ),
-          /* @__PURE__ */ jsx(
-            "button",
-            {
-              onClick: handleEndShift,
-              className: "w-full bg-gray-100 hover:bg-gray-200 text-black px-4 py-4 rounded-lg font-bold text-lg border border-gray-300 shadow-sm transition",
-              children: "End Shift"
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            Link,
-            {
-              href: "/logout",
-              method: "post",
-              as: "button",
-              onClick: handleLogout,
-              className: "w-full bg-red-600 hover:bg-red-700 text-white px-4 py-4 rounded-lg font-bold text-lg shadow-sm transition block text-center",
-              children: "Exit POS (Log Out)"
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            "button",
-            {
-              onClick: () => setShowOptionsModal(false),
-              className: "w-full mt-4 text-gray-500 hover:text-black font-semibold py-2",
-              children: "Cancel"
-            }
           )
-        ] })
-      ] }) }),
+        }
+      ),
       showIosPrompt && /* @__PURE__ */ jsxs("div", { className: "absolute bottom-4 left-4 right-4 z-50 bg-white shadow-2xl border border-gray-200 rounded-xl p-4 flex flex-col gap-3 animate-fade-in-up md:max-w-md md:left-auto", children: [
         /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start", children: [
           /* @__PURE__ */ jsx("h3", { className: "font-bold text-black text-lg", children: "Install Vyora POS" }),
@@ -10141,7 +12666,23 @@ function PosLayout({
             ] })
           ] })
         ] })
-      ] })
+      ] }),
+      layoutNotice && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-[260] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4", onClick: () => setLayoutNotice(null), children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl shadow-2xl max-w-sm w-full border border-gray-100 p-6 text-center space-y-4", onClick: (e) => e.stopPropagation(), children: [
+        /* @__PURE__ */ jsx("div", { className: "w-12 h-12 rounded-2xl mx-auto flex items-center justify-center bg-amber-50 text-amber-600", children: /* @__PURE__ */ jsx("svg", { className: "w-6 h-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M12 9v2m0 4h.01M12 3a9 9 0 100 18 9 9 0 000-18z" }) }) }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-gray-900", children: "Sync Required" }),
+          /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-1", children: layoutNotice })
+        ] }),
+        /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => setLayoutNotice(null),
+            className: "w-full py-2.5 px-4 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-sm transition-colors",
+            children: "OK"
+          }
+        )
+      ] }) })
     ] })
   ] });
 }
@@ -10213,14 +12754,15 @@ function CameraScanner({ onScan, onClose }) {
         }
       } catch (err) {
         console.error("Camera permission error:", err);
-        setError("Camera error: " + (err?.name || err?.message || String(err)));
+        setError("Camera error: " + ((err == null ? void 0 : err.name) || (err == null ? void 0 : err.message) || String(err)));
       }
     };
     startCamera();
     return () => {
       if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
         html5QrCodeRef.current.stop().then(() => {
-          html5QrCodeRef.current?.clear();
+          var _a;
+          (_a = html5QrCodeRef.current) == null ? void 0 : _a.clear();
         }).catch(console.error);
       }
     };
@@ -10281,7 +12823,8 @@ function CameraScanner({ onScan, onClose }) {
   ] });
 }
 function Dashboard() {
-  const { appName, user } = usePage().props;
+  const { appName, user, isAdmin: isAdminProp } = usePage().props;
+  const isAdmin = Boolean(isAdminProp || (user == null ? void 0 : user.role) === "administrator" || (user == null ? void 0 : user.role) === "admin");
   const posBaseUrl = "/" + window.location.pathname.split("/")[1];
   const [cartVisible, setCartVisible] = useState(false);
   const [shiftStarted, setShiftStarted] = useState(false);
@@ -10301,6 +12844,13 @@ function Dashboard() {
   const [upiAmount, setUpiAmount] = useState("");
   const [coupons, setCoupons] = useState([]);
   const [selectedCouponCode, setSelectedCouponCode] = useState("");
+  const [customTotalInput, setCustomTotalInput] = useState("");
+  const [editingItemSkuId, setEditingItemSkuId] = useState(null);
+  const [editingItemPriceVal, setEditingItemPriceVal] = useState("");
+  const [editingTotal, setEditingTotal] = useState(false);
+  const [totalDraftVal, setTotalDraftVal] = useState("");
+  const [marginViewMode, setMarginViewMode] = useState("badge");
+  const [uiPopup, setUiPopup] = useState(null);
   const [variantProduct, setVariantProduct] = useState(null);
   const [selectedColor, setSelectedColor] = useState("");
   const { openAuthModal } = useUIStore();
@@ -10331,13 +12881,22 @@ function Dashboard() {
       setCatalog(JSON.parse(savedCatalog));
       setSelectedLocation(savedLocation);
       setShiftStarted(true);
+      fetch(`${posBaseUrl}/api/catalog?location_id=${encodeURIComponent(savedLocation)}`).then((res) => res.json()).then((data) => {
+        if (data == null ? void 0 : data.catalog) {
+          setCatalog(data.catalog);
+          localStorage.setItem("pos_catalog", JSON.stringify(data.catalog));
+        }
+      }).catch((err) => console.error("Offline or Error refreshing catalog:", err));
       if (savedQueue && JSON.parse(savedQueue).length > 0) {
         syncOrders(JSON.parse(savedQueue));
       }
     }
   }, []);
   const handleStartShift = async () => {
-    if (!selectedLocation) return alert("Please select a location.");
+    if (!selectedLocation) {
+      setUiPopup({ type: "info", title: "Select Location", message: "Please select a location before starting your shift." });
+      return;
+    }
     setIsSyncing(true);
     try {
       const response = await fetch(`${posBaseUrl}/api/catalog?location_id=${selectedLocation}`);
@@ -10349,20 +12908,21 @@ function Dashboard() {
         localStorage.setItem("pos_location", selectedLocation);
         setShiftStarted(true);
       } else {
-        alert("No products assigned to this location.");
+        setUiPopup({ type: "info", title: "Empty Catalog", message: "No products assigned to this location." });
       }
     } catch (error) {
       console.error(error);
-      alert("Could not reach server to download catalog. Try again when online.");
+      setUiPopup({ type: "error", title: "Connection Error", message: "Could not reach server to download catalog. Try again when online." });
     } finally {
       setIsSyncing(false);
     }
   };
   const addToCart = (product, sku) => {
     setCart((prev) => {
+      var _a;
       const existing = prev.find((item) => item.sku_id === sku.id);
       if (existing) {
-        return prev.map((item) => item.sku_id === sku.id ? { ...item, qty: item.qty + 1 } : item);
+        return prev.map((item) => item.sku_id === sku.id ? __spreadProps(__spreadValues({}, item), { qty: item.qty + 1 }) : item);
       }
       return [...prev, {
         sku_id: sku.id,
@@ -10370,6 +12930,8 @@ function Dashboard() {
         name: product.name,
         barcode: sku.barcode,
         price: sku.selling_price,
+        purchase_price: isAdmin ? Number((_a = sku.purchase_price) != null ? _a : 0) : void 0,
+        custom_price: null,
         qty: 1,
         image: sku.image,
         color_name: sku.color_name,
@@ -10381,25 +12943,125 @@ function Dashboard() {
     if (newQty <= 0) {
       setCart((prev) => prev.filter((i) => i.sku_id !== sku_id));
     } else {
-      setCart((prev) => prev.map((i) => i.sku_id === sku_id ? { ...i, qty: newQty } : i));
+      setCart((prev) => prev.map((i) => i.sku_id === sku_id ? __spreadProps(__spreadValues({}, i), { qty: newQty }) : i));
     }
   };
   const handleScan = (e) => {
+    var _a;
     if (e.key === "Enter" && scanInput.trim() !== "") {
       let found = false;
       for (const product of catalog) {
-        const sku = product.skus?.find((s) => s.barcode === scanInput.trim() || s.short_code === scanInput.trim());
+        const sku = (_a = product.skus) == null ? void 0 : _a.find((s) => s.barcode === scanInput.trim() || s.short_code === scanInput.trim());
         if (sku) {
           addToCart(product, sku);
           found = true;
           break;
         }
       }
-      if (!found) alert("Barcode not found in this location's catalog!");
+      if (!found) {
+        setUiPopup({ type: "info", title: "Barcode Not Found", message: "Barcode not found in this location's catalog!" });
+      }
       setScanInput("");
     }
   };
-  const subtotal = useMemo(() => cart.reduce((sum, item) => sum + item.price * item.qty, 0), [cart]);
+  const filteredCatalog = useMemo(() => {
+    const q = scanInput.trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter(
+      (product) => {
+        var _a, _b;
+        return ((_a = product.name) == null ? void 0 : _a.toLowerCase().includes(q)) || ((_b = product.skus) == null ? void 0 : _b.some(
+          (s) => {
+            var _a2, _b2;
+            return ((_a2 = s.barcode) == null ? void 0 : _a2.toLowerCase().includes(q)) || ((_b2 = s.short_code) == null ? void 0 : _b2.toLowerCase().includes(q));
+          }
+        ));
+      }
+    );
+  }, [catalog, scanInput]);
+  const getPurchasePriceForSku = (skuId, fallbackPrice) => {
+    var _a;
+    if (!isAdmin) return 0;
+    if (typeof fallbackPrice === "number" && fallbackPrice > 0) return fallbackPrice;
+    for (const p of catalog) {
+      const matchedSku = (_a = p.skus) == null ? void 0 : _a.find((s) => s.id === skuId);
+      if (matchedSku && typeof matchedSku.purchase_price === "number") {
+        return matchedSku.purchase_price;
+      }
+    }
+    return 0;
+  };
+  const getMarginInfo = (sellingAmount, purchaseAmount) => {
+    if (!purchaseAmount || purchaseAmount <= 0) {
+      return {
+        status: "unknown",
+        dotClass: "bg-gray-300",
+        textClass: "text-gray-500",
+        badgeBg: "bg-gray-100 text-gray-600",
+        profit: 0,
+        pct: 0
+      };
+    }
+    const profit = sellingAmount - purchaseAmount;
+    const pct = profit / purchaseAmount * 100;
+    if (profit < 0) {
+      return {
+        status: "red",
+        dotClass: "bg-red-500",
+        textClass: "text-red-600",
+        badgeBg: "bg-red-50 text-red-700",
+        profit,
+        pct
+      };
+    }
+    if (pct <= 10) {
+      return {
+        status: "yellow",
+        dotClass: "bg-amber-400",
+        textClass: "text-amber-600",
+        badgeBg: "bg-amber-50 text-amber-700",
+        profit,
+        pct
+      };
+    }
+    return {
+      status: "green",
+      dotClass: "bg-emerald-500",
+      textClass: "text-emerald-600",
+      badgeBg: "bg-emerald-50 text-emerald-700",
+      profit,
+      pct
+    };
+  };
+  const updateItemCustomPrice = (sku_id, rawVal) => {
+    if (!isAdmin) return;
+    const trimmed = rawVal.trim();
+    const parsed = trimmed === "" ? null : Number(trimmed);
+    setCart((prev) => prev.map((i) => {
+      if (i.sku_id !== sku_id) return i;
+      if (parsed === null || isNaN(parsed) || parsed < 0) {
+        return __spreadProps(__spreadValues({}, i), { custom_price: null });
+      }
+      return __spreadProps(__spreadValues({}, i), { custom_price: parsed });
+    }));
+    setCustomTotalInput("");
+    setEditingItemSkuId(null);
+  };
+  const applyCustomTotal = (rawVal) => {
+    if (!isAdmin) return;
+    const trimmed = rawVal.trim();
+    if (trimmed === "" || isNaN(Number(trimmed)) || Number(trimmed) < 0) {
+      setCustomTotalInput("");
+    } else {
+      setCustomTotalInput(trimmed);
+    }
+    setEditingTotal(false);
+  };
+  const catalogSubtotal = useMemo(() => cart.reduce((sum, item) => sum + item.price * item.qty, 0), [cart]);
+  const subtotal = useMemo(
+    () => cart.reduce((sum, item) => sum + (isAdmin && item.custom_price != null ? item.custom_price : item.price) * item.qty, 0),
+    [cart, isAdmin]
+  );
   const processedCart = useMemo(() => {
     let flatDiscountToDistribute = 0;
     const activeCoupon = selectedCouponCode ? coupons.find((c) => c.code === selectedCouponCode) : null;
@@ -10418,23 +13080,41 @@ function Dashboard() {
     if (flatDiscountToDistribute > subtotal) {
       flatDiscountToDistribute = subtotal;
     }
-    return cart.map((item) => {
-      const itemTotal = item.price * item.qty;
+    let items = cart.map((item) => {
+      const effectiveBase = isAdmin && item.custom_price != null ? item.custom_price : item.price;
+      const itemTotal = effectiveBase * item.qty;
       const itemWeight = subtotal > 0 ? itemTotal / subtotal : 0;
       const itemDiscount = flatDiscountToDistribute * itemWeight;
-      let discountedPricePerUnit = item.price - itemDiscount / item.qty;
+      let discountedPricePerUnit = effectiveBase - itemDiscount / item.qty;
       if (discountedPricePerUnit < 0) discountedPricePerUnit = 0;
-      discountedPricePerUnit = Math.max(0, discountedPricePerUnit);
-      return {
-        ...item,
+      return __spreadProps(__spreadValues({}, item), {
         original_price: item.price,
-        price: discountedPricePerUnit
-      };
+        effective_base_price: effectiveBase,
+        price: discountedPricePerUnit,
+        purchase_price: isAdmin ? getPurchasePriceForSku(item.sku_id, item.purchase_price) : void 0
+      });
     });
-  }, [cart, selectedCouponCode, coupons, subtotal]);
+    if (isAdmin && customTotalInput !== "" && !isNaN(Number(customTotalInput)) && items.length > 0) {
+      const targetTotal = Math.max(0, Number(customTotalInput));
+      const currentSum = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+      if (currentSum > 0 && Math.abs(currentSum - targetTotal) > 1e-4) {
+        const ratio = targetTotal / currentSum;
+        items = items.map((i) => __spreadProps(__spreadValues({}, i), { price: Math.max(0, i.price * ratio) }));
+      }
+    }
+    return items;
+  }, [cart, selectedCouponCode, coupons, subtotal, isAdmin, customTotalInput, catalog]);
   const finalTotal = useMemo(() => processedCart.reduce((sum, item) => sum + item.price * item.qty, 0), [processedCart]);
   const total = Math.round(finalTotal);
-  const globalDiscountAmount = subtotal - finalTotal;
+  const globalDiscountAmount = Math.max(0, catalogSubtotal - finalTotal);
+  const totalPurchaseCost = useMemo(
+    () => isAdmin ? processedCart.reduce((sum, item) => sum + (item.purchase_price || 0) * item.qty, 0) : 0,
+    [processedCart, isAdmin]
+  );
+  const totalMarginInfo = useMemo(
+    () => isAdmin ? getMarginInfo(finalTotal, totalPurchaseCost) : null,
+    [isAdmin, finalTotal, totalPurchaseCost]
+  );
   const totalTendered = paymentMethod === "split" ? (typeof cashAmount === "number" ? cashAmount : 0) + (typeof upiAmount === "number" ? upiAmount : 0) : paymentMethod === "cash" ? typeof cashAmount === "number" ? cashAmount : 0 : total;
   const changeDue = totalTendered >= total ? totalTendered - total : 0;
   const canCheckout = paymentMethod === "upi" || totalTendered >= total;
@@ -10473,15 +13153,39 @@ function Dashboard() {
     if (shouldPrint) {
       printReceipt(newOrder);
     }
+    const saleSummary = {
+      orderNumber,
+      totalAmount: total,
+      paymentMethod: paymentMethod.toUpperCase(),
+      changeDue: (paymentMethod === "cash" || paymentMethod === "split") && changeDue > 0 ? changeDue : 0
+    };
     setCart([]);
     setSelectedCouponCode("");
+    setCustomTotalInput("");
+    setEditingTotal(false);
+    setEditingItemSkuId(null);
+    setCustomerName("");
+    setCustomerPhone("");
+    setCustomerCountryCode("+91");
+    setCustomerNameDraft("");
+    setCustomerPhoneDraft("");
+    setCustomerCountryCodeDraft("+91");
+    setPaymentMethod("cash");
+    setCashAmount("");
+    setUpiAmount("");
     setShowCheckoutModal(false);
+    setUiPopup(__spreadValues({
+      type: "success",
+      title: "Sale Complete",
+      message: shouldPrint ? "Bill sent to printer and order queued for sync." : "Order completed and digital receipt queued."
+    }, saleSummary));
     syncOrders(updatedQueue);
   };
   const syncOrders = async (queueToSync = syncQueue) => {
+    var _a;
     if (queueToSync.length === 0) return;
     try {
-      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+      const csrfToken = ((_a = document.querySelector('meta[name="csrf-token"]')) == null ? void 0 : _a.getAttribute("content")) || "";
       const response = await fetch(`${posBaseUrl}/api/orders`, {
         method: "POST",
         headers: {
@@ -10497,9 +13201,9 @@ function Dashboard() {
       } else {
         try {
           const errorData = await response.json();
-          alert("Sync Error: " + (errorData.message || errorData.error || "Unknown server error"));
+          setUiPopup({ type: "error", title: "Sync Error", message: errorData.message || errorData.error || "Unknown server error" });
         } catch (e) {
-          alert("Sync Error: Server returned " + response.status);
+          setUiPopup({ type: "error", title: "Sync Error", message: "Server returned " + response.status });
         }
       }
     } catch (error) {
@@ -10507,9 +13211,10 @@ function Dashboard() {
     }
   };
   const printReceipt = (order) => {
+    var _a;
     if (!printIframeRef.current) return;
     const iframe = printIframeRef.current;
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    const doc = iframe.contentDocument || ((_a = iframe.contentWindow) == null ? void 0 : _a.document);
     if (!doc) return;
     const html = `
             <html>
@@ -10593,8 +13298,9 @@ function Dashboard() {
     doc.write(html);
     doc.close();
     setTimeout(() => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
+      var _a2, _b;
+      (_a2 = iframe.contentWindow) == null ? void 0 : _a2.focus();
+      (_b = iframe.contentWindow) == null ? void 0 : _b.print();
     }, 200);
   };
   return /* @__PURE__ */ jsxs(
@@ -10609,10 +13315,11 @@ function Dashboard() {
           {
             onClose: () => setShowCamera(false),
             onScan: (code) => {
+              var _a;
               setShowCamera(false);
               let found = false;
               for (const product of catalog) {
-                const sku = product.skus?.find(
+                const sku = (_a = product.skus) == null ? void 0 : _a.find(
                   (s) => s.barcode === code || s.short_code === code
                 );
                 if (sku) {
@@ -10622,29 +13329,32 @@ function Dashboard() {
                 }
               }
               if (!found) {
-                alert(`No product found for barcode: ${code}`);
+                setUiPopup({ type: "info", title: "Product Not Found", message: `No product found for barcode: ${code}` });
               }
             }
           }
         ),
         /* @__PURE__ */ jsx("iframe", { ref: printIframeRef, style: { display: "none" }, title: "Receipt Printer" }),
-        showCheckoutModal && /* @__PURE__ */ jsx("div", { className: "absolute inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white p-6 md:p-8 rounded-2xl shadow-2xl max-w-3xl w-full border border-gray-200", children: [
+        showCheckoutModal && /* @__PURE__ */ jsx("div", { className: "absolute inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white p-6 md:p-8 rounded-2xl shadow-2xl max-w-3xl w-full border border-gray-100", children: [
           /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center mb-6 border-b border-gray-100 pb-4", children: [
-            /* @__PURE__ */ jsx("h2", { className: "text-2xl font-bold text-black uppercase tracking-wider", children: "Complete Sale" }),
-            /* @__PURE__ */ jsx("button", { onClick: () => setShowCheckoutModal(false), className: "text-gray-400 hover:text-black text-2xl font-bold", children: "✕" })
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("h2", { className: "text-xl font-black tracking-tight text-gray-900", children: "Complete Sale" }),
+              /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-0.5", children: "Confirm payment method and optional customer receipt details." })
+            ] }),
+            /* @__PURE__ */ jsx("button", { onClick: () => setShowCheckoutModal(false), className: "w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 flex items-center justify-center font-bold transition-colors", children: "✕" })
           ] }),
-          /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-8", children: [
-            /* @__PURE__ */ jsxs("div", { className: "space-y-6 border-r-0 md:border-r border-gray-100 md:pr-8", children: [
-              /* @__PURE__ */ jsxs("div", { className: "bg-gray-50 p-4 rounded-xl border border-gray-200 text-center", children: [
-                /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500 uppercase tracking-widest font-bold mb-1", children: "Total Amount Due" }),
-                /* @__PURE__ */ jsxs("p", { className: "text-4xl font-bold text-black", children: [
+          /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8", children: [
+            /* @__PURE__ */ jsxs("div", { className: "space-y-5 border-r-0 md:border-r border-gray-100 md:pr-8", children: [
+              /* @__PURE__ */ jsxs("div", { className: "bg-gray-50/90 p-5 rounded-2xl border border-gray-100 text-center", children: [
+                /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-400 uppercase tracking-wider font-bold mb-1", children: "Total Amount Due" }),
+                /* @__PURE__ */ jsxs("p", { className: "text-4xl font-black text-gray-900 tabular-nums", children: [
                   "₹",
                   total
                 ] })
               ] }),
               /* @__PURE__ */ jsxs("div", { className: "space-y-4", children: [
                 /* @__PURE__ */ jsxs("div", { children: [
-                  /* @__PURE__ */ jsx("label", { className: "block text-xs font-bold text-gray-900 mb-1 uppercase tracking-wide", children: "Customer Phone (Optional)" }),
+                  /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider", children: "Customer Phone (Optional)" }),
                   /* @__PURE__ */ jsx(
                     "input",
                     {
@@ -10653,12 +13363,12 @@ function Dashboard() {
                       placeholder: "Send WhatsApp Receipt",
                       value: customerPhone,
                       onChange: (e) => setCustomerPhone(e.target.value.replace(/[^0-9]/g, "")),
-                      className: "w-full border border-gray-300 rounded-lg p-3 outline-none focus:ring-2 focus:ring-black bg-white"
+                      className: "w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent bg-white"
                     }
                   )
                 ] }),
                 /* @__PURE__ */ jsxs("div", { children: [
-                  /* @__PURE__ */ jsx("label", { className: "block text-xs font-bold text-gray-900 mb-1 uppercase tracking-wide", children: "Customer Name (Optional)" }),
+                  /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-gray-500 mb-1.5 uppercase tracking-wider", children: "Customer Name (Optional)" }),
                   /* @__PURE__ */ jsx(
                     "input",
                     {
@@ -10666,21 +13376,21 @@ function Dashboard() {
                       placeholder: "For receipt",
                       value: customerName,
                       onChange: (e) => setCustomerName(e.target.value.replace(/[^a-zA-Z\s]/g, "")),
-                      className: "w-full border border-gray-300 rounded-lg p-3 outline-none focus:ring-2 focus:ring-black bg-white"
+                      className: "w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent bg-white"
                     }
                   )
                 ] })
               ] })
             ] }),
-            /* @__PURE__ */ jsxs("div", { className: "space-y-6", children: [
+            /* @__PURE__ */ jsxs("div", { className: "space-y-5", children: [
               /* @__PURE__ */ jsxs("div", { children: [
-                /* @__PURE__ */ jsx("label", { className: "block text-xs font-bold text-gray-900 mb-3 uppercase tracking-wide", children: "Payment Method" }),
+                /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-gray-500 mb-2.5 uppercase tracking-wider", children: "Payment Method" }),
                 /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-3 gap-2", children: [
                   /* @__PURE__ */ jsx(
                     "button",
                     {
                       onClick: () => setPaymentMethod("cash"),
-                      className: `py-3 rounded-lg font-bold text-sm transition-colors border-2 ${paymentMethod === "cash" ? "bg-black text-white border-black shadow-lg" : "bg-white text-gray-600 border-gray-200 hover:border-black"}`,
+                      className: `py-2.5 rounded-xl font-bold text-xs transition-all border ${paymentMethod === "cash" ? "bg-gray-900 text-white border-gray-900 shadow-sm" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 hover:border-gray-300"}`,
                       children: "Cash"
                     }
                   ),
@@ -10688,7 +13398,7 @@ function Dashboard() {
                     "button",
                     {
                       onClick: () => setPaymentMethod("upi"),
-                      className: `py-3 rounded-lg font-bold text-sm transition-colors border-2 ${paymentMethod === "upi" ? "bg-black text-white border-black shadow-lg" : "bg-white text-gray-600 border-gray-200 hover:border-black"}`,
+                      className: `py-2.5 rounded-xl font-bold text-xs transition-all border ${paymentMethod === "upi" ? "bg-gray-900 text-white border-gray-900 shadow-sm" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 hover:border-gray-300"}`,
                       children: "UPI"
                     }
                   ),
@@ -10696,14 +13406,14 @@ function Dashboard() {
                     "button",
                     {
                       onClick: () => setPaymentMethod("split"),
-                      className: `py-3 rounded-lg font-bold text-sm transition-colors border-2 ${paymentMethod === "split" ? "bg-black text-white border-black shadow-lg" : "bg-white text-gray-600 border-gray-200 hover:border-black"}`,
+                      className: `py-2.5 rounded-xl font-bold text-xs transition-all border ${paymentMethod === "split" ? "bg-gray-900 text-white border-gray-900 shadow-sm" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50 hover:border-gray-300"}`,
                       children: "Split"
                     }
                   )
                 ] })
               ] }),
-              paymentMethod === "cash" && /* @__PURE__ */ jsxs("div", { className: "bg-yellow-50/50 p-4 rounded-xl border border-yellow-100", children: [
-                /* @__PURE__ */ jsx("label", { className: "block text-xs font-bold text-gray-900 mb-2 uppercase tracking-wide", children: "Cash Tendered by Customer" }),
+              paymentMethod === "cash" && /* @__PURE__ */ jsxs("div", { className: "bg-amber-50/70 p-4 rounded-2xl border border-amber-100", children: [
+                /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-amber-800 mb-2 uppercase tracking-wider", children: "Cash Tendered by Customer" }),
                 /* @__PURE__ */ jsx(
                   "input",
                   {
@@ -10711,20 +13421,20 @@ function Dashboard() {
                     placeholder: "Enter amount handed to you",
                     value: cashAmount,
                     onChange: (e) => setCashAmount(e.target.value ? Number(e.target.value) : ""),
-                    className: "w-full border border-gray-300 rounded-lg p-3 outline-none focus:ring-2 focus:ring-black bg-white text-lg font-bold"
+                    className: "w-full border border-gray-200 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent bg-white text-lg font-black text-gray-900"
                   }
                 )
               ] }),
-              paymentMethod === "upi" && /* @__PURE__ */ jsxs("div", { className: "bg-blue-50/50 p-4 rounded-xl border border-blue-100 text-center", children: [
-                /* @__PURE__ */ jsx("p", { className: "text-gray-600 font-medium mb-1", children: "Collect via UPI" }),
-                /* @__PURE__ */ jsxs("p", { className: "text-2xl font-bold text-black", children: [
+              paymentMethod === "upi" && /* @__PURE__ */ jsxs("div", { className: "bg-blue-50/70 p-4 rounded-2xl border border-blue-100 text-center", children: [
+                /* @__PURE__ */ jsx("p", { className: "text-xs font-bold uppercase tracking-wider text-blue-700 mb-1", children: "Collect via UPI" }),
+                /* @__PURE__ */ jsxs("p", { className: "text-2xl font-black text-gray-900 tabular-nums", children: [
                   "₹",
                   total
                 ] })
               ] }),
-              paymentMethod === "split" && /* @__PURE__ */ jsxs("div", { className: "bg-purple-50/50 p-4 rounded-xl border border-purple-100 space-y-4", children: [
+              paymentMethod === "split" && /* @__PURE__ */ jsxs("div", { className: "bg-purple-50/70 p-4 rounded-2xl border border-purple-100 space-y-3.5", children: [
                 /* @__PURE__ */ jsxs("div", { children: [
-                  /* @__PURE__ */ jsx("label", { className: "block text-xs font-bold text-gray-900 mb-1 uppercase tracking-wide", children: "UPI Amount Paid" }),
+                  /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-purple-800 mb-1.5 uppercase tracking-wider", children: "UPI Amount Paid" }),
                   /* @__PURE__ */ jsx(
                     "input",
                     {
@@ -10732,12 +13442,12 @@ function Dashboard() {
                       placeholder: "e.g. 500",
                       value: upiAmount,
                       onChange: (e) => setUpiAmount(e.target.value ? Number(e.target.value) : ""),
-                      className: "w-full border border-gray-300 rounded-lg p-3 outline-none focus:ring-2 focus:ring-black bg-white text-lg font-bold text-purple-700"
+                      className: "w-full border border-gray-200 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent bg-white text-base font-black text-purple-700"
                     }
                   )
                 ] }),
                 /* @__PURE__ */ jsxs("div", { children: [
-                  /* @__PURE__ */ jsx("label", { className: "block text-xs font-bold text-gray-900 mb-1 uppercase tracking-wide", children: "Cash Tendered" }),
+                  /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-purple-800 mb-1.5 uppercase tracking-wider", children: "Cash Tendered" }),
                   /* @__PURE__ */ jsx(
                     "input",
                     {
@@ -10745,31 +13455,31 @@ function Dashboard() {
                       placeholder: "Amount handed to you",
                       value: cashAmount,
                       onChange: (e) => setCashAmount(e.target.value ? Number(e.target.value) : ""),
-                      className: "w-full border border-gray-300 rounded-lg p-3 outline-none focus:ring-2 focus:ring-black bg-white text-lg font-bold"
+                      className: "w-full border border-gray-200 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent bg-white text-base font-black text-gray-900"
                     }
                   )
                 ] })
               ] }),
-              (paymentMethod === "cash" || paymentMethod === "split") && typeof cashAmount === "number" && totalTendered >= total && /* @__PURE__ */ jsxs("div", { className: "bg-green-100 text-green-800 px-4 py-3 rounded-lg font-bold text-center text-lg shadow-sm border border-green-200", children: [
+              (paymentMethod === "cash" || paymentMethod === "split") && typeof cashAmount === "number" && totalTendered >= total && /* @__PURE__ */ jsxs("div", { className: "bg-emerald-100 text-emerald-800 px-4 py-3 rounded-xl font-bold text-center text-sm border border-emerald-200", children: [
                 "Change to give: ",
-                /* @__PURE__ */ jsxs("span", { className: "text-xl", children: [
+                /* @__PURE__ */ jsxs("span", { className: "text-lg font-black tabular-nums", children: [
                   "₹",
                   changeDue
                 ] })
               ] }),
-              (paymentMethod === "cash" || paymentMethod === "split") && totalTendered > 0 && totalTendered < total && /* @__PURE__ */ jsxs("div", { className: "bg-red-50 text-red-600 px-4 py-3 rounded-lg font-bold text-center text-sm border border-red-200", children: [
+              (paymentMethod === "cash" || paymentMethod === "split") && totalTendered > 0 && totalTendered < total && /* @__PURE__ */ jsxs("div", { className: "bg-rose-50 text-rose-700 px-4 py-3 rounded-xl font-bold text-center text-xs border border-rose-200", children: [
                 "Amount is short by ₹",
                 total - totalTendered
               ] })
             ] })
           ] }),
-          /* @__PURE__ */ jsxs("div", { className: "flex gap-4 mt-8 border-t border-gray-100 pt-6", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row gap-3 mt-7 border-t border-gray-100 pt-5", children: [
             /* @__PURE__ */ jsx(
               "button",
               {
                 disabled: !canCheckout,
                 onClick: () => processSale(false),
-                className: "flex-1 bg-white text-black border-2 border-black p-4 rounded-xl font-bold text-[13px] hover:bg-gray-50 transition uppercase tracking-wide disabled:opacity-50 disabled:cursor-not-allowed",
+                className: "flex-1 bg-white text-gray-700 border border-gray-200 py-3 px-4 rounded-xl font-bold text-xs hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed",
                 children: "Proceed & Digital Receipt"
               }
             ),
@@ -10778,24 +13488,25 @@ function Dashboard() {
               {
                 disabled: !canCheckout,
                 onClick: () => processSale(true),
-                className: "flex-1 bg-black text-white p-4 rounded-xl font-bold text-[13px] hover:bg-gray-900 transition shadow-xl shadow-gray-300 uppercase tracking-wide disabled:opacity-50 disabled:cursor-not-allowed",
+                className: "flex-1 bg-gray-900 text-white py-3 px-4 rounded-xl font-bold text-xs hover:bg-black transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed",
                 children: "Process & Print Bill"
               }
             )
           ] })
         ] }) }),
-        !shiftStarted && /* @__PURE__ */ jsx("div", { className: "absolute inset-0 z-50 bg-gray-100/90 backdrop-blur-sm flex items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white p-8 rounded-2xl shadow-2xl max-w-md w-full border border-gray-200", children: [
-          /* @__PURE__ */ jsxs("div", { className: "text-center mb-8", children: [
-            /* @__PURE__ */ jsx("h2", { className: "text-3xl font-bold text-black uppercase tracking-wider mb-2", children: "Vyora POS" }),
-            /* @__PURE__ */ jsx("p", { className: "text-gray-500 font-medium", children: "Select your location to begin." })
+        !shiftStarted && /* @__PURE__ */ jsx("div", { className: "absolute inset-0 z-50 bg-gray-100/90 backdrop-blur-sm flex items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white p-7 sm:p-8 rounded-2xl shadow-2xl max-w-md w-full border border-gray-100", children: [
+          /* @__PURE__ */ jsxs("div", { className: "text-center mb-7", children: [
+            /* @__PURE__ */ jsx("span", { className: "inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-gray-100 text-gray-700 mb-3", children: "Point of Sale" }),
+            /* @__PURE__ */ jsx("h2", { className: "text-2xl font-black tracking-tight text-gray-900", children: "Vyora POS" }),
+            /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500 mt-1", children: "Select your store or market location to begin your shift." })
           ] }),
-          /* @__PURE__ */ jsxs("div", { className: "space-y-6", children: [
+          /* @__PURE__ */ jsxs("div", { className: "space-y-5", children: [
             /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("label", { className: "block text-sm font-bold text-gray-900 mb-2 uppercase tracking-wide", children: "Location / Market" }),
+              /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-gray-500 mb-2 uppercase tracking-wider", children: "Location / Market" }),
               /* @__PURE__ */ jsxs(
                 "select",
                 {
-                  className: "w-full border border-gray-300 rounded-lg p-3 outline-none focus:ring-2 focus:ring-black bg-gray-50 font-medium",
+                  className: "w-full border border-gray-200 rounded-xl px-3.5 py-3 text-sm outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent bg-white font-semibold text-gray-800",
                   value: selectedLocation,
                   onChange: (e) => setSelectedLocation(e.target.value),
                   children: [
@@ -10804,16 +13515,16 @@ function Dashboard() {
                   ]
                 }
               ),
-              locations.length === 0 && !isSyncing && /* @__PURE__ */ jsxs("div", { className: "mt-2 flex items-center justify-between text-xs text-gray-500 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2", children: [
-                /* @__PURE__ */ jsx("span", { children: "⚠️ No stores loaded." }),
+              locations.length === 0 && !isSyncing && /* @__PURE__ */ jsxs("div", { className: "mt-2.5 flex items-center justify-between text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5", children: [
+                /* @__PURE__ */ jsx("span", { className: "font-semibold", children: "No stores loaded." }),
                 /* @__PURE__ */ jsx(
                   "button",
                   {
                     type: "button",
                     onClick: () => {
-                      fetch(`${posBaseUrl}/api/locations`).then((res) => res.json()).then((data) => setLocations(data)).catch(() => alert("Could not reach server."));
+                      fetch(`${posBaseUrl}/api/locations`).then((res) => res.json()).then((data) => setLocations(data)).catch(() => setUiPopup({ type: "error", title: "Connection Error", message: "Could not reach server." }));
                     },
-                    className: "font-bold text-black underline ml-2",
+                    className: "font-bold text-gray-900 underline ml-2",
                     children: "Retry"
                   }
                 )
@@ -10824,26 +13535,26 @@ function Dashboard() {
               {
                 onClick: handleStartShift,
                 disabled: isSyncing || !selectedLocation,
-                className: "w-full bg-black text-white p-4 rounded-xl font-bold text-lg hover:bg-gray-900 transition shadow-lg shadow-gray-300 uppercase tracking-wide disabled:opacity-50",
+                className: "w-full bg-gray-900 text-white py-3.5 px-4 rounded-xl font-bold text-sm hover:bg-black transition-colors shadow-sm disabled:opacity-50",
                 children: isSyncing ? "Downloading Catalog..." : "Start Shift"
               }
             )
           ] })
         ] }) }),
-        /* @__PURE__ */ jsxs("div", { className: `flex w-full h-full relative ${!shiftStarted ? "blur-md pointer-events-none" : ""}`, children: [
-          /* @__PURE__ */ jsxs("div", { className: `w-full lg:w-3/5 bg-white flex flex-col h-full transition-all ${cartVisible ? "hidden lg:flex" : "flex"}`, children: [
-            /* @__PURE__ */ jsxs("div", { className: "p-4 border-b border-gray-200 sticky top-0 bg-white z-10 flex space-x-3", children: [
+        /* @__PURE__ */ jsxs("div", { className: `flex w-full h-full min-h-0 relative bg-gray-50 ${!shiftStarted ? "blur-md pointer-events-none" : ""}`, children: [
+          /* @__PURE__ */ jsxs("div", { className: `w-full lg:w-3/5 bg-gray-50 flex flex-col h-full min-h-0 transition-all ${cartVisible ? "hidden lg:flex" : "flex"}`, children: [
+            /* @__PURE__ */ jsxs("div", { className: "px-4 py-3.5 border-b border-gray-100 sticky top-0 bg-white z-10 flex items-center gap-3", children: [
               /* @__PURE__ */ jsxs("div", { className: "relative flex-1", children: [
-                /* @__PURE__ */ jsx("div", { className: "absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-gray-400", children: "🔍" }),
+                /* @__PURE__ */ jsx("div", { className: "absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400", children: /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" }) }) }),
                 /* @__PURE__ */ jsx(
                   "input",
                   {
                     type: "text",
-                    placeholder: "Scan Barcode or Search Products...",
+                    placeholder: "Scan barcode or search products...",
                     value: scanInput,
                     onChange: (e) => setScanInput(e.target.value),
                     onKeyDown: handleScan,
-                    className: "w-full pl-12 pr-4 py-3.5 border border-gray-300 rounded-lg focus:ring-1 focus:ring-black focus:border-black outline-none text-lg transition-shadow bg-gray-50 focus:bg-white",
+                    className: "w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-gray-900 focus:border-transparent outline-none text-sm transition-shadow bg-gray-50/70 focus:bg-white text-gray-900",
                     autoFocus: true
                   }
                 )
@@ -10853,10 +13564,10 @@ function Dashboard() {
                 {
                   type: "button",
                   onClick: () => setShowCamera(true),
-                  className: "px-4 py-3 bg-black hover:bg-gray-800 text-white font-bold rounded-lg transition border border-gray-800 whitespace-nowrap text-sm shadow-sm flex items-center gap-2",
+                  className: "inline-flex items-center gap-2 px-4 py-2.5 bg-gray-900 hover:bg-black text-white font-bold rounded-xl transition-colors whitespace-nowrap text-xs shadow-sm",
                   title: "Scan with camera",
                   children: [
-                    /* @__PURE__ */ jsxs("svg", { xmlns: "http://www.w3.org/2000/svg", className: "w-5 h-5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: [
+                    /* @__PURE__ */ jsxs("svg", { xmlns: "http://www.w3.org/2000/svg", className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: [
                       /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" }),
                       /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M15 13a3 3 0 11-6 0 3 3 0 016 0z" })
                     ] }),
@@ -10865,26 +13576,35 @@ function Dashboard() {
                 }
               )
             ] }),
-            /* @__PURE__ */ jsx("div", { className: "flex-1 p-4 overflow-y-auto bg-gray-50/50", children: catalog.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-400 space-y-4", children: [
-              /* @__PURE__ */ jsx("span", { className: "text-4xl", children: "📦" }),
-              /* @__PURE__ */ jsx("p", { className: "text-lg font-bold uppercase tracking-widest text-gray-400", children: "Catalog is Empty" })
-            ] }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 pb-28 lg:pb-4", children: catalog.map((product) => {
+            /* @__PURE__ */ jsx("div", { className: "flex-1 min-h-0 p-4 overflow-y-auto bg-gray-50/70", children: filteredCatalog.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-400 space-y-2 py-20", children: [
+              /* @__PURE__ */ jsx("svg", { className: "w-12 h-12 opacity-30", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" }) }),
+              /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-500", children: catalog.length === 0 ? "Catalog is empty" : "No matching products found" }),
+              scanInput && /* @__PURE__ */ jsx(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => setScanInput(""),
+                  className: "text-xs font-bold text-gray-900 underline",
+                  children: "Clear search"
+                }
+              )
+            ] }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 pb-28 lg:pb-4", children: filteredCatalog.map((product) => {
               const primarySku = product.skus && product.skus.length > 0 ? product.skus[0] : null;
               return /* @__PURE__ */ jsxs(
                 "div",
                 {
                   onClick: () => setVariantProduct(product),
-                  className: "bg-white border border-gray-200 rounded-xl p-3 hover:shadow-lg hover:border-black cursor-pointer transition-all active:scale-95 group",
+                  className: "bg-white border border-gray-100 rounded-2xl p-3 shadow-sm hover:shadow-md hover:border-gray-300 cursor-pointer transition-all active:scale-[0.98] group",
                   children: [
-                    /* @__PURE__ */ jsxs("div", { className: "aspect-square bg-gray-50 rounded-lg mb-3 flex items-center justify-center text-gray-400 group-hover:bg-gray-100 transition-colors overflow-hidden border border-gray-100 relative", children: [
-                      product.image ? /* @__PURE__ */ jsx("img", { src: product.image, alt: product.name, className: "object-cover w-full h-full mix-blend-multiply" }) : /* @__PURE__ */ jsx("span", { children: "📷" }),
-                      product.skus && product.skus.length > 1 && /* @__PURE__ */ jsxs("span", { className: "absolute bottom-1 right-1 bg-black text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full", children: [
+                    /* @__PURE__ */ jsxs("div", { className: "aspect-square bg-gray-50/70 rounded-xl mb-2.5 flex items-center justify-center text-gray-400 group-hover:bg-gray-100/70 transition-colors overflow-hidden border border-gray-100 relative", children: [
+                      product.image ? /* @__PURE__ */ jsx("img", { src: product.image, alt: product.name, className: "object-cover w-full h-full mix-blend-multiply" }) : /* @__PURE__ */ jsx("span", { className: "text-xl opacity-40", children: "📷" }),
+                      product.skus && product.skus.length > 1 && /* @__PURE__ */ jsxs("span", { className: "absolute bottom-1.5 right-1.5 bg-gray-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-full", children: [
                         product.skus.length,
                         " variants"
                       ] })
                     ] }),
-                    /* @__PURE__ */ jsx("h3", { className: "text-sm font-medium text-gray-800 line-clamp-2 leading-tight", children: product.name }),
-                    /* @__PURE__ */ jsxs("p", { className: "text-black font-bold mt-2 text-lg", children: [
+                    /* @__PURE__ */ jsx("h3", { className: "text-xs sm:text-sm font-semibold text-gray-800 line-clamp-2 leading-snug", children: product.name }),
+                    /* @__PURE__ */ jsxs("p", { className: "text-gray-900 font-black mt-1.5 text-base tabular-nums", children: [
                       "₹",
                       primarySku ? primarySku.selling_price : "0"
                     ] })
@@ -10894,23 +13614,80 @@ function Dashboard() {
               );
             }) }) })
           ] }),
-          /* @__PURE__ */ jsxs("div", { className: `w-full lg:w-2/5 bg-white flex-col h-full border-l border-gray-200 shadow-2xl lg:shadow-none absolute lg:relative z-40 lg:z-auto ${cartVisible ? "flex" : "hidden lg:flex"}`, children: [
-            /* @__PURE__ */ jsxs("div", { className: "lg:hidden p-4 bg-black text-white flex justify-between items-center", children: [
-              /* @__PURE__ */ jsx("h2", { className: "text-xl font-bold tracking-wide uppercase", children: "Current Cart" }),
-              /* @__PURE__ */ jsx("button", { onClick: () => setCartVisible(false), className: "bg-gray-800 p-2 rounded-full hover:bg-gray-700 transition", children: "✕" })
-            ] }),
-            /* @__PURE__ */ jsx("div", { className: "p-5 bg-white border-b border-gray-200 flex justify-between items-center z-10", children: /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("h2", { className: "text-xl font-bold text-gray-900 hidden lg:block uppercase tracking-wide", children: "Current Cart" }),
-              customerName && /* @__PURE__ */ jsxs("p", { className: "text-sm text-gray-500 mt-0.5", children: [
-                "👤 ",
-                customerName,
-                " ",
-                customerPhone && `· ${customerCountryCode} ${customerPhone}`
+          /* @__PURE__ */ jsxs("div", { className: `w-full lg:w-2/5 bg-white flex-col h-full min-h-0 border-l border-gray-100 shadow-2xl lg:shadow-none absolute lg:relative z-40 lg:z-auto ${cartVisible ? "flex" : "hidden lg:flex"}`, children: [
+            /* @__PURE__ */ jsxs("div", { className: "lg:hidden px-4 py-3.5 bg-gray-900 text-white flex justify-between items-center", children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+                /* @__PURE__ */ jsx("h2", { className: "text-base font-bold tracking-tight", children: "Current Cart" }),
+                cart.length > 0 && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/15 text-white tabular-nums", children: cart.reduce((s, i) => s + i.qty, 0) })
+              ] }),
+              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2.5", children: [
+                isAdmin && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5", children: [
+                  /* @__PURE__ */ jsx(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => setMarginViewMode((prev) => prev === "badge" ? "none" : "badge"),
+                      title: "Toggle Margin Color Badges",
+                      "aria-label": "Toggle Margin Color Badges",
+                      className: `w-6 h-6 rounded-full bg-emerald-500 border-2 transition ${marginViewMode === "badge" ? "border-white ring-2 ring-emerald-400 scale-110" : "border-emerald-700 opacity-75 hover:opacity-100"}`
+                    }
+                  ),
+                  /* @__PURE__ */ jsx(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => setMarginViewMode((prev) => prev === "details" ? "none" : "details"),
+                      title: "Toggle Purchase Value & Profit/Loss",
+                      "aria-label": "Toggle Purchase Value & Profit/Loss",
+                      className: `w-6 h-6 rounded-full bg-blue-500 border-2 transition ${marginViewMode === "details" ? "border-white ring-2 ring-blue-400 scale-110" : "border-blue-700 opacity-75 hover:opacity-100"}`
+                    }
+                  )
+                ] }),
+                /* @__PURE__ */ jsx("button", { onClick: () => setCartVisible(false), className: "w-8 h-8 rounded-lg bg-gray-800 hover:bg-gray-700 flex items-center justify-center text-sm transition", children: "✕" })
               ] })
-            ] }) }),
-            /* @__PURE__ */ jsx("div", { className: "flex-1 p-4 overflow-y-auto space-y-3 bg-gray-50/50", children: cart.length === 0 ? /* @__PURE__ */ jsx("div", { className: "h-full flex items-center justify-center text-gray-400 font-medium text-lg", children: "Scan items to add to cart" }) : processedCart.map((item) => /* @__PURE__ */ jsxs("div", { className: "flex flex-col bg-white p-3 sm:p-4 rounded-xl shadow-sm border border-gray-200 hover:border-black transition-colors gap-3", children: [
-              /* @__PURE__ */ jsxs("div", { className: "flex gap-4", children: [
-                /* @__PURE__ */ jsx("div", { className: "w-16 h-16 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0 border border-gray-100", children: /* @__PURE__ */ jsx(
+            ] }),
+            /* @__PURE__ */ jsxs("div", { className: "px-5 py-4 bg-white border-b border-gray-100 flex justify-between items-center z-10", children: [
+              /* @__PURE__ */ jsxs("div", { children: [
+                /* @__PURE__ */ jsxs("div", { className: "hidden lg:flex items-center gap-2", children: [
+                  /* @__PURE__ */ jsx("h2", { className: "text-base font-bold text-gray-900", children: "Current Cart" }),
+                  cart.length > 0 && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-bold bg-gray-100 text-gray-700 tabular-nums", children: cart.reduce((s, i) => s + i.qty, 0) })
+                ] }),
+                customerName && /* @__PURE__ */ jsxs("p", { className: "text-xs text-gray-500 mt-1 font-medium", children: [
+                  "👤 ",
+                  customerName,
+                  " ",
+                  customerPhone && `· ${customerCountryCode} ${customerPhone}`
+                ] })
+              ] }),
+              isAdmin && /* @__PURE__ */ jsxs("div", { className: "hidden lg:flex items-center gap-2", children: [
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => setMarginViewMode((prev) => prev === "badge" ? "none" : "badge"),
+                    title: "Show Margin Color Badges",
+                    "aria-label": "Show Margin Color Badges",
+                    className: `w-6 h-6 rounded-full bg-emerald-500 border-2 transition cursor-pointer ${marginViewMode === "badge" ? "border-emerald-900 ring-2 ring-emerald-200 scale-110" : "border-emerald-200 opacity-70 hover:opacity-100"}`
+                  }
+                ),
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => setMarginViewMode((prev) => prev === "details" ? "none" : "details"),
+                    title: "Show Purchase Value, % & Profit/Loss",
+                    "aria-label": "Show Purchase Value, % & Profit/Loss",
+                    className: `w-6 h-6 rounded-full bg-blue-600 border-2 transition cursor-pointer ${marginViewMode === "details" ? "border-blue-950 ring-2 ring-blue-200 scale-110" : "border-blue-200 opacity-70 hover:opacity-100"}`
+                  }
+                )
+              ] })
+            ] }),
+            /* @__PURE__ */ jsx("div", { className: "flex-1 min-h-0 p-4 overflow-y-auto space-y-2.5 bg-gray-50/70", children: cart.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-400 space-y-2 py-16", children: [
+              /* @__PURE__ */ jsx("svg", { className: "w-10 h-10 opacity-30", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" }) }),
+              /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-500", children: "Scan or tap items to add to cart" })
+            ] }) : processedCart.map((item) => /* @__PURE__ */ jsxs("div", { className: "flex flex-col bg-white p-3.5 rounded-2xl shadow-sm border border-gray-100 hover:border-gray-200 transition-colors gap-2.5", children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex gap-3.5", children: [
+                /* @__PURE__ */ jsx("div", { className: "w-14 h-14 bg-gray-50 rounded-xl overflow-hidden flex-shrink-0 border border-gray-100", children: /* @__PURE__ */ jsx(
                   "img",
                   {
                     src: item.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(item.name)}&background=f3f4f6&color=374151`,
@@ -10922,43 +13699,122 @@ function Dashboard() {
                   }
                 ) }),
                 /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start mb-1", children: [
-                    /* @__PURE__ */ jsx("h3", { className: "font-bold text-gray-900 truncate pr-2", title: item.name, children: item.name }),
-                    /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, 0), className: "text-gray-400 hover:text-red-500 transition-colors p-1 -mr-1 rounded hover:bg-red-50", children: /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" }) }) })
+                  /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start gap-2", children: [
+                    /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-gray-900 truncate", title: item.name, children: item.name }),
+                    /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, 0), className: "text-gray-400 hover:text-rose-600 transition-colors p-1 -mr-1 rounded-lg hover:bg-rose-50 shrink-0", title: "Remove item", children: /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" }) }) })
                   ] }),
-                  /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap gap-2 mt-1.5", children: [
-                    item.color_name && item.color_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-xs rounded font-medium border border-gray-200 shadow-sm", children: item.color_name }),
-                    item.size_name && item.size_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-xs rounded font-medium border border-gray-200 shadow-sm", children: item.size_name })
+                  /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap gap-1.5 mt-1.5", children: [
+                    item.color_name && item.color_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: item.color_name }),
+                    item.size_name && item.size_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: item.size_name })
                   ] })
                 ] })
               ] }),
-              /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between pt-2 border-t border-gray-50", children: [
-                /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-2", children: [
-                  /* @__PURE__ */ jsxs("span", { className: "font-bold text-lg text-gray-900", children: [
-                    "₹",
-                    item.price.toFixed(2)
+              (() => {
+                const itemMargin = isAdmin ? getMarginInfo(item.price, item.purchase_price || 0) : null;
+                const itemLinePurchase = (item.purchase_price || 0) * item.qty;
+                const itemLineProfit = item.price * item.qty - itemLinePurchase;
+                const isEditingThis = isAdmin && editingItemSkuId === item.sku_id;
+                return /* @__PURE__ */ jsxs("div", { className: "flex flex-col pt-2.5 border-t border-gray-100 gap-2", children: [
+                  /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
+                    /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+                      isAdmin && marginViewMode !== "none" && itemMargin && /* @__PURE__ */ jsx(
+                        "span",
+                        {
+                          className: `w-2.5 h-2.5 rounded-full shrink-0 ${itemMargin.dotClass}`,
+                          title: itemMargin.status === "unknown" ? "Purchase price not set" : `Margin: ${itemMargin.pct.toFixed(1)}%`
+                        }
+                      ),
+                      isEditingThis ? /* @__PURE__ */ jsxs(
+                        "form",
+                        {
+                          onSubmit: (e) => {
+                            e.preventDefault();
+                            updateItemCustomPrice(item.sku_id, editingItemPriceVal);
+                          },
+                          className: "flex items-center gap-1",
+                          children: [
+                            /* @__PURE__ */ jsx("span", { className: "text-sm font-bold text-gray-700", children: "₹" }),
+                            /* @__PURE__ */ jsx(
+                              "input",
+                              {
+                                type: "number",
+                                step: "any",
+                                min: "0",
+                                autoFocus: true,
+                                value: editingItemPriceVal,
+                                onFocus: (e) => e.currentTarget.select(),
+                                onChange: (e) => setEditingItemPriceVal(e.target.value),
+                                onBlur: () => updateItemCustomPrice(item.sku_id, editingItemPriceVal),
+                                onKeyDown: (e) => {
+                                  if (e.key === "Escape") setEditingItemSkuId(null);
+                                },
+                                className: "w-24 px-2 py-1 text-sm font-bold border border-gray-900 rounded-lg focus:outline-none tabular-nums"
+                              }
+                            )
+                          ]
+                        }
+                      ) : /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-2", children: [
+                        isAdmin ? /* @__PURE__ */ jsxs(
+                          "button",
+                          {
+                            type: "button",
+                            onClick: () => {
+                              setEditingItemSkuId(item.sku_id);
+                              setEditingItemPriceVal(item.price.toFixed(2).replace(/\.00$/, ""));
+                            },
+                            title: "Click to set custom price",
+                            className: "font-black text-base text-gray-900 hover:underline decoration-dashed underline-offset-4 cursor-pointer text-left tabular-nums",
+                            children: [
+                              "₹",
+                              item.price.toFixed(2)
+                            ]
+                          }
+                        ) : /* @__PURE__ */ jsxs("span", { className: "font-black text-base text-gray-900 tabular-nums", children: [
+                          "₹",
+                          item.price.toFixed(2)
+                        ] }),
+                        item.price < item.original_price && /* @__PURE__ */ jsxs("span", { className: "text-xs text-gray-400 line-through tabular-nums", children: [
+                          "₹",
+                          item.original_price
+                        ] })
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl p-0.5", children: [
+                      /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, item.qty - 1), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 hover:text-gray-900 hover:bg-gray-50 active:scale-95 transition text-sm", children: "-" }),
+                      /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900 w-5 text-center text-xs tabular-nums", children: item.qty }),
+                      /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, item.qty + 1), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 hover:text-gray-900 hover:bg-gray-50 active:scale-95 transition text-sm", children: "+" })
+                    ] })
                   ] }),
-                  item.price < item.original_price && /* @__PURE__ */ jsxs("span", { className: "text-xs text-gray-400 line-through", children: [
-                    "₹",
-                    item.original_price
-                  ] })
-                ] }),
-                /* @__PURE__ */ jsxs("div", { className: "flex items-center space-x-3 bg-gray-100 rounded-lg p-1", children: [
-                  /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, item.qty - 1), className: "w-8 h-8 bg-white rounded shadow-sm flex items-center justify-center font-bold text-gray-700 hover:text-black hover:bg-gray-50 active:scale-95 transition", children: "-" }),
-                  /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900 w-5 text-center text-sm", children: item.qty }),
-                  /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, item.qty + 1), className: "w-8 h-8 bg-white rounded shadow-sm flex items-center justify-center font-bold text-gray-700 hover:text-black hover:bg-gray-50 active:scale-95 transition", children: "+" })
-                ] })
-              ] })
+                  isAdmin && marginViewMode === "details" && itemMargin && /* @__PURE__ */ jsx("div", { className: `text-[11px] font-semibold flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg ${itemMargin.badgeBg}`, children: itemMargin.status === "unknown" ? /* @__PURE__ */ jsx("span", { children: "Purchase price not set" }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+                    /* @__PURE__ */ jsxs("span", { children: [
+                      "Buy: ₹",
+                      itemLinePurchase.toFixed(2)
+                    ] }),
+                    /* @__PURE__ */ jsx("span", { children: "·" }),
+                    /* @__PURE__ */ jsxs("span", { children: [
+                      itemLineProfit >= 0 ? "Profit" : "Loss",
+                      ": ",
+                      itemLineProfit >= 0 ? "+" : "-",
+                      "₹",
+                      Math.abs(itemLineProfit).toFixed(2),
+                      " (",
+                      itemMargin.pct >= 0 ? "+" : "",
+                      itemMargin.pct.toFixed(1),
+                      "%)"
+                    ] })
+                  ] }) })
+                ] });
+              })()
             ] }, item.sku_id)) }),
-            /* @__PURE__ */ jsxs("div", { className: "p-5 bg-white border-t border-gray-200 space-y-3 z-10 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]", children: [
-              cart.length > 0 && coupons.length > 0 && /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-1 mb-4 bg-gray-50 p-3 rounded-lg border border-gray-200", children: [
-                /* @__PURE__ */ jsx("label", { className: "text-xs font-bold text-gray-500 uppercase", children: "Apply Offline Offer" }),
+            /* @__PURE__ */ jsxs("div", { className: "px-5 py-4 bg-white border-t border-gray-100 space-y-2.5 z-10 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.04)]", children: [
+              cart.length > 0 && coupons.length > 0 && /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-1.5 mb-2 bg-gray-50/70 p-3 rounded-xl border border-gray-100", children: [
+                /* @__PURE__ */ jsx("label", { className: "text-[11px] font-bold text-gray-500 uppercase tracking-wider", children: "Apply Offline Offer" }),
                 /* @__PURE__ */ jsxs(
                   "select",
                   {
                     value: selectedCouponCode,
                     onChange: (e) => setSelectedCouponCode(e.target.value),
-                    className: "bg-white border border-gray-300 text-gray-900 text-sm rounded-md focus:ring-black focus:border-black block w-full p-2",
+                    className: "bg-white border border-gray-200 text-gray-900 text-xs font-semibold rounded-xl focus:ring-2 focus:ring-gray-900 focus:border-transparent block w-full px-3 py-2 outline-none",
                     children: [
                       /* @__PURE__ */ jsx("option", { value: "", children: "No offer applied" }),
                       coupons.map((c) => {
@@ -10977,33 +13833,121 @@ function Dashboard() {
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 font-medium text-sm px-1", children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 font-medium text-xs px-0.5", children: [
                 /* @__PURE__ */ jsx("span", { children: "Subtotal" }),
-                /* @__PURE__ */ jsxs("span", { className: globalDiscountAmount > 0 ? "line-through text-gray-400" : "", children: [
+                /* @__PURE__ */ jsxs("span", { className: `tabular-nums ${globalDiscountAmount > 0 ? "line-through text-gray-400" : "text-gray-700 font-semibold"}`, children: [
                   "₹",
-                  subtotal.toFixed(2)
+                  catalogSubtotal.toFixed(2)
                 ] })
               ] }),
-              globalDiscountAmount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600 font-bold text-sm px-1", children: [
-                /* @__PURE__ */ jsx("span", { children: "Discount Applied" }),
+              globalDiscountAmount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-emerald-600 font-bold text-xs px-0.5", children: [
                 /* @__PURE__ */ jsxs("span", { children: [
+                  "Discount Applied",
+                  catalogSubtotal > 0 && /* @__PURE__ */ jsxs("span", { className: "ml-1.5 text-[11px] font-semibold", children: [
+                    "(",
+                    (globalDiscountAmount / catalogSubtotal * 100).toFixed(1).replace(/\.0$/, ""),
+                    "%)"
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsxs("span", { className: "tabular-nums", children: [
                   "-₹",
                   globalDiscountAmount.toFixed(2)
                 ] })
               ] }),
-              /* @__PURE__ */ jsxs("div", { className: "flex justify-between font-bold text-2xl pt-3 border-t border-gray-200 text-black px-1 mt-2", children: [
-                /* @__PURE__ */ jsx("span", { children: "Total" }),
-                /* @__PURE__ */ jsxs("span", { children: [
-                  "₹",
-                  total.toFixed(2)
-                ] })
+              /* @__PURE__ */ jsxs("div", { className: "pt-3 border-t border-gray-100 px-0.5 mt-1 space-y-2", children: [
+                /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center font-black text-2xl text-gray-900", children: [
+                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+                    isAdmin && cart.length > 0 && marginViewMode !== "none" && totalMarginInfo && /* @__PURE__ */ jsx(
+                      "span",
+                      {
+                        className: `w-3 h-3 rounded-full shrink-0 ${totalMarginInfo.dotClass}`,
+                        title: totalMarginInfo.status === "unknown" ? "Purchase price not set" : `Total Margin: ${totalMarginInfo.pct.toFixed(1)}%`
+                      }
+                    ),
+                    /* @__PURE__ */ jsx("span", { className: "text-base font-bold text-gray-900", children: "Total" }),
+                    isAdmin && customTotalInput !== "" && /* @__PURE__ */ jsx(
+                      "button",
+                      {
+                        type: "button",
+                        onClick: () => setCustomTotalInput(""),
+                        className: "text-xs font-semibold text-gray-500 hover:text-gray-900 underline",
+                        children: "Reset"
+                      }
+                    )
+                  ] }),
+                  isAdmin && editingTotal ? /* @__PURE__ */ jsxs(
+                    "form",
+                    {
+                      onSubmit: (e) => {
+                        e.preventDefault();
+                        applyCustomTotal(totalDraftVal);
+                      },
+                      className: "flex items-center gap-1",
+                      children: [
+                        /* @__PURE__ */ jsx("span", { children: "₹" }),
+                        /* @__PURE__ */ jsx(
+                          "input",
+                          {
+                            type: "number",
+                            step: "any",
+                            min: "0",
+                            autoFocus: true,
+                            value: totalDraftVal,
+                            onFocus: (e) => e.currentTarget.select(),
+                            onChange: (e) => setTotalDraftVal(e.target.value),
+                            onBlur: () => applyCustomTotal(totalDraftVal),
+                            onKeyDown: (e) => {
+                              if (e.key === "Escape") setEditingTotal(false);
+                            },
+                            className: "w-28 px-2.5 py-1 text-xl font-black border-2 border-gray-900 rounded-xl text-right focus:outline-none tabular-nums"
+                          }
+                        )
+                      ]
+                    }
+                  ) : isAdmin && cart.length > 0 ? /* @__PURE__ */ jsxs(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => {
+                        setEditingTotal(true);
+                        setTotalDraftVal(String(total));
+                      },
+                      title: "Click to enter negotiated total price",
+                      className: "hover:underline decoration-dashed underline-offset-4 cursor-pointer tabular-nums",
+                      children: [
+                        "₹",
+                        total.toFixed(2)
+                      ]
+                    }
+                  ) : /* @__PURE__ */ jsxs("span", { className: "tabular-nums", children: [
+                    "₹",
+                    total.toFixed(2)
+                  ] })
+                ] }),
+                isAdmin && cart.length > 0 && marginViewMode === "details" && totalMarginInfo && /* @__PURE__ */ jsx("div", { className: `text-[11px] font-semibold flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl ${totalMarginInfo.badgeBg}`, children: totalMarginInfo.status === "unknown" ? /* @__PURE__ */ jsx("span", { children: "Total purchase price not set" }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+                  /* @__PURE__ */ jsxs("span", { children: [
+                    "Total Buy: ₹",
+                    totalPurchaseCost.toFixed(2)
+                  ] }),
+                  /* @__PURE__ */ jsxs("span", { children: [
+                    totalMarginInfo.profit >= 0 ? "Profit" : "Loss",
+                    ": ",
+                    totalMarginInfo.profit >= 0 ? "+" : "-",
+                    "₹",
+                    Math.abs(totalMarginInfo.profit).toFixed(2),
+                    " (",
+                    totalMarginInfo.pct >= 0 ? "+" : "",
+                    totalMarginInfo.pct.toFixed(1),
+                    "%)"
+                  ] })
+                ] }) })
               ] }),
               /* @__PURE__ */ jsxs(
                 "button",
                 {
                   disabled: cart.length === 0,
                   onClick: initiateCheckout,
-                  className: "w-full bg-black text-white p-4 rounded-xl font-bold text-lg hover:bg-gray-900 transition active:scale-95 shadow-xl shadow-gray-300 mt-4 uppercase tracking-wide disabled:opacity-50 disabled:cursor-not-allowed",
+                  className: "w-full bg-gray-900 text-white py-3.5 px-4 rounded-xl font-bold text-sm hover:bg-black transition-colors active:scale-[0.99] shadow-sm mt-2 disabled:opacity-50 disabled:cursor-not-allowed",
                   children: [
                     "Checkout (₹",
                     total,
@@ -11017,20 +13961,23 @@ function Dashboard() {
             "button",
             {
               onClick: () => setCartVisible(true),
-              className: "bg-black text-white rounded-full px-6 py-4 shadow-2xl flex items-center justify-center font-bold text-lg hover:bg-gray-900 active:scale-95 transition uppercase tracking-wide border border-gray-800",
+              className: "bg-gray-900 text-white rounded-full px-5 py-3.5 shadow-xl flex items-center justify-center gap-2 font-bold text-sm hover:bg-black active:scale-95 transition border border-gray-800",
               children: [
-                "🛒 View Cart (₹",
-                total,
-                ")"
+                /* @__PURE__ */ jsx("span", { children: "🛒 View Cart" }),
+                /* @__PURE__ */ jsxs("span", { className: "px-2 py-0.5 rounded-full bg-white/15 text-xs tabular-nums", children: [
+                  "₹",
+                  total
+                ] })
               ]
             }
           ) })
         ] }),
         variantProduct && (() => {
+          var _a, _b, _c;
           const uniqueColors = Array.from(
             new Map(variantProduct.skus.map((s) => [s.color_name, s])).values()
           );
-          const activeColor = selectedColor || uniqueColors[0]?.color_name;
+          const activeColor = selectedColor || ((_a = uniqueColors[0]) == null ? void 0 : _a.color_name);
           const sizesForColor = variantProduct.skus.filter((s) => s.color_name === activeColor);
           sizesForColor.length === 1 ? sizesForColor[0] : null;
           return /* @__PURE__ */ jsx(
@@ -11107,8 +14054,11 @@ function Dashboard() {
                           /* @__PURE__ */ jsx("span", { children: "Price" }),
                           /* @__PURE__ */ jsxs("span", { className: "font-bold text-black text-lg", children: [
                             "₹",
-                            sizesForColor[0]?.selling_price ?? "—",
-                            sizesForColor.some((s) => s.selling_price !== sizesForColor[0]?.selling_price) ? "+" : ""
+                            (_c = (_b = sizesForColor[0]) == null ? void 0 : _b.selling_price) != null ? _c : "—",
+                            sizesForColor.some((s) => {
+                              var _a2;
+                              return s.selling_price !== ((_a2 = sizesForColor[0]) == null ? void 0 : _a2.selling_price);
+                            }) ? "+" : ""
                           ] })
                         ] })
                       ] })
@@ -11191,7 +14141,47 @@ function Dashboard() {
               }
             )
           ] })
-        ] }) })
+        ] }) }),
+        uiPopup && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-[250] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4", onClick: () => setUiPopup(null), children: /* @__PURE__ */ jsx("div", { className: "bg-white rounded-2xl shadow-2xl max-w-sm w-full border border-gray-100 overflow-hidden animate-fade-in-up", onClick: (e) => e.stopPropagation(), children: /* @__PURE__ */ jsxs("div", { className: "p-6 text-center space-y-4", children: [
+          /* @__PURE__ */ jsx("div", { className: `w-12 h-12 rounded-2xl mx-auto flex items-center justify-center ${uiPopup.type === "success" ? "bg-emerald-50 text-emerald-600" : uiPopup.type === "error" ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-600"}`, children: uiPopup.type === "success" ? /* @__PURE__ */ jsx("svg", { className: "w-6 h-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M5 13l4 4L19 7" }) }) : uiPopup.type === "error" ? /* @__PURE__ */ jsx("svg", { className: "w-6 h-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M6 18L18 6M6 6l12 12" }) }) : /* @__PURE__ */ jsx("svg", { className: "w-6 h-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M12 9v2m0 4h.01M12 3a9 9 0 100 18 9 9 0 000-18z" }) }) }),
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-gray-900", children: uiPopup.title }),
+            /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-1", children: uiPopup.message })
+          ] }),
+          uiPopup.type === "success" && /* @__PURE__ */ jsxs("div", { className: "bg-gray-50/90 border border-gray-100 rounded-xl p-3.5 space-y-2 text-xs", children: [
+            uiPopup.orderNumber && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center", children: [
+              /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-semibold", children: "Order #" }),
+              /* @__PURE__ */ jsx("span", { className: "font-bold font-mono text-gray-900", children: uiPopup.orderNumber })
+            ] }),
+            uiPopup.totalAmount !== void 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center", children: [
+              /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-semibold", children: "Total Paid" }),
+              /* @__PURE__ */ jsxs("span", { className: "font-black text-emerald-600 tabular-nums", children: [
+                "₹",
+                uiPopup.totalAmount.toFixed(2)
+              ] })
+            ] }),
+            uiPopup.paymentMethod && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center", children: [
+              /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-semibold", children: "Payment Method" }),
+              /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: uiPopup.paymentMethod })
+            ] }),
+            uiPopup.changeDue !== void 0 && uiPopup.changeDue > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center pt-1.5 border-t border-gray-200/70", children: [
+              /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-semibold", children: "Change Due" }),
+              /* @__PURE__ */ jsxs("span", { className: "font-black text-blue-600 tabular-nums", children: [
+                "₹",
+                uiPopup.changeDue.toFixed(2)
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              onClick: () => setUiPopup(null),
+              className: "w-full py-2.5 px-4 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-sm transition-colors",
+              children: uiPopup.type === "success" ? "Done" : "OK"
+            }
+          )
+        ] }) }) })
       ]
     }
   );
@@ -11348,11 +14338,20 @@ const __vite_glob_0_20 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.de
   default: ReceiptBuilder
 }, Symbol.toStringTag, { value: "Module" }));
 function Returns() {
+  var _a;
+  const { user, isAdmin: isAdminProp } = usePage().props;
+  const isAdmin = Boolean(isAdminProp || (user == null ? void 0 : user.role) === "administrator" || (user == null ? void 0 : user.role) === "admin");
   const posBaseUrl = "/" + window.location.pathname.split("/")[1];
   const [searchQuery, setSearchQuery] = useState("");
   const [orders, setOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [returnQtys, setReturnQtys] = useState({});
+  const [returnPriceOverrides, setReturnPriceOverrides] = useState({});
+  const [editingReturnItemId, setEditingReturnItemId] = useState(null);
+  const [editingReturnPriceVal, setEditingReturnPriceVal] = useState("");
+  const [editingExchangeSkuId, setEditingExchangeSkuId] = useState(null);
+  const [editingExchangePriceVal, setEditingExchangePriceVal] = useState("");
+  const [marginViewMode, setMarginViewMode] = useState("badge");
   const [isSearching, setIsSearching] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
@@ -11365,17 +14364,83 @@ function Returns() {
   const [scanInput, setScanInput] = useState("");
   const [locationId, setLocationId] = useState("");
   const [locations, setLocations] = useState([]);
-  const [shiftStarted, setShiftStarted] = useState(false);
+  const [variantProduct, setVariantProduct] = useState(null);
+  const [selectedColor, setSelectedColor] = useState("");
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [cashAmount, setCashAmount] = useState("");
+  const [upiAmount, setUpiAmount] = useState("");
+  const [uiPopup, setUiPopup] = useState(null);
   useEffect(() => {
     const savedCatalog = localStorage.getItem("pos_catalog");
     const savedLocation = localStorage.getItem("pos_location_id") || localStorage.getItem("pos_location");
-    if (savedCatalog) setCatalog(JSON.parse(savedCatalog));
+    if (savedCatalog) {
+      try {
+        setCatalog(JSON.parse(savedCatalog));
+      } catch (e) {
+      }
+    }
     fetch(`${posBaseUrl}/api/locations`).then((res) => res.json()).then((data) => setLocations(data)).catch(console.error);
     if (savedLocation) {
       setLocationId(savedLocation);
-      setShiftStarted(true);
+      fetch(`${posBaseUrl}/api/catalog?location_id=${encodeURIComponent(savedLocation)}`).then((res) => res.json()).then((data) => {
+        if (data == null ? void 0 : data.catalog) {
+          setCatalog(data.catalog);
+          localStorage.setItem("pos_catalog", JSON.stringify(data.catalog));
+        }
+      }).catch(console.error);
     }
   }, []);
+  const getPurchasePriceForSku = (skuId, fallbackPrice) => {
+    var _a2;
+    if (!isAdmin) return 0;
+    if (typeof fallbackPrice === "number" && fallbackPrice > 0) return fallbackPrice;
+    for (const p of catalog) {
+      const matchedSku = (_a2 = p.skus) == null ? void 0 : _a2.find((s) => s.id === skuId);
+      if (matchedSku && typeof matchedSku.purchase_price === "number") {
+        return matchedSku.purchase_price;
+      }
+    }
+    return 0;
+  };
+  const getMarginInfo = (sellingAmount, purchaseAmount) => {
+    if (!purchaseAmount || purchaseAmount <= 0) {
+      return {
+        status: "unknown",
+        dotClass: "bg-gray-300",
+        badgeBg: "bg-gray-100 text-gray-600",
+        profit: 0,
+        pct: 0
+      };
+    }
+    const profit = sellingAmount - purchaseAmount;
+    const pct = profit / purchaseAmount * 100;
+    if (profit < 0) {
+      return {
+        status: "red",
+        dotClass: "bg-red-500",
+        badgeBg: "bg-rose-50 text-rose-700",
+        profit,
+        pct
+      };
+    }
+    if (pct <= 10) {
+      return {
+        status: "yellow",
+        dotClass: "bg-amber-400",
+        badgeBg: "bg-amber-50 text-amber-700",
+        profit,
+        pct
+      };
+    }
+    return {
+      status: "green",
+      dotClass: "bg-emerald-500",
+      badgeBg: "bg-emerald-50 text-emerald-700",
+      profit,
+      pct
+    };
+  };
   const handleSearch = async (e) => {
     if (e) e.preventDefault();
     if (!searchQuery.trim()) return;
@@ -11387,11 +14452,13 @@ function Returns() {
       setSelectedOrder(null);
       setShowMobileDetails(false);
       setReturnQtys({});
+      setReturnPriceOverrides({});
+      setEditingReturnItemId(null);
       setExchangeMode(true);
       setExchangeCart([]);
     } catch (error) {
       console.error(error);
-      alert("Error searching for orders.");
+      setUiPopup({ type: "error", title: "Search Failed", message: "Error searching for orders." });
     } finally {
       setIsSearching(false);
     }
@@ -11402,6 +14469,9 @@ function Returns() {
     setExchangeMode(true);
     setActiveMobileTab("returns");
     setExchangeCart([]);
+    setReturnPriceOverrides({});
+    setEditingReturnItemId(null);
+    setEditingExchangeSkuId(null);
     const initialQtys = {};
     order.items.forEach((item) => {
       initialQtys[item.id] = 0;
@@ -11413,20 +14483,53 @@ function Returns() {
       const current = prev[itemId] || 0;
       const next = current + delta;
       if (next < 0 || next > maxReturnable) return prev;
-      return { ...prev, [itemId]: next };
+      return __spreadProps(__spreadValues({}, prev), { [itemId]: next });
     });
   };
+  const updateReturnItemPrice = (itemId, rawVal) => {
+    if (!isAdmin) return;
+    const trimmed = rawVal.trim();
+    const parsed = trimmed === "" ? null : Number(trimmed);
+    setReturnPriceOverrides((prev) => {
+      const next = __spreadValues({}, prev);
+      if (parsed === null || isNaN(parsed) || parsed < 0) {
+        delete next[itemId];
+      } else {
+        next[itemId] = parsed;
+      }
+      return next;
+    });
+    setEditingReturnItemId(null);
+  };
+  const filteredCatalog = useMemo(() => {
+    const q = scanInput.trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter(
+      (product) => {
+        var _a2, _b;
+        return ((_a2 = product.name) == null ? void 0 : _a2.toLowerCase().includes(q)) || ((_b = product.skus) == null ? void 0 : _b.some(
+          (s) => {
+            var _a3, _b2;
+            return ((_a3 = s.barcode) == null ? void 0 : _a3.toLowerCase().includes(q)) || ((_b2 = s.short_code) == null ? void 0 : _b2.toLowerCase().includes(q));
+          }
+        ));
+      }
+    );
+  }, [catalog, scanInput]);
   const processScanCode = (code) => {
+    var _a2;
     let found = false;
     for (const product of catalog) {
-      const sku = product.skus?.find((s) => s.barcode === code.trim() || s.short_code === code.trim());
+      const sku = (_a2 = product.skus) == null ? void 0 : _a2.find((s) => s.barcode === code.trim() || s.short_code === code.trim());
       if (sku) {
         addToExchangeCart(product, sku);
         found = true;
         break;
       }
     }
-    if (!found) alert("Barcode not found in this location's catalog!");
+    if (!found) {
+      setUiPopup({ type: "info", title: "Barcode Not Found", message: "Barcode not found in this location's catalog!" });
+    }
   };
   const handleScan = (e) => {
     if (e.key === "Enter" && scanInput.trim() !== "") {
@@ -11436,15 +14539,18 @@ function Returns() {
   };
   const addToExchangeCart = (product, sku) => {
     setExchangeCart((prev) => {
+      var _a2;
       const existing = prev.find((item) => item.sku_id === sku.id);
       if (existing) {
-        return prev.map((item) => item.sku_id === sku.id ? { ...item, qty: item.qty + 1 } : item);
+        return prev.map((item) => item.sku_id === sku.id ? __spreadProps(__spreadValues({}, item), { qty: item.qty + 1 }) : item);
       }
       return [...prev, {
         sku_id: sku.id,
         product_id: product.id,
         name: product.name,
-        price: sku.selling_price,
+        original_price: Number(sku.selling_price),
+        price: Number(sku.selling_price),
+        purchase_price: isAdmin ? Number((_a2 = sku.purchase_price) != null ? _a2 : 0) : void 0,
         qty: 1,
         image: sku.image,
         color_name: sku.color_name,
@@ -11457,45 +14563,93 @@ function Returns() {
     if (newQty <= 0) {
       setExchangeCart((prev) => prev.filter((i) => i.sku_id !== sku_id));
     } else {
-      setExchangeCart((prev) => prev.map((i) => i.sku_id === sku_id ? { ...i, qty: newQty } : i));
+      setExchangeCart((prev) => prev.map((i) => i.sku_id === sku_id ? __spreadProps(__spreadValues({}, i), { qty: newQty }) : i));
     }
+  };
+  const updateExchangeItemPrice = (sku_id, rawVal) => {
+    if (!isAdmin) return;
+    const trimmed = rawVal.trim();
+    const parsed = trimmed === "" ? null : Number(trimmed);
+    setExchangeCart((prev) => prev.map((i) => {
+      var _a2;
+      if (i.sku_id !== sku_id) return i;
+      if (parsed === null || isNaN(parsed) || parsed < 0) {
+        return __spreadProps(__spreadValues({}, i), { price: (_a2 = i.original_price) != null ? _a2 : i.price });
+      }
+      return __spreadProps(__spreadValues({}, i), { price: parsed });
+    }));
+    setEditingExchangeSkuId(null);
   };
   const totalRefund = useMemo(() => {
     if (!selectedOrder) return 0;
     return selectedOrder.items.reduce((sum, item) => {
       const qty = returnQtys[item.id] || 0;
-      return sum + item.price * qty;
+      const unitPrice = isAdmin && returnPriceOverrides[item.id] !== void 0 ? returnPriceOverrides[item.id] : Number(item.price);
+      return sum + unitPrice * qty;
     }, 0);
-  }, [selectedOrder, returnQtys]);
+  }, [selectedOrder, returnQtys, returnPriceOverrides, isAdmin]);
   const exchangeTotal = useMemo(() => {
-    return exchangeCart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    return exchangeCart.reduce((sum, item) => sum + Number(item.price) * item.qty, 0);
   }, [exchangeCart]);
-  const balanceDue = exchangeTotal - totalRefund;
+  const exchangePurchaseCost = useMemo(() => {
+    if (!isAdmin) return 0;
+    return exchangeCart.reduce((sum, item) => {
+      const unitBuy = getPurchasePriceForSku(item.sku_id, item.purchase_price);
+      return sum + unitBuy * item.qty;
+    }, 0);
+  }, [exchangeCart, isAdmin, catalog]);
+  const exchangeMarginInfo = useMemo(() => {
+    if (!isAdmin || exchangeCart.length === 0) return null;
+    return getMarginInfo(exchangeTotal, exchangePurchaseCost);
+  }, [isAdmin, exchangeCart.length, exchangeTotal, exchangePurchaseCost]);
+  const selectedReturnCount = useMemo(
+    () => Object.values(returnQtys).reduce((sum, qty) => sum + (qty || 0), 0),
+    [returnQtys]
+  );
+  const effectiveExchangeTotal = exchangeMode ? exchangeTotal : 0;
+  const balanceDue = effectiveExchangeTotal - totalRefund;
+  const totalTendered = paymentMethod === "split" ? (typeof cashAmount === "number" ? cashAmount : 0) + (typeof upiAmount === "number" ? upiAmount : 0) : paymentMethod === "cash" ? typeof cashAmount === "number" ? cashAmount : 0 : balanceDue;
+  const changeDue = totalTendered >= balanceDue ? totalTendered - balanceDue : 0;
+  const canConfirmPayment = paymentMethod === "upi" || totalTendered >= balanceDue;
   const isOrderOld = useMemo(() => {
     if (!selectedOrder) return false;
     const orderDate = new Date(selectedOrder.created_at);
     const daysOld = ((/* @__PURE__ */ new Date()).getTime() - orderDate.getTime()) / (1e3 * 3600 * 24);
     return daysOld > 30;
   }, [selectedOrder]);
-  const processTransaction = async () => {
-    if (totalRefund <= 0 && exchangeTotal <= 0) return;
+  const submitRefundOrExchange = async (paymentPayload) => {
+    var _a2;
     if (!locationId) {
-      alert("No active POS location found. Please start a shift on the Dashboard first.");
+      setUiPopup({ type: "info", title: "Location Required", message: "No active POS location found. Please start a shift on the Dashboard first." });
       return;
     }
-    const itemsToReturn = Object.entries(returnQtys).filter(([_, qty]) => qty > 0).map(([id, qty]) => ({ id: parseInt(id), return_qty: qty }));
+    const itemsToReturn = Object.entries(returnQtys).filter(([_, qty]) => qty > 0).map(([id, qty]) => {
+      const numericId = parseInt(id);
+      const payloadItem = {
+        id: numericId,
+        return_qty: qty
+      };
+      if (isAdmin && returnPriceOverrides[numericId] !== void 0) {
+        payloadItem.custom_price = returnPriceOverrides[numericId];
+      }
+      return payloadItem;
+    });
     if (itemsToReturn.length === 0) {
-      alert("Please select at least one item to return/exchange.");
+      setUiPopup({ type: "info", title: "Select Items", message: "Please select at least one item to return or exchange." });
       return;
     }
-    const payload = {
+    if (exchangeMode && exchangeCart.length === 0) {
+      setUiPopup({ type: "info", title: "Add Exchange Items", message: "Please add at least one new item for exchange, or switch to Return Only." });
+      return;
+    }
+    const payload = __spreadValues({
       location_id: parseInt(locationId),
       items: itemsToReturn,
       exchange_items: exchangeMode ? exchangeCart : []
-    };
+    }, paymentPayload || {});
     setIsProcessing(true);
     try {
-      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+      const csrfToken = ((_a2 = document.querySelector('meta[name="csrf-token"]')) == null ? void 0 : _a2.getAttribute("content")) || "";
       const response = await fetch(`${posBaseUrl}/api/orders/${selectedOrder.id}/refund`, {
         method: "POST",
         headers: {
@@ -11506,22 +14660,49 @@ function Returns() {
       });
       const result = await response.json();
       if (response.ok) {
-        alert(`Success! Transaction Complete.
-
-Refunded/Credited: ₹${result.refunded_amount}${result.new_order_id ? `
-New Order #: EXC-${result.new_order_id}` : ""}`);
+        const collected = paymentPayload ? paymentPayload.amount_cash + paymentPayload.amount_upi : 0;
+        setShowPaymentModal(false);
+        setCashAmount("");
+        setUpiAmount("");
+        setPaymentMethod("cash");
+        setUiPopup({
+          type: "success",
+          title: exchangeMode ? "Exchange Complete" : "Refund Complete",
+          message: "The transaction has been recorded successfully.",
+          refundedAmount: result.refunded_amount,
+          newOrderId: result.new_order_id || null,
+          collectedAmount: collected > 0 ? collected : void 0
+        });
         handleSearch();
       } else {
-        alert(`Error: ${result.error || "Failed to process transaction"}`);
+        setUiPopup({ type: "error", title: "Transaction Error", message: result.error || "Failed to process transaction." });
       }
     } catch (error) {
       console.error(error);
-      alert("Network error processing transaction.");
+      setUiPopup({ type: "error", title: "Network Error", message: "Network error processing transaction." });
     } finally {
       setIsProcessing(false);
     }
   };
-  return /* @__PURE__ */ jsxs(PosLayout, { children: [
+  const handlePrimaryAction = () => {
+    if (selectedReturnCount === 0) {
+      setUiPopup({ type: "info", title: "Select Items", message: "Please select at least one item to return." });
+      return;
+    }
+    if (exchangeMode && exchangeCart.length === 0) {
+      setUiPopup({ type: "info", title: "Add Exchange Items", message: "Please add at least one new item for exchange, or switch to Return Only." });
+      return;
+    }
+    if (exchangeMode && balanceDue > 0) {
+      setPaymentMethod("cash");
+      setCashAmount("");
+      setUpiAmount("");
+      setShowPaymentModal(true);
+      return;
+    }
+    submitRefundOrExchange();
+  };
+  return /* @__PURE__ */ jsxs(PosLayout, { title: "POS Returns & Exchanges", children: [
     showCamera && /* @__PURE__ */ jsx(
       CameraScanner,
       {
@@ -11532,81 +14713,116 @@ New Order #: EXC-${result.new_order_id}` : ""}`);
         }
       }
     ),
-    /* @__PURE__ */ jsxs("div", { className: "flex flex-col lg:flex-row h-full w-full bg-gray-50 overflow-hidden", children: [
-      /* @__PURE__ */ jsxs("div", { className: `w-full lg:w-1/3 bg-white border-r border-gray-200 flex-col z-10 shadow-xl shadow-gray-200/50 ${selectedOrder && showMobileDetails ? "hidden lg:flex" : "flex"} h-full`, children: [
-        /* @__PURE__ */ jsxs("div", { className: "p-6 border-b border-gray-100 bg-gray-50", children: [
-          /* @__PURE__ */ jsx("h2", { className: "text-2xl font-bold uppercase tracking-widest text-black mb-6", children: "Order Lookup" }),
-          /* @__PURE__ */ jsxs("form", { onSubmit: handleSearch, className: "relative", children: [
+    /* @__PURE__ */ jsxs("div", { className: "flex flex-col lg:flex-row h-full min-h-0 w-full bg-gray-50 overflow-hidden", children: [
+      /* @__PURE__ */ jsxs("div", { className: `w-full lg:w-1/3 bg-white border-r border-gray-100 flex-col z-10 min-h-0 ${selectedOrder && showMobileDetails ? "hidden lg:flex" : "flex"} h-full`, children: [
+        /* @__PURE__ */ jsxs("div", { className: "p-5 border-b border-gray-100 bg-white", children: [
+          /* @__PURE__ */ jsx("h1", { className: "text-xl font-black tracking-tight text-gray-900", children: "Order Lookup" }),
+          /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-0.5 mb-4", children: "Search by order number or customer phone." }),
+          /* @__PURE__ */ jsxs("form", { onSubmit: handleSearch, className: "relative flex gap-2", children: [
+            /* @__PURE__ */ jsxs("div", { className: "relative flex-1", children: [
+              /* @__PURE__ */ jsx("svg", { className: "w-4 h-4 absolute left-3.5 top-3 text-gray-400", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" }) }),
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "text",
+                  value: searchQuery,
+                  onChange: (e) => setSearchQuery(e.target.value),
+                  placeholder: "Order # or Phone Number",
+                  className: "w-full pl-10 pr-4 py-2.5 bg-gray-50/70 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent",
+                  autoFocus: true
+                }
+              )
+            ] }),
             /* @__PURE__ */ jsx(
-              "input",
+              "button",
               {
-                type: "text",
-                value: searchQuery,
-                onChange: (e) => setSearchQuery(e.target.value),
-                placeholder: "Order # or Phone Number",
-                className: "w-full pl-12 pr-4 py-4 bg-white border-2 border-gray-200 rounded-xl focus:ring-0 focus:border-black transition-colors font-medium text-lg placeholder:font-normal shadow-sm",
-                autoFocus: true
+                type: "submit",
+                className: "px-4 py-2.5 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-bold transition-colors shadow-sm",
+                children: "Search"
               }
-            ),
-            /* @__PURE__ */ jsx("svg", { className: "w-6 h-6 absolute left-4 top-4 text-gray-400", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" }) }),
-            /* @__PURE__ */ jsx("button", { type: "submit", className: "hidden", children: "Search" })
+            )
           ] })
         ] }),
-        /* @__PURE__ */ jsx("div", { className: "flex-1 lg:overflow-y-auto p-4 space-y-3 pb-32 lg:pb-4 h-full", children: isSearching ? /* @__PURE__ */ jsx("div", { className: "text-center py-10 text-gray-500 font-bold uppercase tracking-widest text-sm", children: "Searching..." }) : orders.length === 0 ? /* @__PURE__ */ jsx("div", { className: "text-center py-10 text-gray-400 font-medium", children: "No orders found" }) : orders.map((order) => /* @__PURE__ */ jsxs(
-          "div",
-          {
-            onClick: () => selectOrder(order),
-            className: `p-4 rounded-xl cursor-pointer border transition-all ${selectedOrder?.id === order.id ? "border-black shadow-lg bg-black text-white" : "border-gray-200 bg-white hover:border-black"}`,
-            children: [
-              /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start mb-2", children: [
-                /* @__PURE__ */ jsx("span", { className: "font-bold tracking-wide", children: order.order_number }),
-                /* @__PURE__ */ jsxs("span", { className: `font-bold ${selectedOrder?.id === order.id ? "text-gray-300" : "text-gray-500"}`, children: [
-                  "₹",
-                  order.total_amount
+        /* @__PURE__ */ jsx("div", { className: "flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5 pb-28 lg:pb-4 bg-gray-50/70", children: isSearching ? /* @__PURE__ */ jsx("div", { className: "text-center py-12 text-gray-400 font-semibold text-xs uppercase tracking-wider", children: "Searching orders..." }) : orders.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "text-center py-16 text-gray-400 space-y-2", children: [
+          /* @__PURE__ */ jsx("svg", { className: "w-10 h-10 mx-auto opacity-30", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" }) }),
+          /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-500", children: "No orders found" })
+        ] }) : orders.map((order) => {
+          const isSelected = (selectedOrder == null ? void 0 : selectedOrder.id) === order.id;
+          return /* @__PURE__ */ jsxs(
+            "div",
+            {
+              onClick: () => selectOrder(order),
+              className: `p-4 rounded-2xl cursor-pointer border transition-all ${isSelected ? "border-gray-900 shadow-sm bg-gray-900 text-white" : "border-gray-100 bg-white shadow-sm hover:border-gray-300"}`,
+              children: [
+                /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start mb-1.5", children: [
+                  /* @__PURE__ */ jsx("span", { className: "font-bold font-mono text-sm tracking-tight", children: order.order_number }),
+                  /* @__PURE__ */ jsxs("span", { className: `font-black text-sm tabular-nums ${isSelected ? "text-white" : "text-gray-900"}`, children: [
+                    "₹",
+                    order.total_amount
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsxs("div", { className: `text-xs font-medium ${isSelected ? "text-gray-300" : "text-gray-600"}`, children: [
+                  order.customer_name || "Walk-in",
+                  " • ",
+                  order.customer_phone || "No Phone"
+                ] }),
+                /* @__PURE__ */ jsxs("div", { className: `text-[11px] mt-2 font-medium flex justify-between ${isSelected ? "text-gray-400" : "text-gray-400"}`, children: [
+                  /* @__PURE__ */ jsx("span", { children: new Date(order.created_at).toLocaleDateString() }),
+                  /* @__PURE__ */ jsx("span", { children: order.location_name || "Online Store" })
                 ] })
-              ] }),
-              /* @__PURE__ */ jsxs("div", { className: `text-sm ${selectedOrder?.id === order.id ? "text-gray-400" : "text-gray-500"}`, children: [
-                order.customer_name || "Walk-in",
-                " • ",
-                order.customer_phone || "No Phone"
-              ] }),
-              /* @__PURE__ */ jsxs("div", { className: `text-xs mt-2 font-medium flex justify-between ${selectedOrder?.id === order.id ? "text-gray-400" : "text-gray-400"}`, children: [
-                /* @__PURE__ */ jsx("span", { children: new Date(order.created_at).toLocaleDateString() }),
-                /* @__PURE__ */ jsx("span", { children: order.location_name || "Online Store" })
-              ] })
-            ]
-          },
-          order.id
-        )) })
+              ]
+            },
+            order.id
+          );
+        }) })
       ] }),
-      /* @__PURE__ */ jsx("div", { className: `w-full lg:w-2/3 flex-col bg-gray-50 relative overflow-hidden h-full ${selectedOrder && showMobileDetails ? "flex" : "hidden lg:flex"}`, children: !selectedOrder ? /* @__PURE__ */ jsxs("div", { className: "flex-1 flex flex-col items-center justify-center text-gray-400", children: [
-        /* @__PURE__ */ jsx("span", { className: "text-6xl mb-4 opacity-50", children: "🔄" }),
-        /* @__PURE__ */ jsx("p", { className: "text-lg font-bold uppercase tracking-widest text-gray-400", children: "Select an order to begin" })
+      /* @__PURE__ */ jsx("div", { className: `w-full lg:w-2/3 flex-col bg-gray-50 relative overflow-hidden h-full min-h-0 ${selectedOrder && showMobileDetails ? "flex" : "hidden lg:flex"}`, children: !selectedOrder ? /* @__PURE__ */ jsxs("div", { className: "flex-1 flex flex-col items-center justify-center text-gray-400 space-y-2", children: [
+        /* @__PURE__ */ jsx("svg", { className: "w-12 h-12 opacity-30", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" }) }),
+        /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-500", children: "Select an order to begin a return or exchange" })
       ] }) : /* @__PURE__ */ jsxs(Fragment, { children: [
-        /* @__PURE__ */ jsxs("div", { className: "shrink-0 p-4 lg:p-6 bg-white border-b border-gray-200 shadow-sm flex flex-col z-10", children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start lg:items-center w-full", children: [
-            /* @__PURE__ */ jsxs("div", { className: "flex-1", children: [
-              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 lg:gap-3 mb-1", children: [
-                /* @__PURE__ */ jsx("button", { onClick: () => setShowMobileDetails(false), className: "lg:hidden p-1 -ml-1 text-gray-500 hover:text-black", children: /* @__PURE__ */ jsx("svg", { className: "w-6 h-6", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M15 19l-7-7 7-7" }) }) }),
-                /* @__PURE__ */ jsx("h3", { className: "text-lg lg:text-2xl font-bold uppercase text-black truncate", children: selectedOrder.order_number }),
-                isOrderOld && /* @__PURE__ */ jsx("span", { className: "hidden sm:inline-block bg-red-100 text-red-700 text-xs font-bold px-2 py-1 rounded uppercase tracking-wider", children: "Past 30 Days" })
+        /* @__PURE__ */ jsxs("div", { className: "shrink-0 px-4 py-3.5 lg:px-6 lg:py-4 bg-white border-b border-gray-100 flex flex-col z-10", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center w-full gap-3", children: [
+            /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0", children: [
+              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 lg:gap-3", children: [
+                /* @__PURE__ */ jsx("button", { onClick: () => setShowMobileDetails(false), className: "lg:hidden p-1.5 -ml-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100", children: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M15 19l-7-7 7-7" }) }) }),
+                /* @__PURE__ */ jsx("h3", { className: "text-lg lg:text-xl font-black font-mono tracking-tight text-gray-900 truncate", children: selectedOrder.order_number }),
+                isOrderOld && /* @__PURE__ */ jsx("span", { className: "hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800", children: "Past 30 Days" })
               ] }),
-              /* @__PURE__ */ jsxs("p", { className: "text-gray-500 font-medium text-xs lg:text-sm pl-8 lg:pl-0", children: [
+              /* @__PURE__ */ jsxs("p", { className: "text-gray-500 font-medium text-xs mt-0.5 pl-8 lg:pl-0 tabular-nums", children: [
                 "Paid: ₹",
                 selectedOrder.total_amount,
-                selectedOrder.discount_amount > 0 && ` (-₹${selectedOrder.discount_amount})`
+                selectedOrder.discount_amount > 0 && ` (Discount: -₹${selectedOrder.discount_amount})`
               ] })
             ] }),
-            /* @__PURE__ */ jsxs("div", { className: "flex gap-1.5 lg:gap-2 ml-2 shrink-0", children: [
-              /* @__PURE__ */ jsxs(
+            /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 shrink-0", children: [
+              isAdmin && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 mr-1", children: [
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => setMarginViewMode((prev) => prev === "badge" ? "none" : "badge"),
+                    title: "Show Margin Color Badges",
+                    "aria-label": "Show Margin Color Badges",
+                    className: `w-6 h-6 rounded-full bg-emerald-500 border-2 transition cursor-pointer ${marginViewMode === "badge" ? "border-emerald-900 ring-2 ring-emerald-200 scale-110" : "border-emerald-200 opacity-70 hover:opacity-100"}`
+                  }
+                ),
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => setMarginViewMode((prev) => prev === "details" ? "none" : "details"),
+                    title: "Show Purchase Value, % & Profit/Loss",
+                    "aria-label": "Show Purchase Value, % & Profit/Loss",
+                    className: `w-6 h-6 rounded-full bg-blue-600 border-2 transition cursor-pointer ${marginViewMode === "details" ? "border-blue-950 ring-2 ring-blue-200 scale-110" : "border-blue-200 opacity-70 hover:opacity-100"}`
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsx(
                 "button",
                 {
                   onClick: () => setExchangeMode(true),
-                  className: `px-3 lg:px-4 py-2 rounded-lg font-bold transition flex items-center gap-1 lg:gap-2 ${exchangeMode ? "bg-blue-600 text-white shadow-md" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`,
-                  children: [
-                    /* @__PURE__ */ jsx("span", { className: "text-sm", children: "EXC" }),
-                    /* @__PURE__ */ jsx("span", { className: "hidden lg:inline text-sm", children: "🛍️" })
-                  ]
+                  className: `px-3.5 py-2 rounded-xl text-xs font-bold transition-colors border ${exchangeMode ? "bg-blue-600 text-white border-blue-600 shadow-sm" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"}`,
+                  children: "Exchange"
                 }
               ),
               /* @__PURE__ */ jsx(
@@ -11616,18 +14832,18 @@ New Order #: EXC-${result.new_order_id}` : ""}`);
                     setExchangeMode(false);
                     setActiveMobileTab("returns");
                   },
-                  className: `px-3 lg:px-4 py-2 rounded-lg font-bold transition ${!exchangeMode ? "bg-black text-white shadow-md" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`,
-                  children: /* @__PURE__ */ jsx("span", { className: "text-sm", children: "RET" })
+                  className: `px-3.5 py-2 rounded-xl text-xs font-bold transition-colors border ${!exchangeMode ? "bg-gray-900 text-white border-gray-900 shadow-sm" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"}`,
+                  children: "Return Only"
                 }
               )
             ] })
           ] }),
-          exchangeMode && /* @__PURE__ */ jsxs("div", { className: "flex lg:hidden mt-4 bg-gray-100 p-1 rounded-xl shadow-inner gap-1", children: [
+          exchangeMode && /* @__PURE__ */ jsxs("div", { className: "flex lg:hidden mt-3 bg-gray-100 p-1 rounded-xl gap-1", children: [
             /* @__PURE__ */ jsx(
               "button",
               {
                 onClick: () => setActiveMobileTab("returns"),
-                className: `flex-1 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider transition ${activeMobileTab === "returns" ? "bg-white shadow text-black" : "text-gray-500 hover:text-gray-900"}`,
+                className: `flex-1 py-2 rounded-lg font-bold text-xs transition ${activeMobileTab === "returns" ? "bg-white shadow-sm text-gray-900" : "text-gray-500 hover:text-gray-900"}`,
                 children: "Returning Items (Credit)"
               }
             ),
@@ -11635,182 +14851,709 @@ New Order #: EXC-${result.new_order_id}` : ""}`);
               "button",
               {
                 onClick: () => {
-                  let currentTotalRefund = 0;
-                  selectedOrder.items.forEach((item) => {
-                    const qty = returnQtys[item.id] || 0;
-                    currentTotalRefund += qty * item.price;
-                  });
-                  if (currentTotalRefund <= 0) {
-                    alert("Please select at least one item to return before adding new items.");
+                  if (totalRefund <= 0) {
+                    setUiPopup({ type: "info", title: "Select Returning Item", message: "Please select at least one item to return before adding new items." });
                     return;
                   }
                   setActiveMobileTab("new");
                 },
-                className: `flex-1 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider transition ${activeMobileTab === "new" ? "bg-white shadow text-black" : "text-gray-500 hover:text-gray-900"}`,
+                className: `flex-1 py-2 rounded-lg font-bold text-xs transition ${activeMobileTab === "new" ? "bg-white shadow-sm text-gray-900" : "text-gray-500 hover:text-gray-900"}`,
                 children: "New Items (Debit)"
               }
             )
           ] })
         ] }),
-        /* @__PURE__ */ jsxs("div", { className: "flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden", children: [
-          /* @__PURE__ */ jsxs("div", { className: `${activeMobileTab === "returns" || !exchangeMode ? "flex" : "hidden"} lg:flex flex-none lg:flex-1 flex-col lg:overflow-y-auto ${exchangeMode ? "border-b lg:border-b-0 lg:border-r border-gray-200" : ""}`, children: [
-            /* @__PURE__ */ jsx("div", { className: "p-4 bg-gray-100 border-b border-gray-200 sticky top-0 z-10", children: /* @__PURE__ */ jsx("h4", { className: "font-bold text-gray-700 uppercase tracking-widest text-xs", children: "Returning Items (Credit)" }) }),
-            /* @__PURE__ */ jsx("div", { className: "p-4 space-y-3", children: selectedOrder.items.map((item) => {
+        /* @__PURE__ */ jsxs("div", { className: "flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden", children: [
+          /* @__PURE__ */ jsxs("div", { className: `${activeMobileTab === "returns" || !exchangeMode ? "flex" : "hidden"} lg:flex flex-none lg:flex-1 flex-col min-h-0 lg:overflow-y-auto ${exchangeMode ? "border-b lg:border-b-0 lg:border-r border-gray-100" : ""}`, children: [
+            /* @__PURE__ */ jsxs("div", { className: "px-4 py-3 bg-gray-50/90 border-b border-gray-100 sticky top-0 z-10 flex items-center justify-between", children: [
+              /* @__PURE__ */ jsx("h4", { className: "font-bold text-gray-500 uppercase tracking-wider text-[11px]", children: "Returning Items (Credit)" }),
+              isAdmin && /* @__PURE__ */ jsx("span", { className: "text-[10px] font-semibold text-gray-400", children: "Tap price to adjust" })
+            ] }),
+            /* @__PURE__ */ jsx("div", { className: "p-4 space-y-2.5", children: selectedOrder.items.map((item) => {
               const maxReturnable = item.quantity - (item.returned_quantity || 0);
               const currentReturnQty = returnQtys[item.id] || 0;
               const isFullyReturned = maxReturnable === 0;
-              return /* @__PURE__ */ jsxs("div", { className: `bg-white p-4 rounded-xl shadow-sm border ${isFullyReturned ? "border-gray-100 opacity-50" : "border-gray-200"}`, children: [
-                /* @__PURE__ */ jsxs("div", { className: "flex gap-3 mb-2", children: [
+              const effectivePrice = isAdmin && returnPriceOverrides[item.id] !== void 0 ? returnPriceOverrides[item.id] : Number(item.price);
+              const isPriceOverridden = isAdmin && returnPriceOverrides[item.id] !== void 0;
+              const isEditingThis = isAdmin && editingReturnItemId === item.id;
+              const unitPurchasePrice = isAdmin ? getPurchasePriceForSku(item.sku_id, item.purchase_price) : 0;
+              const itemMargin = isAdmin ? getMarginInfo(effectivePrice, unitPurchasePrice) : null;
+              return /* @__PURE__ */ jsxs("div", { className: `bg-white p-3.5 rounded-2xl shadow-sm border ${isFullyReturned ? "border-gray-100 opacity-50" : "border-gray-100"}`, children: [
+                /* @__PURE__ */ jsxs("div", { className: "flex gap-3 mb-2.5", children: [
                   item.image_url ? /* @__PURE__ */ jsx(
                     "img",
                     {
                       src: item.image_url,
                       onClick: () => setImageModal({ isOpen: true, title: item.product_name, images: item.gallery || [item.image_url] }),
-                      className: "w-16 h-16 object-cover rounded-lg border border-gray-200 cursor-pointer hover:opacity-80 transition"
+                      className: "w-14 h-14 object-cover rounded-xl border border-gray-100 cursor-pointer hover:opacity-80 transition shrink-0"
                     }
-                  ) : /* @__PURE__ */ jsx("div", { className: "w-16 h-16 bg-gray-100 rounded-lg flex-shrink-0 border border-gray-200" }),
-                  /* @__PURE__ */ jsx("div", { className: "flex-1", children: /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start", children: [
-                    /* @__PURE__ */ jsxs("div", { className: "flex flex-col", children: [
-                      /* @__PURE__ */ jsx("h5", { className: "font-bold text-gray-900", children: item.product_name }),
-                      item.variant_name && /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 font-medium mt-0.5", children: item.variant_name })
+                  ) : /* @__PURE__ */ jsx("div", { className: "w-14 h-14 bg-gray-50 rounded-xl flex-shrink-0 border border-gray-100" }),
+                  /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0", children: [
+                    /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start gap-2", children: [
+                      /* @__PURE__ */ jsxs("div", { className: "min-w-0", children: [
+                        /* @__PURE__ */ jsx("h5", { className: "text-sm font-bold text-gray-900 truncate", children: item.product_name }),
+                        /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap gap-1.5 mt-1", children: [
+                          item.color_name && item.color_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: item.color_name }),
+                          item.size_name && item.size_name !== "Default" && /* @__PURE__ */ jsxs("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: [
+                            "Size: ",
+                            item.size_name
+                          ] }),
+                          !item.color_name && !item.size_name && item.variant_name && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold", children: item.variant_name })
+                        ] })
+                      ] }),
+                      /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 shrink-0", children: [
+                        isAdmin && marginViewMode !== "none" && itemMargin && unitPurchasePrice > 0 && /* @__PURE__ */ jsx(
+                          "span",
+                          {
+                            className: `w-2.5 h-2.5 rounded-full shrink-0 ${itemMargin.dotClass}`,
+                            title: `Margin: ${itemMargin.pct.toFixed(1)}%`
+                          }
+                        ),
+                        isEditingThis ? /* @__PURE__ */ jsxs(
+                          "form",
+                          {
+                            onSubmit: (e) => {
+                              e.preventDefault();
+                              updateReturnItemPrice(item.id, editingReturnPriceVal);
+                            },
+                            className: "flex items-center gap-1",
+                            children: [
+                              /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-700", children: "₹" }),
+                              /* @__PURE__ */ jsx(
+                                "input",
+                                {
+                                  type: "number",
+                                  step: "any",
+                                  min: "0",
+                                  autoFocus: true,
+                                  value: editingReturnPriceVal,
+                                  onFocus: (e) => e.currentTarget.select(),
+                                  onChange: (e) => setEditingReturnPriceVal(e.target.value),
+                                  onBlur: () => updateReturnItemPrice(item.id, editingReturnPriceVal),
+                                  onKeyDown: (e) => {
+                                    if (e.key === "Escape") setEditingReturnItemId(null);
+                                  },
+                                  className: "w-20 px-2 py-0.5 text-sm font-bold border border-gray-900 rounded-lg text-right focus:outline-none tabular-nums"
+                                }
+                              )
+                            ]
+                          }
+                        ) : isAdmin && !isFullyReturned ? /* @__PURE__ */ jsxs(
+                          "button",
+                          {
+                            type: "button",
+                            onClick: () => {
+                              setEditingReturnItemId(item.id);
+                              setEditingReturnPriceVal(String(effectivePrice));
+                            },
+                            title: "Click to edit return credit price",
+                            className: "font-black text-sm text-gray-900 hover:underline decoration-dashed underline-offset-4 cursor-pointer tabular-nums",
+                            children: [
+                              "₹",
+                              effectivePrice
+                            ]
+                          }
+                        ) : /* @__PURE__ */ jsxs("span", { className: "font-black text-sm text-gray-900 tabular-nums", children: [
+                          "₹",
+                          effectivePrice
+                        ] })
+                      ] })
                     ] }),
-                    /* @__PURE__ */ jsxs("span", { className: "font-bold text-gray-900", children: [
+                    isPriceOverridden && /* @__PURE__ */ jsxs("p", { className: "text-[11px] text-gray-400 text-right line-through tabular-nums", children: [
                       "₹",
                       item.price
                     ] })
-                  ] }) })
+                  ] })
                 ] }),
-                /* @__PURE__ */ jsx("div", { className: "text-xs text-gray-500 mb-3 flex justify-between", children: /* @__PURE__ */ jsxs("span", { children: [
+                isAdmin && marginViewMode === "details" && itemMargin && unitPurchasePrice > 0 && /* @__PURE__ */ jsxs("div", { className: `text-[11px] font-semibold flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 rounded-lg mb-2.5 ${itemMargin.badgeBg}`, children: [
+                  /* @__PURE__ */ jsxs("span", { children: [
+                    "Buy: ₹",
+                    unitPurchasePrice.toFixed(2)
+                  ] }),
+                  /* @__PURE__ */ jsxs("span", { children: [
+                    itemMargin.profit >= 0 ? "Profit" : "Loss",
+                    ": ",
+                    itemMargin.profit >= 0 ? "+" : "-",
+                    "₹",
+                    Math.abs(itemMargin.profit).toFixed(2),
+                    " (",
+                    itemMargin.pct >= 0 ? "+" : "",
+                    itemMargin.pct.toFixed(1),
+                    "%)"
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsx("div", { className: "text-xs text-gray-500 mb-2.5 flex justify-between", children: /* @__PURE__ */ jsxs("span", { children: [
                   "Bought: ",
                   item.quantity,
-                  " | Already Returned: ",
+                  " · Returned: ",
                   item.returned_quantity || 0
                 ] }) }),
-                isFullyReturned ? /* @__PURE__ */ jsxs("div", { className: "text-center text-xs font-bold uppercase tracking-widest text-gray-400 bg-gray-50 py-2 rounded-lg", children: [
+                isFullyReturned ? /* @__PURE__ */ jsxs("div", { className: "text-center text-[11px] font-bold uppercase tracking-wider text-gray-400 bg-gray-50 py-2 rounded-xl", children: [
                   "Fully ",
                   selectedOrder.status === "exchanged" || selectedOrder.status === "partially returned" ? "Exchanged" : "Returned"
-                ] }) : /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-                  /* @__PURE__ */ jsx("span", { className: "text-sm font-medium text-gray-500", children: "Return Qty:" }),
-                  /* @__PURE__ */ jsxs("div", { className: "flex items-center space-x-3 bg-gray-50 rounded-lg p-1 border border-gray-200", children: [
-                    /* @__PURE__ */ jsx("button", { onClick: () => updateReturnQty(item.id, -1, maxReturnable), className: "w-8 h-8 bg-white rounded shadow-sm flex items-center justify-center font-bold text-gray-700 active:scale-95 transition", children: "-" }),
-                    /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900 w-4 text-center", children: currentReturnQty }),
-                    /* @__PURE__ */ jsx("button", { onClick: () => updateReturnQty(item.id, 1, maxReturnable), className: "w-8 h-8 bg-white rounded shadow-sm flex items-center justify-center font-bold text-gray-700 active:scale-95 transition", children: "+" })
+                ] }) : /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between pt-2 border-t border-gray-100", children: [
+                  /* @__PURE__ */ jsx("span", { className: "text-xs font-semibold text-gray-500", children: "Return Qty" }),
+                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 bg-gray-50 rounded-xl p-0.5 border border-gray-200", children: [
+                    /* @__PURE__ */ jsx("button", { onClick: () => updateReturnQty(item.id, -1, maxReturnable), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 active:scale-95 transition text-sm", children: "-" }),
+                    /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900 w-5 text-center text-xs tabular-nums", children: currentReturnQty }),
+                    /* @__PURE__ */ jsx("button", { onClick: () => updateReturnQty(item.id, 1, maxReturnable), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 active:scale-95 transition text-sm", children: "+" })
                   ] })
                 ] })
               ] }, item.id);
             }) })
           ] }),
-          exchangeMode && /* @__PURE__ */ jsxs("div", { className: `${activeMobileTab === "new" ? "flex" : "hidden"} lg:flex flex-none lg:flex-1 flex-col bg-white lg:overflow-hidden shadow-[-4px_0_15px_rgba(0,0,0,0.03)]`, children: [
-            /* @__PURE__ */ jsx("div", { className: "p-4 bg-blue-50 border-b border-blue-100 sticky top-0 z-10", children: /* @__PURE__ */ jsxs("h4", { className: "font-bold text-blue-800 uppercase tracking-widest text-xs flex justify-between", children: [
-              /* @__PURE__ */ jsx("span", { children: "New Items (Debit)" }),
-              /* @__PURE__ */ jsxs("span", { className: "bg-blue-200 text-blue-900 px-2 py-0.5 rounded", children: [
-                "Store: ",
-                locations?.find((l) => l.id == locationId)?.name || locationId
-              ] })
-            ] }) }),
-            /* @__PURE__ */ jsxs("div", { className: "p-4 border-b border-gray-100 flex gap-2", children: [
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  type: "text",
-                  placeholder: "Scan barcode or press Enter...",
-                  value: scanInput,
-                  onChange: (e) => setScanInput(e.target.value),
-                  onKeyDown: handleScan,
-                  className: "flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-black focus:border-black transition-colors font-medium",
-                  autoFocus: true
-                }
-              ),
-              /* @__PURE__ */ jsx(
+          exchangeMode && /* @__PURE__ */ jsxs("div", { className: `${activeMobileTab === "new" ? "flex" : "hidden"} lg:flex flex-none lg:flex-1 flex-col min-h-0 bg-white lg:overflow-hidden`, children: [
+            /* @__PURE__ */ jsxs("div", { className: "px-4 py-3 bg-blue-50/80 border-b border-blue-100 sticky top-0 z-10 flex items-center justify-between gap-2", children: [
+              /* @__PURE__ */ jsx("h4", { className: "font-bold text-blue-800 uppercase tracking-wider text-[11px]", children: "New Items (Debit)" }),
+              /* @__PURE__ */ jsx("span", { className: "inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800", children: ((_a = locations == null ? void 0 : locations.find((l) => l.id == locationId)) == null ? void 0 : _a.name) || locationId || "No Store" })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { className: "p-3.5 border-b border-gray-100 flex gap-2 bg-white", children: [
+              /* @__PURE__ */ jsxs("div", { className: "relative flex-1", children: [
+                /* @__PURE__ */ jsx("svg", { className: "w-4 h-4 absolute left-3 top-3 text-gray-400", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" }) }),
+                /* @__PURE__ */ jsx(
+                  "input",
+                  {
+                    type: "text",
+                    placeholder: "Scan barcode or search items...",
+                    value: scanInput,
+                    onChange: (e) => setScanInput(e.target.value),
+                    onKeyDown: handleScan,
+                    className: "w-full pl-9 pr-3 py-2 bg-gray-50/70 focus:bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent",
+                    autoFocus: true
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsxs(
                 "button",
                 {
                   type: "button",
                   onClick: () => setShowCamera(true),
-                  className: "px-4 py-3 bg-black hover:bg-gray-800 text-white font-bold rounded-lg transition border border-gray-800 whitespace-nowrap text-sm shadow-sm flex items-center gap-2",
+                  className: "px-3.5 py-2 bg-gray-900 hover:bg-black text-white font-bold rounded-xl transition-colors text-xs shadow-sm flex items-center gap-1.5 shrink-0",
                   title: "Scan with camera",
-                  children: /* @__PURE__ */ jsxs("svg", { xmlns: "http://www.w3.org/2000/svg", className: "w-5 h-5", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: [
-                    /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" }),
-                    /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M15 13a3 3 0 11-6 0 3 3 0 016 0z" })
-                  ] })
+                  children: [
+                    /* @__PURE__ */ jsxs("svg", { xmlns: "http://www.w3.org/2000/svg", className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2, children: [
+                      /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" }),
+                      /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M15 13a3 3 0 11-6 0 3 3 0 016 0z" })
+                    ] }),
+                    /* @__PURE__ */ jsx("span", { className: "hidden sm:inline", children: "Scan" })
+                  ]
                 }
               )
             ] }),
-            /* @__PURE__ */ jsx("div", { className: "flex-1 overflow-y-auto p-4 space-y-3", children: exchangeCart.length === 0 ? /* @__PURE__ */ jsx("div", { className: "h-full flex items-center justify-center text-gray-400 text-sm font-medium", children: "Scan items to add to exchange cart" }) : exchangeCart.map((item) => /* @__PURE__ */ jsxs("div", { className: "bg-white p-4 rounded-xl shadow-sm border border-gray-200", children: [
-              /* @__PURE__ */ jsxs("div", { className: "flex gap-3 mb-3", children: [
-                item.image ? /* @__PURE__ */ jsx(
-                  "img",
-                  {
-                    src: item.image,
-                    onClick: () => setImageModal({ isOpen: true, title: item.name, images: item.gallery || [item.image] }),
-                    className: "w-16 h-16 object-cover rounded-lg border border-gray-200 cursor-pointer hover:opacity-80 transition"
-                  }
-                ) : /* @__PURE__ */ jsx("div", { className: "w-16 h-16 bg-gray-100 rounded-lg flex-shrink-0 border border-gray-200" }),
-                /* @__PURE__ */ jsx("div", { className: "flex-1", children: /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex flex-col", children: [
-                    /* @__PURE__ */ jsx("h5", { className: "font-bold text-gray-900 line-clamp-2 pr-2", children: item.name }),
-                    (item.color_name || item.size_name) && (item.color_name !== "Default" || item.size_name !== "Default") && /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 font-medium mt-0.5", children: [item.color_name !== "Default" ? item.color_name : null, item.size_name !== "Default" ? item.size_name : null].filter(Boolean).join(" / ") })
-                  ] }),
-                  /* @__PURE__ */ jsxs("span", { className: "font-bold text-gray-900 whitespace-nowrap", children: [
-                    "₹",
-                    item.price
-                  ] })
-                ] }) })
+            /* @__PURE__ */ jsxs("div", { className: "flex-1 min-h-0 overflow-y-auto p-4 space-y-4 bg-gray-50/70", children: [
+              exchangeCart.length > 0 && /* @__PURE__ */ jsxs("div", { className: "space-y-2.5", children: [
+                /* @__PURE__ */ jsxs("p", { className: "text-[11px] font-bold uppercase tracking-wider text-gray-500", children: [
+                  "Selected Exchange Items (",
+                  exchangeCart.reduce((s, i) => s + i.qty, 0),
+                  ")"
+                ] }),
+                exchangeCart.map((item) => {
+                  const unitPurchase = isAdmin ? getPurchasePriceForSku(item.sku_id, item.purchase_price) : 0;
+                  const itemLinePurchase = unitPurchase * item.qty;
+                  const itemLineProfit = Number(item.price) * item.qty - itemLinePurchase;
+                  const itemMargin = isAdmin ? getMarginInfo(Number(item.price), unitPurchase) : null;
+                  const isEditingThis = isAdmin && editingExchangeSkuId === item.sku_id;
+                  return /* @__PURE__ */ jsxs("div", { className: "bg-white p-3.5 rounded-2xl shadow-sm border border-blue-100 space-y-2", children: [
+                    /* @__PURE__ */ jsxs("div", { className: "flex gap-3", children: [
+                      item.image ? /* @__PURE__ */ jsx(
+                        "img",
+                        {
+                          src: item.image,
+                          onClick: () => setImageModal({ isOpen: true, title: item.name, images: item.gallery || [item.image] }),
+                          className: "w-12 h-12 object-cover rounded-xl border border-gray-100 cursor-pointer hover:opacity-80 transition shrink-0"
+                        }
+                      ) : /* @__PURE__ */ jsx("div", { className: "w-12 h-12 bg-gray-50 rounded-xl flex-shrink-0 border border-gray-100" }),
+                      /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0", children: [
+                        /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start gap-2", children: [
+                          /* @__PURE__ */ jsxs("div", { className: "min-w-0", children: [
+                            /* @__PURE__ */ jsx("h5", { className: "text-sm font-bold text-gray-900 truncate", children: item.name }),
+                            /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap gap-1.5 mt-1", children: [
+                              item.color_name && item.color_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: item.color_name }),
+                              item.size_name && item.size_name !== "Default" && /* @__PURE__ */ jsxs("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: [
+                                "Size: ",
+                                item.size_name
+                              ] })
+                            ] })
+                          ] }),
+                          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 shrink-0", children: [
+                            isAdmin && marginViewMode !== "none" && itemMargin && /* @__PURE__ */ jsx(
+                              "span",
+                              {
+                                className: `w-2.5 h-2.5 rounded-full shrink-0 ${itemMargin.dotClass}`,
+                                title: itemMargin.status === "unknown" ? "Purchase price not set" : `Margin: ${itemMargin.pct.toFixed(1)}%`
+                              }
+                            ),
+                            isEditingThis ? /* @__PURE__ */ jsxs(
+                              "form",
+                              {
+                                onSubmit: (e) => {
+                                  e.preventDefault();
+                                  updateExchangeItemPrice(item.sku_id, editingExchangePriceVal);
+                                },
+                                className: "flex items-center gap-1",
+                                children: [
+                                  /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-700", children: "₹" }),
+                                  /* @__PURE__ */ jsx(
+                                    "input",
+                                    {
+                                      type: "number",
+                                      step: "any",
+                                      min: "0",
+                                      autoFocus: true,
+                                      value: editingExchangePriceVal,
+                                      onFocus: (e) => e.currentTarget.select(),
+                                      onChange: (e) => setEditingExchangePriceVal(e.target.value),
+                                      onBlur: () => updateExchangeItemPrice(item.sku_id, editingExchangePriceVal),
+                                      onKeyDown: (e) => {
+                                        if (e.key === "Escape") setEditingExchangeSkuId(null);
+                                      },
+                                      className: "w-20 px-2 py-0.5 text-sm font-bold border border-gray-900 rounded-lg text-right focus:outline-none tabular-nums"
+                                    }
+                                  )
+                                ]
+                              }
+                            ) : isAdmin ? /* @__PURE__ */ jsxs(
+                              "button",
+                              {
+                                type: "button",
+                                onClick: () => {
+                                  setEditingExchangeSkuId(item.sku_id);
+                                  setEditingExchangePriceVal(String(item.price));
+                                },
+                                title: "Click to set custom price",
+                                className: "font-black text-sm text-gray-900 hover:underline decoration-dashed underline-offset-4 cursor-pointer tabular-nums",
+                                children: [
+                                  "₹",
+                                  item.price
+                                ]
+                              }
+                            ) : /* @__PURE__ */ jsxs("span", { className: "font-black text-sm text-gray-900 tabular-nums", children: [
+                              "₹",
+                              item.price
+                            ] })
+                          ] })
+                        ] }),
+                        item.original_price && Number(item.price) < Number(item.original_price) && /* @__PURE__ */ jsxs("p", { className: "text-[11px] text-gray-400 text-right line-through tabular-nums", children: [
+                          "₹",
+                          item.original_price
+                        ] })
+                      ] })
+                    ] }),
+                    isAdmin && marginViewMode === "details" && itemMargin && /* @__PURE__ */ jsx("div", { className: `text-[11px] font-semibold flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 rounded-lg ${itemMargin.badgeBg}`, children: itemMargin.status === "unknown" ? /* @__PURE__ */ jsx("span", { children: "Purchase price not set" }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+                      /* @__PURE__ */ jsxs("span", { children: [
+                        "Buy: ₹",
+                        itemLinePurchase.toFixed(2)
+                      ] }),
+                      /* @__PURE__ */ jsxs("span", { children: [
+                        itemLineProfit >= 0 ? "Profit" : "Loss",
+                        ": ",
+                        itemLineProfit >= 0 ? "+" : "-",
+                        "₹",
+                        Math.abs(itemLineProfit).toFixed(2),
+                        " (",
+                        itemMargin.pct >= 0 ? "+" : "",
+                        itemMargin.pct.toFixed(1),
+                        "%)"
+                      ] })
+                    ] }) }),
+                    /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between pt-2 border-t border-gray-100", children: [
+                      /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2.5", children: [
+                        /* @__PURE__ */ jsx("button", { onClick: () => updateExchangeQty(item.sku_id, 0), className: "text-rose-600 text-xs font-bold hover:underline", children: "Remove" }),
+                        isAdmin && unitPurchase > 0 && Number(item.price) !== unitPurchase && /* @__PURE__ */ jsxs(
+                          "button",
+                          {
+                            type: "button",
+                            onClick: () => updateExchangeItemPrice(item.sku_id, String(unitPurchase)),
+                            className: "px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-bold transition-colors",
+                            title: "Match selling price to purchase cost",
+                            children: [
+                              "Match Cost (₹",
+                              unitPurchase,
+                              ")"
+                            ]
+                          }
+                        )
+                      ] }),
+                      /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 bg-gray-50 rounded-xl p-0.5 border border-gray-200", children: [
+                        /* @__PURE__ */ jsx("button", { onClick: () => updateExchangeQty(item.sku_id, item.qty - 1), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 active:scale-95 transition text-sm", children: "-" }),
+                        /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900 w-5 text-center text-xs tabular-nums", children: item.qty }),
+                        /* @__PURE__ */ jsx("button", { onClick: () => updateExchangeQty(item.sku_id, item.qty + 1), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 active:scale-95 transition text-sm", children: "+" })
+                      ] })
+                    ] })
+                  ] }, item.sku_id);
+                })
               ] }),
-              /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-                /* @__PURE__ */ jsx("button", { onClick: () => updateExchangeQty(item.sku_id, 0), className: "text-red-500 text-xs font-bold uppercase tracking-wider hover:underline", children: "Remove" }),
-                /* @__PURE__ */ jsxs("div", { className: "flex items-center space-x-3 bg-gray-50 rounded-lg p-1 border border-gray-200", children: [
-                  /* @__PURE__ */ jsx("button", { onClick: () => updateExchangeQty(item.sku_id, item.qty - 1), className: "w-8 h-8 bg-white rounded shadow-sm flex items-center justify-center font-bold text-gray-700 active:scale-95 transition", children: "-" }),
-                  /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900 w-4 text-center", children: item.qty }),
-                  /* @__PURE__ */ jsx("button", { onClick: () => updateExchangeQty(item.sku_id, item.qty + 1), className: "w-8 h-8 bg-white rounded shadow-sm flex items-center justify-center font-bold text-gray-700 active:scale-95 transition", children: "+" })
-                ] })
+              /* @__PURE__ */ jsxs("div", { className: "space-y-2.5", children: [
+                /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
+                  /* @__PURE__ */ jsxs("p", { className: "text-[11px] font-bold uppercase tracking-wider text-gray-500", children: [
+                    "Store Items (",
+                    filteredCatalog.length,
+                    ")"
+                  ] }),
+                  scanInput && /* @__PURE__ */ jsx(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => setScanInput(""),
+                      className: "text-[11px] font-bold text-gray-900 underline",
+                      children: "Clear"
+                    }
+                  )
+                ] }),
+                filteredCatalog.length === 0 ? /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-6 text-center text-xs font-semibold text-gray-400", children: catalog.length === 0 ? "No store catalog loaded. Start shift on POS first." : "No matching items found" }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-2.5", children: filteredCatalog.map((product) => {
+                  const primarySku = product.skus && product.skus.length > 0 ? product.skus[0] : null;
+                  return /* @__PURE__ */ jsxs(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => {
+                        setVariantProduct(product);
+                        setSelectedColor("");
+                      },
+                      className: "bg-white border border-gray-100 rounded-2xl p-2.5 text-left shadow-sm hover:shadow-md hover:border-gray-300 transition-all active:scale-[0.98]",
+                      children: [
+                        /* @__PURE__ */ jsxs("div", { className: "aspect-square bg-gray-50 rounded-xl mb-2 overflow-hidden border border-gray-100 relative flex items-center justify-center", children: [
+                          product.image ? /* @__PURE__ */ jsx("img", { src: product.image, alt: product.name, className: "w-full h-full object-cover" }) : /* @__PURE__ */ jsx("span", { className: "text-base opacity-40", children: "📷" }),
+                          product.skus && product.skus.length > 1 && /* @__PURE__ */ jsx("span", { className: "absolute bottom-1 right-1 bg-gray-900/90 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full", children: product.skus.length })
+                        ] }),
+                        /* @__PURE__ */ jsx("p", { className: "text-xs font-semibold text-gray-800 line-clamp-2 leading-snug", children: product.name }),
+                        /* @__PURE__ */ jsxs("p", { className: "text-sm font-black text-gray-900 mt-1 tabular-nums", children: [
+                          "₹",
+                          primarySku ? primarySku.selling_price : "0"
+                        ] })
+                      ]
+                    },
+                    product.id
+                  );
+                }) })
               ] })
-            ] }, item.sku_id)) })
+            ] })
           ] })
         ] }),
-        /* @__PURE__ */ jsxs("div", { className: "shrink-0 p-6 bg-white border-t border-gray-200 shadow-[0_-4px_24px_rgba(0,0,0,0.04)] z-20", children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center mb-4", children: [
-            /* @__PURE__ */ jsxs("div", { className: "flex gap-8", children: [
+        /* @__PURE__ */ jsxs("div", { className: "shrink-0 px-5 py-4 bg-white border-t border-gray-100 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.04)] z-20 space-y-3", children: [
+          /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center gap-4", children: [
+            /* @__PURE__ */ jsxs("div", { className: "flex gap-6 sm:gap-8", children: [
               /* @__PURE__ */ jsxs("div", { children: [
-                /* @__PURE__ */ jsx("p", { className: "text-xs font-bold text-gray-400 uppercase tracking-widest mb-1", children: "Return Credit" }),
-                /* @__PURE__ */ jsxs("p", { className: "text-xl font-bold text-green-600", children: [
+                /* @__PURE__ */ jsx("p", { className: "text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-0.5", children: "Return Credit" }),
+                /* @__PURE__ */ jsxs("p", { className: "text-lg font-black text-emerald-600 tabular-nums", children: [
                   "+₹",
                   totalRefund.toFixed(2)
                 ] })
               ] }),
               exchangeMode && /* @__PURE__ */ jsxs("div", { children: [
-                /* @__PURE__ */ jsx("p", { className: "text-xs font-bold text-gray-400 uppercase tracking-widest mb-1", children: "New Items" }),
-                /* @__PURE__ */ jsxs("p", { className: "text-xl font-bold text-red-500", children: [
+                /* @__PURE__ */ jsxs("p", { className: "text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-0.5 flex items-center gap-1.5", children: [
+                  isAdmin && marginViewMode !== "none" && exchangeMarginInfo && /* @__PURE__ */ jsx(
+                    "span",
+                    {
+                      className: `w-2.5 h-2.5 rounded-full shrink-0 ${exchangeMarginInfo.dotClass}`,
+                      title: exchangeMarginInfo.status === "unknown" ? "Purchase price not set" : `New Items Margin: ${exchangeMarginInfo.pct.toFixed(1)}%`
+                    }
+                  ),
+                  /* @__PURE__ */ jsx("span", { children: "New Items" })
+                ] }),
+                /* @__PURE__ */ jsxs("p", { className: "text-lg font-black text-rose-600 tabular-nums", children: [
                   "-₹",
                   exchangeTotal.toFixed(2)
                 ] })
               ] })
             ] }),
             /* @__PURE__ */ jsxs("div", { className: "text-right", children: [
-              /* @__PURE__ */ jsx("p", { className: "text-xs font-bold text-gray-400 uppercase tracking-widest mb-1", children: balanceDue > 0 ? "Balance Due (Collect)" : "Refund Due (Pay)" }),
-              /* @__PURE__ */ jsxs("p", { className: `text-4xl font-bold ${balanceDue > 0 ? "text-black" : "text-black"}`, children: [
+              /* @__PURE__ */ jsx("p", { className: "text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-0.5", children: balanceDue > 0 ? "Balance Due (Collect)" : "Refund Due (Pay)" }),
+              /* @__PURE__ */ jsxs("p", { className: "text-2xl sm:text-3xl font-black text-gray-900 tabular-nums", children: [
                 "₹",
                 Math.abs(balanceDue).toFixed(2)
               ] })
             ] })
           ] }),
+          isAdmin && exchangeMode && exchangeCart.length > 0 && marginViewMode === "details" && exchangeMarginInfo && /* @__PURE__ */ jsx("div", { className: `text-[11px] font-semibold flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl ${exchangeMarginInfo.badgeBg}`, children: exchangeMarginInfo.status === "unknown" ? /* @__PURE__ */ jsx("span", { children: "New items purchase price not set" }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+            /* @__PURE__ */ jsxs("span", { children: [
+              "New Items Buy: ₹",
+              exchangePurchaseCost.toFixed(2)
+            ] }),
+            /* @__PURE__ */ jsxs("span", { children: [
+              exchangeMarginInfo.profit >= 0 ? "Profit" : "Loss",
+              ": ",
+              exchangeMarginInfo.profit >= 0 ? "+" : "-",
+              "₹",
+              Math.abs(exchangeMarginInfo.profit).toFixed(2),
+              " (",
+              exchangeMarginInfo.pct >= 0 ? "+" : "",
+              exchangeMarginInfo.pct.toFixed(1),
+              "%)"
+            ] })
+          ] }) }),
           /* @__PURE__ */ jsx(
             "button",
             {
-              disabled: totalRefund <= 0 && exchangeTotal <= 0 || isProcessing,
-              onClick: processTransaction,
-              className: `w-full py-4 rounded-xl font-bold text-xl transition shadow-xl uppercase tracking-wide disabled:opacity-50 disabled:cursor-not-allowed ${balanceDue > 0 ? "bg-blue-600 text-white hover:bg-blue-700 shadow-blue-200" : "bg-black text-white hover:bg-gray-900 shadow-gray-300"}`,
-              children: isProcessing ? "Processing..." : balanceDue > 0 ? `Collect ₹${balanceDue.toFixed(2)} & Process` : `Process Refund of ₹${Math.abs(balanceDue).toFixed(2)}`
+              disabled: selectedReturnCount === 0 || exchangeMode && exchangeCart.length === 0 || isProcessing,
+              onClick: handlePrimaryAction,
+              className: `w-full py-3.5 px-4 rounded-xl font-bold text-sm transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${exchangeMode && balanceDue > 0 ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-gray-900 text-white hover:bg-black"}`,
+              children: isProcessing ? "Processing..." : !exchangeMode ? `Process Refund (₹${totalRefund.toFixed(2)})` : balanceDue > 0 ? `Record Payment (₹${balanceDue.toFixed(2)})` : balanceDue < 0 ? `Exchange & Refund (₹${Math.abs(balanceDue).toFixed(2)})` : "Complete Exchange (₹0.00 Due)"
             }
           )
         ] })
       ] }) })
     ] }),
-    imageModal.isOpen && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-[150] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl max-w-4xl w-full flex flex-col max-h-[90vh] overflow-hidden shadow-2xl animate-fade-in-up", children: [
-      /* @__PURE__ */ jsxs("div", { className: "p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50", children: [
-        /* @__PURE__ */ jsx("h3", { className: "text-xl font-bold text-gray-900 uppercase tracking-wide truncate pr-4", children: imageModal.title }),
-        /* @__PURE__ */ jsx("button", { onClick: () => setImageModal({ isOpen: false, title: "", images: [] }), className: "text-gray-400 hover:text-black bg-white shadow-sm border border-gray-200 rounded-full p-2 transition", children: "✕" })
+    variantProduct && (() => {
+      var _a2, _b, _c;
+      const uniqueColors = Array.from(
+        new Map(variantProduct.skus.map((s) => [s.color_name, s])).values()
+      );
+      const activeColor = selectedColor || ((_a2 = uniqueColors[0]) == null ? void 0 : _a2.color_name);
+      const sizesForColor = variantProduct.skus.filter((s) => s.color_name === activeColor);
+      return /* @__PURE__ */ jsx(
+        "div",
+        {
+          className: "fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4",
+          onClick: () => {
+            setVariantProduct(null);
+            setSelectedColor("");
+          },
+          children: /* @__PURE__ */ jsxs(
+            "div",
+            {
+              className: "bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl shadow-2xl overflow-hidden border border-gray-100",
+              onClick: (e) => e.stopPropagation(),
+              children: [
+                /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between px-5 pt-5 pb-4 border-b border-gray-100", children: [
+                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
+                    variantProduct.image && /* @__PURE__ */ jsx("img", { src: variantProduct.image, className: "w-12 h-12 object-cover rounded-xl border border-gray-100" }),
+                    /* @__PURE__ */ jsxs("div", { children: [
+                      /* @__PURE__ */ jsx("h3", { className: "font-bold text-gray-900 text-sm leading-tight", children: variantProduct.name }),
+                      /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-0.5", children: "Select a variant for exchange" })
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ jsx(
+                    "button",
+                    {
+                      onClick: () => {
+                        setVariantProduct(null);
+                        setSelectedColor("");
+                      },
+                      className: "w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center font-bold transition",
+                      children: "✕"
+                    }
+                  )
+                ] }),
+                /* @__PURE__ */ jsxs("div", { className: "p-5 space-y-5", children: [
+                  uniqueColors.length > 0 && /* @__PURE__ */ jsxs("div", { children: [
+                    /* @__PURE__ */ jsx("p", { className: "text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2.5", children: "Color Variant" }),
+                    /* @__PURE__ */ jsx("div", { className: "flex gap-2.5 flex-wrap", children: uniqueColors.map((sku) => /* @__PURE__ */ jsxs(
+                      "button",
+                      {
+                        onClick: () => setSelectedColor(sku.color_name),
+                        className: "flex flex-col items-center gap-1",
+                        children: [
+                          /* @__PURE__ */ jsx("div", { className: `w-14 h-14 rounded-xl overflow-hidden border-2 transition-all ${activeColor === sku.color_name ? "border-gray-900 scale-105 shadow-sm" : "border-transparent bg-gray-100"}`, children: sku.image ? /* @__PURE__ */ jsx("img", { src: sku.image, className: "w-full h-full object-cover" }) : /* @__PURE__ */ jsx("div", { className: "w-full h-full bg-gray-100 flex items-center justify-center text-gray-400 text-lg", children: "👕" }) }),
+                          /* @__PURE__ */ jsx("span", { className: `text-[11px] font-semibold ${activeColor === sku.color_name ? "text-gray-900" : "text-gray-400"}`, children: sku.color_name })
+                        ]
+                      },
+                      sku.color_name
+                    )) })
+                  ] }),
+                  /* @__PURE__ */ jsxs("div", { children: [
+                    /* @__PURE__ */ jsx("p", { className: "text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2.5", children: "Select Size" }),
+                    /* @__PURE__ */ jsx("div", { className: "flex gap-2 flex-wrap", children: sizesForColor.map((sku) => /* @__PURE__ */ jsxs(
+                      "button",
+                      {
+                        onClick: () => {
+                          addToExchangeCart(variantProduct, sku);
+                          setVariantProduct(null);
+                          setSelectedColor("");
+                        },
+                        disabled: sku.stock === 0,
+                        className: `relative px-4 py-2.5 rounded-xl border font-bold text-xs transition-all
+                                                    ${sku.stock === 0 ? "border-gray-100 text-gray-300 cursor-not-allowed bg-gray-50" : "border-gray-200 text-gray-900 hover:border-gray-900 hover:bg-gray-900 hover:text-white active:scale-95 bg-white shadow-sm"}`,
+                        children: [
+                          sku.size_name,
+                          sku.stock === 0 && /* @__PURE__ */ jsx("span", { className: "absolute inset-0 flex items-center justify-center", children: /* @__PURE__ */ jsx("span", { className: "w-full border-t border-gray-300 absolute rotate-[-10deg]" }) })
+                        ]
+                      },
+                      sku.id
+                    )) }),
+                    /* @__PURE__ */ jsxs("div", { className: "mt-4 flex items-center justify-between text-xs text-gray-500 border-t border-gray-100 pt-3", children: [
+                      /* @__PURE__ */ jsx("span", { className: "font-semibold", children: "Selling Price" }),
+                      /* @__PURE__ */ jsxs("span", { className: "font-black text-gray-900 text-base tabular-nums", children: [
+                        "₹",
+                        (_c = (_b = sizesForColor[0]) == null ? void 0 : _b.selling_price) != null ? _c : "—",
+                        sizesForColor.some((s) => {
+                          var _a3;
+                          return s.selling_price !== ((_a3 = sizesForColor[0]) == null ? void 0 : _a3.selling_price);
+                        }) ? "+" : ""
+                      ] })
+                    ] })
+                  ] })
+                ] })
+              ]
+            }
+          )
+        }
+      );
+    })(),
+    showPaymentModal && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4", onClick: () => setShowPaymentModal(false), children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl shadow-2xl max-w-md w-full border border-gray-100 overflow-hidden", onClick: (e) => e.stopPropagation(), children: [
+      /* @__PURE__ */ jsxs("div", { className: "px-6 py-4 border-b border-gray-100 flex items-center justify-between", children: [
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-gray-900", children: "Record Exchange Payment" }),
+          /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-0.5", children: "Collect balance difference for higher-value exchange" })
+        ] }),
+        /* @__PURE__ */ jsx("button", { onClick: () => setShowPaymentModal(false), className: "w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center font-bold transition", children: "✕" })
       ] }),
-      /* @__PURE__ */ jsx("div", { className: "p-6 overflow-y-auto flex-1 bg-gray-100", children: imageModal.images.length === 0 ? /* @__PURE__ */ jsx("div", { className: "text-center text-gray-400 font-bold py-10 uppercase tracking-widest", children: "No images available" }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6", children: imageModal.images.map((img, idx) => /* @__PURE__ */ jsx("div", { className: "bg-white rounded-xl overflow-hidden shadow-md border border-gray-200", children: /* @__PURE__ */ jsx("img", { src: img, className: "w-full h-auto object-contain bg-gray-50 aspect-[3/4]" }) }, idx)) }) })
+      /* @__PURE__ */ jsxs("div", { className: "p-6 space-y-5", children: [
+        /* @__PURE__ */ jsxs("div", { className: "bg-gray-50/90 border border-gray-100 rounded-2xl p-4 text-center", children: [
+          /* @__PURE__ */ jsx("p", { className: "text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1", children: "Balance Due" }),
+          /* @__PURE__ */ jsxs("p", { className: "text-3xl font-black text-gray-900 tabular-nums", children: [
+            "₹",
+            balanceDue.toFixed(2)
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("div", { children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2", children: "Payment Method" }),
+          /* @__PURE__ */ jsx("div", { className: "grid grid-cols-3 gap-2", children: ["cash", "upi", "split"].map((method) => /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              onClick: () => setPaymentMethod(method),
+              className: `py-2.5 rounded-xl text-xs font-bold uppercase transition-colors border ${paymentMethod === method ? "bg-gray-900 text-white border-gray-900 shadow-sm" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"}`,
+              children: method
+            },
+            method
+          )) })
+        ] }),
+        paymentMethod === "cash" && /* @__PURE__ */ jsxs("div", { className: "bg-amber-50/70 p-4 rounded-2xl border border-amber-100", children: [
+          /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-amber-800 uppercase tracking-wider mb-2", children: "Cash Tendered" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              type: "number",
+              step: "any",
+              placeholder: "Enter amount received",
+              value: cashAmount,
+              onChange: (e) => setCashAmount(e.target.value ? Number(e.target.value) : ""),
+              className: "w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-base font-black text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900",
+              autoFocus: true
+            }
+          )
+        ] }),
+        paymentMethod === "upi" && /* @__PURE__ */ jsxs("div", { className: "bg-blue-50/70 p-4 rounded-2xl border border-blue-100 text-center", children: [
+          /* @__PURE__ */ jsx("p", { className: "text-xs font-bold uppercase tracking-wider text-blue-700 mb-1", children: "Collect via UPI" }),
+          /* @__PURE__ */ jsxs("p", { className: "text-2xl font-black text-gray-900 tabular-nums", children: [
+            "₹",
+            balanceDue.toFixed(2)
+          ] })
+        ] }),
+        paymentMethod === "split" && /* @__PURE__ */ jsxs("div", { className: "bg-purple-50/70 p-4 rounded-2xl border border-purple-100 space-y-3", children: [
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-purple-800 uppercase tracking-wider mb-1", children: "UPI Amount" }),
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "number",
+                step: "any",
+                placeholder: "e.g. 200",
+                value: upiAmount,
+                onChange: (e) => setUpiAmount(e.target.value ? Number(e.target.value) : ""),
+                className: "w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-base font-black text-purple-700 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs("div", { children: [
+            /* @__PURE__ */ jsx("label", { className: "block text-[11px] font-bold text-purple-800 uppercase tracking-wider mb-1", children: "Cash Tendered" }),
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "number",
+                step: "any",
+                placeholder: "Enter cash received",
+                value: cashAmount,
+                onChange: (e) => setCashAmount(e.target.value ? Number(e.target.value) : ""),
+                className: "w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-base font-black text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900"
+              }
+            )
+          ] })
+        ] }),
+        (paymentMethod === "cash" || paymentMethod === "split") && typeof cashAmount === "number" && totalTendered >= balanceDue && /* @__PURE__ */ jsxs("div", { className: "bg-emerald-100 text-emerald-800 px-4 py-2.5 rounded-xl font-bold text-center text-sm border border-emerald-200", children: [
+          "Change to give: ",
+          /* @__PURE__ */ jsxs("span", { className: "font-black tabular-nums", children: [
+            "₹",
+            changeDue.toFixed(2)
+          ] })
+        ] }),
+        (paymentMethod === "cash" || paymentMethod === "split") && totalTendered > 0 && totalTendered < balanceDue && /* @__PURE__ */ jsxs("div", { className: "bg-rose-50 text-rose-700 px-4 py-2.5 rounded-xl font-bold text-center text-xs border border-rose-200", children: [
+          "Amount is short by ₹",
+          (balanceDue - totalTendered).toFixed(2)
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs("div", { className: "px-6 pb-6 flex gap-3", children: [
+        /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => setShowPaymentModal(false),
+            className: "flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl font-bold text-xs transition-colors",
+            children: "Cancel"
+          }
+        ),
+        /* @__PURE__ */ jsx(
+          "button",
+          {
+            type: "button",
+            disabled: !canConfirmPayment || isProcessing,
+            onClick: () => submitRefundOrExchange({
+              payment_method: paymentMethod,
+              amount_cash: paymentMethod === "cash" ? balanceDue : paymentMethod === "split" ? Math.max(0, balanceDue - (typeof upiAmount === "number" ? upiAmount : 0)) : 0,
+              amount_upi: paymentMethod === "upi" ? balanceDue : paymentMethod === "split" ? typeof upiAmount === "number" ? upiAmount : 0 : 0
+            }),
+            className: "flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-sm transition-colors disabled:opacity-50",
+            children: isProcessing ? "Processing..." : "Confirm & Exchange"
+          }
+        )
+      ] })
+    ] }) }),
+    uiPopup && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-[250] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4", onClick: () => setUiPopup(null), children: /* @__PURE__ */ jsx("div", { className: "bg-white rounded-2xl shadow-2xl max-w-sm w-full border border-gray-100 overflow-hidden animate-fade-in-up", onClick: (e) => e.stopPropagation(), children: /* @__PURE__ */ jsxs("div", { className: "p-6 text-center space-y-4", children: [
+      /* @__PURE__ */ jsx("div", { className: `w-12 h-12 rounded-2xl mx-auto flex items-center justify-center ${uiPopup.type === "success" ? "bg-emerald-50 text-emerald-600" : uiPopup.type === "error" ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-600"}`, children: uiPopup.type === "success" ? /* @__PURE__ */ jsx("svg", { className: "w-6 h-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M5 13l4 4L19 7" }) }) : uiPopup.type === "error" ? /* @__PURE__ */ jsx("svg", { className: "w-6 h-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M6 18L18 6M6 6l12 12" }) }) : /* @__PURE__ */ jsx("svg", { className: "w-6 h-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M12 9v2m0 4h.01M12 3a9 9 0 100 18 9 9 0 000-18z" }) }) }),
+      /* @__PURE__ */ jsxs("div", { children: [
+        /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-gray-900", children: uiPopup.title }),
+        /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-1", children: uiPopup.message })
+      ] }),
+      uiPopup.type === "success" && /* @__PURE__ */ jsxs("div", { className: "bg-gray-50/90 border border-gray-100 rounded-xl p-3.5 space-y-2 text-xs", children: [
+        uiPopup.refundedAmount !== void 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center", children: [
+          /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-semibold", children: "Refunded / Credited" }),
+          /* @__PURE__ */ jsxs("span", { className: "font-black text-emerald-600 tabular-nums", children: [
+            "₹",
+            Number(uiPopup.refundedAmount).toFixed(2)
+          ] })
+        ] }),
+        uiPopup.collectedAmount !== void 0 && uiPopup.collectedAmount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center", children: [
+          /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-semibold", children: "Payment Collected" }),
+          /* @__PURE__ */ jsxs("span", { className: "font-black text-blue-600 tabular-nums", children: [
+            "₹",
+            uiPopup.collectedAmount.toFixed(2)
+          ] })
+        ] }),
+        uiPopup.newOrderId && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center pt-1.5 border-t border-gray-200/70", children: [
+          /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-semibold", children: "New Order #" }),
+          /* @__PURE__ */ jsxs("span", { className: "font-bold font-mono text-gray-900", children: [
+            "EXC-",
+            uiPopup.newOrderId
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => setUiPopup(null),
+          className: "w-full py-2.5 px-4 bg-gray-900 hover:bg-black text-white rounded-xl font-bold text-xs shadow-sm transition-colors",
+          children: uiPopup.type === "success" ? "Done" : "OK"
+        }
+      )
+    ] }) }) }),
+    imageModal.isOpen && /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-[150] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4", onClick: () => setImageModal({ isOpen: false, title: "", images: [] }), children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl max-w-4xl w-full flex flex-col max-h-[90vh] overflow-hidden shadow-2xl border border-gray-100 animate-fade-in-up", onClick: (e) => e.stopPropagation(), children: [
+      /* @__PURE__ */ jsxs("div", { className: "p-4 border-b border-gray-100 flex justify-between items-center bg-white", children: [
+        /* @__PURE__ */ jsx("h3", { className: "text-base font-bold text-gray-900 truncate pr-4", children: imageModal.title }),
+        /* @__PURE__ */ jsx("button", { onClick: () => setImageModal({ isOpen: false, title: "", images: [] }), className: "w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center font-bold transition", children: "✕" })
+      ] }),
+      /* @__PURE__ */ jsx("div", { className: "p-6 overflow-y-auto flex-1 bg-gray-50/70", children: imageModal.images.length === 0 ? /* @__PURE__ */ jsx("div", { className: "text-center text-gray-400 font-semibold py-10 text-sm", children: "No images available" }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4", children: imageModal.images.map((img, idx) => /* @__PURE__ */ jsx("div", { className: "bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100", children: /* @__PURE__ */ jsx("img", { src: img, className: "w-full h-auto object-contain bg-gray-50 aspect-[3/4]" }) }, idx)) }) })
     ] }) })
   ] });
 }
@@ -11819,136 +15562,24 @@ const __vite_glob_0_21 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.de
   __proto__: null,
   default: Returns
 }, Symbol.toStringTag, { value: "Module" }));
-function PriceHistoryModal({ isOpen, onClose, skuId, skuName }) {
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const { settings } = usePage().props;
-  const bgColor = settings?.price_history_bg_color || "#ffffff";
-  const textColor = settings?.price_history_text_color || "#18181b";
-  const salesColor = settings?.price_history_sales_color || "#10b981";
-  const mrpColor = settings?.price_history_mrp_color || "#ef4444";
-  const showTrend = (settings?.price_history_show_trend ?? "1") === "1";
-  const graphPosition = settings?.price_history_graph_position || "top";
-  useEffect(() => {
-    if (isOpen && skuId) {
-      setLoading(true);
-      axios.get(`/api/skus/${skuId}/price-history`).then((res) => {
-        setHistory(res.data);
-      }).catch((err) => console.error(err)).finally(() => setLoading(false));
-    }
-  }, [isOpen, skuId]);
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    if (isOpen) {
-      window.addEventListener("keydown", handleKeyDown);
-    }
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-  if (!isOpen) return null;
-  const chartData = history.map((h) => ({
-    date: new Date(h.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
-    SalesPrice: parseFloat(h.price),
-    MRP: h.mrp ? parseFloat(h.mrp) : null,
-    fullDate: new Date(h.created_at).toLocaleString()
-  }));
-  const chartNode = /* @__PURE__ */ jsx("div", { className: "h-64 w-full", children: /* @__PURE__ */ jsx(ResponsiveContainer, { width: "100%", height: "100%", children: /* @__PURE__ */ jsxs(LineChart, { data: chartData, margin: { top: 5, right: 30, left: 20, bottom: 5 }, children: [
-    /* @__PURE__ */ jsx(CartesianGrid, { strokeDasharray: "3 3", opacity: 0.2, stroke: textColor }),
-    /* @__PURE__ */ jsx(
-      XAxis,
-      {
-        dataKey: "fullDate",
-        tickFormatter: (val) => new Date(val).toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
-        tick: { fontSize: 12, fill: textColor }
-      }
-    ),
-    /* @__PURE__ */ jsx(YAxis, { tick: { fontSize: 12, fill: textColor }, domain: ["auto", "auto"], tickFormatter: (value) => `₹${value}` }),
-    /* @__PURE__ */ jsx(
-      Tooltip,
-      {
-        formatter: (value, name) => [`₹${value} (${name})`, void 0],
-        labelFormatter: (label, payload) => payload?.[0]?.payload?.fullDate || label,
-        contentStyle: { backgroundColor: bgColor, color: textColor, borderColor: textColor, opacity: 0.9 }
-      }
-    ),
-    /* @__PURE__ */ jsx(Legend, { wrapperStyle: { color: textColor } }),
-    /* @__PURE__ */ jsx(Line, { type: "monotone", dataKey: "SalesPrice", name: "Sales Price", stroke: salesColor, strokeWidth: 2, dot: { r: 4 }, activeDot: { r: 6 } }),
-    /* @__PURE__ */ jsx(Line, { type: "monotone", dataKey: "MRP", name: "MRP", stroke: mrpColor, strokeWidth: 2, dot: { r: 4 }, activeDot: { r: 6 } })
-  ] }) }) });
-  const tableNode = /* @__PURE__ */ jsx("div", { className: "overflow-x-auto", children: /* @__PURE__ */ jsxs("table", { className: "w-full text-left border-collapse", style: { color: textColor }, children: [
-    /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { style: { borderBottom: `1px solid ${textColor}33` }, children: [
-      /* @__PURE__ */ jsx("th", { className: "p-3 text-sm font-semibold opacity-80", children: "Date" }),
-      /* @__PURE__ */ jsx("th", { className: "p-3 text-sm font-semibold opacity-80 text-right", children: "MRP" }),
-      /* @__PURE__ */ jsx("th", { className: "p-3 text-sm font-semibold opacity-80 text-right", children: "Sales Price" })
-    ] }) }),
-    /* @__PURE__ */ jsx("tbody", { children: history.map((record, index) => {
-      const prevRecord = index > 0 ? history[index - 1] : null;
-      const getTrend = (current, prev) => {
-        if (!showTrend || !prev || !current) return null;
-        const currNum = parseFloat(current);
-        const prevNum = parseFloat(prev);
-        if (currNum > prevNum) return /* @__PURE__ */ jsx(TrendingUp, { className: "w-4 h-4 text-red-500 inline ml-1" });
-        if (currNum < prevNum) return /* @__PURE__ */ jsx(TrendingDown, { className: "w-4 h-4 text-green-500 inline ml-1" });
-        return /* @__PURE__ */ jsx(Minus, { className: "w-4 h-4 opacity-50 inline ml-1" });
-      };
-      return /* @__PURE__ */ jsxs("tr", { className: "transition-colors", style: { borderBottom: `1px solid ${textColor}1A` }, children: [
-        /* @__PURE__ */ jsx("td", { className: "p-3 text-sm opacity-90", children: new Date(record.created_at).toLocaleString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) }),
-        /* @__PURE__ */ jsxs("td", { className: "p-3 text-sm opacity-90 text-right", children: [
-          record.mrp ? `₹${parseFloat(record.mrp).toLocaleString("en-IN")}` : "-",
-          getTrend(record.mrp, prevRecord?.mrp || null)
-        ] }),
-        /* @__PURE__ */ jsxs("td", { className: "p-3 text-sm font-bold text-right", children: [
-          "₹",
-          parseFloat(record.price).toLocaleString("en-IN"),
-          getTrend(record.price, prevRecord?.price || null)
-        ] })
-      ] }, record.id);
-    }) })
-  ] }) });
-  return /* @__PURE__ */ jsx(
-    "div",
-    {
-      className: "fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm transition-all",
-      onClick: onClose,
-      children: /* @__PURE__ */ jsxs(
-        "div",
-        {
-          className: "rounded-2xl shadow-xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]",
-          style: { backgroundColor: bgColor, color: textColor },
-          onClick: (e) => e.stopPropagation(),
-          children: [
-            /* @__PURE__ */ jsxs("div", { className: "p-4 border-b border-black/10 dark:border-white/10 flex justify-between items-center gap-4", children: [
-              /* @__PURE__ */ jsxs("h3", { className: "text-lg font-bold truncate flex-1", title: `Price History (Last 30 Days) - ${skuName}`, children: [
-                "Price History (Last 30 Days) - ",
-                skuName
-              ] }),
-              /* @__PURE__ */ jsx("button", { onClick: onClose, className: "p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-colors shrink-0", style: { color: textColor }, children: /* @__PURE__ */ jsx(X, { className: "w-5 h-5" }) })
-            ] }),
-            /* @__PURE__ */ jsx("div", { className: "p-6 overflow-y-auto custom-scrollbar", children: loading ? /* @__PURE__ */ jsx("div", { className: "flex justify-center items-center py-20", children: /* @__PURE__ */ jsx("div", { className: "animate-spin rounded-full h-8 w-8 border-b-2", style: { borderColor: textColor } }) }) : history.length === 0 ? /* @__PURE__ */ jsx("div", { className: "text-center py-10 opacity-70", children: "No price history available for the last 30 days." }) : /* @__PURE__ */ jsxs("div", { className: clsx$1("flex gap-8", graphPosition === "bottom" ? "flex-col-reverse" : "flex-col"), children: [
-              chartNode,
-              tableNode
-            ] }) })
-          ]
-        }
-      )
-    }
-  );
-}
-function ProductDetailClient({ product, policies = {}, coupons = [] }) {
+const PriceHistoryModal = lazy(() => import("./assets/PriceHistoryModal-C-S4rUXg.js"));
+const ProductImageLightbox = lazy(() => import("./assets/ProductImageLightbox-D7hu-tQl.js"));
+function ProductDetailClient({ product, policies = {}, coupons = [], initialColor = null }) {
+  var _a, _b, _c, _d;
   const { openAuthModal, openQuickView } = useUIStore();
   const { auth, settings } = usePage().props;
-  const megaDealBgFrom = settings?.mega_deal_bg_from || "#2c2c2c";
-  const megaDealBgTo = settings?.mega_deal_bg_to || "#2c2c2c";
-  const megaDealTextColor = settings?.mega_deal_text_color || "#ffffff";
-  settings?.mega_deal_subtext_color || "#9ca3af";
-  const megaDealIcon = settings?.mega_deal_icon || "⚡";
-  const megaDealBadge = settings?.mega_deal_badge || "Get at";
+  const megaDealBgFrom = (settings == null ? void 0 : settings.mega_deal_bg_from) || "#2c2c2c";
+  const megaDealBgTo = (settings == null ? void 0 : settings.mega_deal_bg_to) || "#2c2c2c";
+  const megaDealTextColor = (settings == null ? void 0 : settings.mega_deal_text_color) || "#ffffff";
+  (settings == null ? void 0 : settings.mega_deal_subtext_color) || "#9ca3af";
+  const megaDealIcon = (settings == null ? void 0 : settings.mega_deal_icon) || "⚡";
+  const megaDealBadge = (settings == null ? void 0 : settings.mega_deal_badge) || "Get at";
+  const megaDealSubtext = (settings == null ? void 0 : settings.mega_deal_subtext) || "With Pre-Applied Coupon";
   const wishlist = useWishlistStore();
   const wishlisted = wishlist.isInWishlist(product.id);
   const [isPriceHistoryOpen, setIsPriceHistoryOpen] = useState(false);
+  const [activeMobileSlide, setActiveMobileSlide] = useState(0);
+  const [zoomIndex, setZoomIndex] = useState(null);
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000";
   const sanitizeUrl = (url) => {
     if (!url) return null;
@@ -11962,6 +15593,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
   const cleanMasterImage = sanitizeUrl(product.image);
   const cleanMasterVideo = sanitizeUrl(product.video);
   const uniqueImages = useMemo(() => {
+    var _a2;
     const map = /* @__PURE__ */ new Map();
     if (cleanMasterVideo) {
       map.set(cleanMasterVideo, { id: "master_video", url: cleanMasterVideo, color_id: null });
@@ -11969,10 +15601,10 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
     if (cleanMasterImage) {
       map.set(cleanMasterImage, { id: "master_image", url: cleanMasterImage, color_id: null });
     }
-    product.images?.forEach((img) => {
+    (_a2 = product.images) == null ? void 0 : _a2.forEach((img) => {
       const sanitized = sanitizeUrl(img.url);
       if (sanitized && !map.has(sanitized)) {
-        map.set(sanitized, { ...img, url: sanitized });
+        map.set(sanitized, __spreadProps(__spreadValues({}, img), { url: sanitized }));
       }
     });
     return Array.from(map.values());
@@ -11986,6 +15618,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
     return Array.from(all.values());
   }, [product.variants]);
   const sizes = useMemo(() => {
+    var _a2, _b2, _c2;
     const all = /* @__PURE__ */ new Set();
     const codeMap = /* @__PURE__ */ new Map();
     product.variants.forEach((v) => {
@@ -11995,7 +15628,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
         codeMap.set(s.value, s.code || s.value);
       }
     });
-    const availableInChart = product.size_chart?.measurements?.rows?.map((r) => r.size_code.toUpperCase()) || null;
+    const availableInChart = ((_c2 = (_b2 = (_a2 = product.size_chart) == null ? void 0 : _a2.measurements) == null ? void 0 : _b2.rows) == null ? void 0 : _c2.map((r) => r.size_code.toUpperCase())) || null;
     const order = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "4XL", "5XL"];
     return Array.from(all).filter((size) => {
       const code = codeMap.get(size) || size;
@@ -12009,19 +15642,101 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
     });
   }, [product.variants, product.size_chart]);
   const handleSizeSelect = (size) => {
+    var _a2, _b2;
     if (!selectedColor) {
-      const firstGoodColor = product.variants.find(
-        (v) => v.attributes.find((a) => a.name === "Size")?.value === size && v.stock > 0
-      )?.attributes.find((a) => a.name === "Color")?.value;
+      const firstGoodColor = (_b2 = (_a2 = product.variants.find(
+        (v) => {
+          var _a3;
+          return ((_a3 = v.attributes.find((a) => a.name === "Size")) == null ? void 0 : _a3.value) === size && v.stock > 0;
+        }
+      )) == null ? void 0 : _a2.attributes.find((a) => a.name === "Color")) == null ? void 0 : _b2.value;
       if (firstGoodColor) {
         setSelectedColor(firstGoodColor);
       }
     }
     setSelectedSize(size);
+    setSelectionError(null);
   };
-  const [selectedColor, setSelectedColor] = useState(null);
+  const availableColors = useMemo(() => {
+    return colors.filter(
+      (c) => product.variants.some(
+        (v) => {
+          var _a2;
+          return v.stock > 0 && ((_a2 = v.attributes.find((a) => a.name === "Color")) == null ? void 0 : _a2.value) === c.value;
+        }
+      )
+    ).map((c) => c.value);
+  }, [colors, product.variants]);
+  const formattedAvailableColors = useMemo(() => {
+    if (availableColors.length === 0) return "";
+    if (availableColors.length === 1) return availableColors[0];
+    if (availableColors.length === 2) return `${availableColors[0]} and ${availableColors[1]}`;
+    return `${availableColors.slice(0, -1).join(", ")} and ${availableColors[availableColors.length - 1]}`;
+  }, [availableColors]);
+  const colorNameById = useMemo(() => {
+    const map = /* @__PURE__ */ new Map();
+    colors.forEach((c) => {
+      if (c.id != null) {
+        map.set(c.id.toString(), c.value);
+      }
+    });
+    return map;
+  }, [colors]);
+  const getImageAlt = (img, idx) => {
+    const mappedColor = (img == null ? void 0 : img.color_id) != null ? colorNameById.get(img.color_id.toString()) : void 0;
+    const viewLabel = idx === 0 ? "Front View" : `View ${idx + 1}`;
+    if (mappedColor) {
+      return `${product.name} in ${mappedColor} – ${viewLabel}`;
+    }
+    return `${product.name} – ${viewLabel}`;
+  };
+  const resolveInitialColor = () => {
+    if (initialColor && colors.some((c) => c.value === initialColor)) {
+      return initialColor;
+    }
+    if (typeof window !== "undefined") {
+      const param = new URLSearchParams(window.location.search).get("color");
+      if (param) {
+        const slugify = (val) => val.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const needle = slugify(param);
+        const matched = colors.find(
+          (c) => slugify(c.value) === needle || c.value.trim().toLowerCase() === param.trim().toLowerCase()
+        );
+        if (matched) return matched.value;
+      }
+    }
+    return null;
+  };
+  const [selectedColor, setSelectedColor] = useState(resolveInitialColor);
   const [selectedSize, setSelectedSize] = useState(null);
-  const [pincode, setPincode] = useState(auth?.user?.default_pincode || "");
+  const [selectionError, setSelectionError] = useState(null);
+  const colorScrollRef = useRef(null);
+  const [hasMoreColors, setHasMoreColors] = useState(false);
+  useEffect(() => {
+    const checkOverflow = () => {
+      const el = colorScrollRef.current;
+      setHasMoreColors(!!el && el.scrollWidth > el.clientWidth + 4);
+    };
+    checkOverflow();
+    window.addEventListener("resize", checkOverflow);
+    return () => window.removeEventListener("resize", checkOverflow);
+  }, [colors.length]);
+  const handleColorSelect = (colorValue) => {
+    const nextColor = selectedColor === colorValue ? null : colorValue;
+    setSelectedColor(nextColor);
+    setSelectionError(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (nextColor) {
+        const slug = nextColor.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        url.searchParams.set("color", slug);
+      } else {
+        url.searchParams.delete("color");
+      }
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+  const [pincode, setPincode] = useState(((_a = auth == null ? void 0 : auth.user) == null ? void 0 : _a.default_pincode) || "");
   const [pincodeResult, setPincodeResult] = useState(null);
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
   const [actionsInView, setActionsInView] = useState(true);
@@ -12038,23 +15753,25 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
     return () => observer.disconnect();
   }, []);
   const checkPincode = async (code) => {
+    var _a2, _b2;
     if (!code || code.trim().length < 3) return;
     setIsCheckingPincode(true);
     try {
       const res = await axios.post("/api/check-delivery", { pincode: code.trim() });
       setPincodeResult(res.data);
     } catch (e) {
-      const msg = e.response?.data?.message || "Could not verify PIN code.";
+      const msg = ((_b2 = (_a2 = e.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Could not verify PIN code.";
       setPincodeResult({ available: false, message: msg });
     } finally {
       setIsCheckingPincode(false);
     }
   };
   useEffect(() => {
-    if (auth?.user?.default_pincode) {
+    var _a2;
+    if ((_a2 = auth == null ? void 0 : auth.user) == null ? void 0 : _a2.default_pincode) {
       checkPincode(auth.user.default_pincode);
     }
-  }, [auth?.user?.default_pincode]);
+  }, [(_b = auth == null ? void 0 : auth.user) == null ? void 0 : _b.default_pincode]);
   const displayedImages = useMemo(() => {
     if (!selectedColor) return uniqueImages;
     const colorObj = colors.find((c) => c.value === selectedColor);
@@ -12062,7 +15779,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
     const filtered = uniqueImages.filter((img) => img.color_id && img.color_id.toString() === colorObj.id.toString());
     return filtered.length > 0 ? filtered : uniqueImages;
   }, [uniqueImages, selectedColor, colors]);
-  const [openAccordion, setOpenAccordion] = useState("description");
+  const [openAccordion, setOpenAccordion] = useState(null);
   const [showSizeChart, setShowSizeChart] = useState(false);
   const [sizeChartTab, setSizeChartTab] = useState("chart");
   const [showReviewModal, setShowReviewModal] = useState(false);
@@ -12071,10 +15788,14 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
     if (!selectedColor) return displayedImages[0] || null;
     const colorObj = colors.find((c) => c.value === selectedColor);
     if (!colorObj) return displayedImages[0] || null;
-    return uniqueImages.find((img) => img.color_id && img.color_id.toString() === colorObj.id?.toString()) || displayedImages[0] || null;
+    return uniqueImages.find((img) => {
+      var _a2;
+      return img.color_id && img.color_id.toString() === ((_a2 = colorObj.id) == null ? void 0 : _a2.toString());
+    }) || displayedImages[0] || null;
   }, [selectedColor, colors, uniqueImages, displayedImages]);
   const sizeChartRows = useMemo(() => {
-    const rows = product.size_chart?.measurements?.rows || [];
+    var _a2, _b2;
+    const rows = ((_b2 = (_a2 = product.size_chart) == null ? void 0 : _a2.measurements) == null ? void 0 : _b2.rows) || [];
     const order = ["XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL", "4XL", "5XL"];
     return [...rows].sort((a, b) => {
       let iA = order.indexOf(a.size_code.toUpperCase());
@@ -12083,23 +15804,49 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
     });
   }, [product.size_chart]);
   const sizeChartHeaders = useMemo(() => {
-    return product.size_chart?.measurements?.headers || [];
+    var _a2, _b2;
+    return ((_b2 = (_a2 = product.size_chart) == null ? void 0 : _a2.measurements) == null ? void 0 : _b2.headers) || [];
   }, [product.size_chart]);
   const currentVariant = useMemo(() => {
-    if (!selectedColor || !selectedSize) return null;
-    return product.variants.find(
-      (v) => v.attributes.find((a) => a.name === "Color")?.value === selectedColor && v.attributes.find((a) => a.name === "Size")?.value === selectedSize
-    );
-  }, [selectedColor, selectedSize, product.variants]);
+    if (colors.length > 0 && !selectedColor) return null;
+    if (sizes.length > 0 && !selectedSize) return null;
+    if (product.variants.length === 0) return null;
+    return product.variants.find((v) => {
+      var _a2, _b2;
+      const colorMatch = colors.length === 0 || ((_a2 = v.attributes.find((a) => a.name === "Color")) == null ? void 0 : _a2.value) === selectedColor;
+      const sizeMatch = sizes.length === 0 || ((_b2 = v.attributes.find((a) => a.name === "Size")) == null ? void 0 : _b2.value) === selectedSize;
+      return colorMatch && sizeMatch;
+    }) || null;
+  }, [selectedColor, selectedSize, product.variants, colors.length, sizes.length]);
   useEffect(() => {
-    const variantCode = currentVariant?.code || product.variants?.[0]?.code;
-    trackViewContent(product, variantCode);
-  }, [product.id, currentVariant?.code]);
+    var _a2, _b2;
+    const variantCode = (currentVariant == null ? void 0 : currentVariant.code) || ((_b2 = (_a2 = product.variants) == null ? void 0 : _a2[0]) == null ? void 0 : _b2.code);
+    let sentWithConsent = false;
+    const fireViewContent = () => {
+      if (sentWithConsent) return;
+      if (hasMetaConsent()) {
+        sentWithConsent = true;
+      }
+      trackViewContent(product, variantCode);
+    };
+    fireViewContent();
+    window.addEventListener("cookie_consent_updated", fireViewContent);
+    if (product == null ? void 0 : product.id) {
+      useUserActivityStore.getState().trackView(product.id, currentVariant == null ? void 0 : currentVariant.id, {
+        name: product.name,
+        slug: product.slug,
+        price: product.price
+      });
+    }
+    return () => {
+      window.removeEventListener("cookie_consent_updated", fireViewContent);
+    };
+  }, [product.id, currentVariant == null ? void 0 : currentVariant.code]);
   const cart = useCartStore();
   const handleShare = async () => {
     const shareData = {
       title: product.name,
-      text: `Check out ${product.name} on ${settings?.store_name || "VYORA"}!`,
+      text: `Check out ${product.name} on ${(settings == null ? void 0 : settings.store_name) || "VYORA"}!`,
       url: window.location.href
     };
     if (navigator.share) {
@@ -12117,37 +15864,73 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
       }
     }
   };
+  const showSelectionWarning = () => {
+    var _a2;
+    const needColor = colors.length > 0 && !selectedColor;
+    const needSize = sizes.length > 0 && !selectedSize;
+    if (needColor && needSize) {
+      setSelectionError("Please select a color and size");
+    } else if (needColor) {
+      setSelectionError("Please select a color");
+    } else if (needSize) {
+      setSelectionError("Please select a size");
+    } else {
+      setSelectionError("Selected variant is currently unavailable");
+    }
+    (_a2 = document.getElementById("pdp-variant-selector") || document.getElementById("actions-container")) == null ? void 0 : _a2.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  const resolveCartVariant = () => {
+    var _a2;
+    if (currentVariant) return currentVariant;
+    if (product.variants.length === 0) {
+      return {
+        id: product.id,
+        code: product.sku || void 0,
+        price: product.price,
+        mrp: product.mrp,
+        stock: (_a2 = product.stock) != null ? _a2 : 1
+      };
+    }
+    return null;
+  };
   function addToCart() {
-    if (!currentVariant) return openQuickView(product, "cart");
+    var _a2, _b2;
+    const activeVariant = resolveCartVariant();
+    if (!activeVariant) return showSelectionWarning();
     const colorObj = colors.find((c) => c.value === selectedColor);
-    const colorImg = colorObj ? product.images?.find((img) => img.color_id?.toString() === colorObj.id?.toString()) : null;
+    const colorImg = colorObj ? (_a2 = product.images) == null ? void 0 : _a2.find((img) => {
+      var _a3, _b3;
+      return ((_a3 = img.color_id) == null ? void 0 : _a3.toString()) === ((_b3 = colorObj.id) == null ? void 0 : _b3.toString());
+    }) : null;
+    const variantLabel = [selectedColor, selectedSize].filter(Boolean).join(" - ");
     cart.addItem({
-      skuId: currentVariant.id,
-      skuCode: currentVariant.code || void 0,
+      skuId: activeVariant.id,
+      skuCode: activeVariant.code || void 0,
       productId: product.id,
       name: product.name,
       slug: product.slug,
-      variant: `${selectedColor} - ${selectedSize}`,
-      price: currentVariant.price,
-      mrp: Math.max(Number(currentVariant.mrp) || 0, Number(product.mrp) || 0, Number(currentVariant.price)),
-      image: colorImg?.url || cleanMasterImage || "",
+      variant: variantLabel,
+      price: activeVariant.price,
+      mrp: Math.max(Number(activeVariant.mrp) || 0, Number(product.mrp) || 0, Number(activeVariant.price)),
+      image: (colorImg == null ? void 0 : colorImg.url) || cleanMasterImage || "",
       quantity: 1,
       tax_class: product.tax_class,
       colorName: selectedColor || void 0,
-      colorHex: colorObj?.meta || void 0,
+      colorHex: (colorObj == null ? void 0 : colorObj.meta) || void 0,
       sizeName: selectedSize || void 0,
       size: selectedSize || void 0,
-      deliveryDate: product.delivery_timeline?.formatted_date || void 0,
+      deliveryDate: ((_b2 = product.delivery_timeline) == null ? void 0 : _b2.formatted_date) || void 0,
       exchangeDays: product.is_exchangeable ? product.exchange_days : null,
       returnDays: product.is_returnable ? product.return_days : null
     });
-    trackAddToCart(product, 1, currentVariant.code);
-    if (settings?.cart_drawer_enabled !== "0") {
+    trackAddToCart(product, 1, activeVariant.code);
+    if ((settings == null ? void 0 : settings.cart_drawer_enabled) !== "0") {
       useCartDrawerStore.getState().openCartDrawer();
     }
   }
   function handleWishlistToggle() {
-    if (!auth?.user) {
+    var _a2, _b2;
+    if (!(auth == null ? void 0 : auth.user)) {
       openAuthModal("login");
       return;
     }
@@ -12161,10 +15944,10 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
       else if (selectedSize) variantLabel = selectedSize;
       wishlist.addItem({
         productId: product.id,
-        skuId: currentVariant?.id,
+        skuId: currentVariant == null ? void 0 : currentVariant.id,
         variant: variantLabel,
         colorName: selectedColor || void 0,
-        colorHex: colorObj?.hex_code || void 0,
+        colorHex: (colorObj == null ? void 0 : colorObj.hex_code) || void 0,
         sizeName: selectedSize || void 0,
         size: selectedSize || void 0,
         name: product.name,
@@ -12172,56 +15955,79 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
         price: currentVariant ? currentVariant.price : product.price,
         mrp: currentVariant ? currentVariant.mrp : product.mrp,
         discount_percentage: product.discount_percentage,
-        image: colorObj?.image || cleanMasterImage || "",
+        image: (colorObj == null ? void 0 : colorObj.image) || cleanMasterImage || "",
         brand: product.brand,
-        category: product.category?.name || "",
-        deliveryDate: product.delivery_timeline?.formatted_date || void 0
+        category: ((_a2 = product.category) == null ? void 0 : _a2.name) || "",
+        deliveryDate: ((_b2 = product.delivery_timeline) == null ? void 0 : _b2.formatted_date) || void 0
       });
       trackAddToWishlist(product);
     }
   }
   function buyNow() {
-    if (!currentVariant) return openQuickView(product, "buy");
+    var _a2, _b2;
+    const activeVariant = resolveCartVariant();
+    if (!activeVariant) return showSelectionWarning();
     const colorObj = colors.find((c) => c.value === selectedColor);
-    const colorImg = colorObj ? product.images?.find((img) => img.color_id?.toString() === colorObj.id?.toString()) : null;
+    const colorImg = colorObj ? (_a2 = product.images) == null ? void 0 : _a2.find((img) => {
+      var _a3, _b3;
+      return ((_a3 = img.color_id) == null ? void 0 : _a3.toString()) === ((_b3 = colorObj.id) == null ? void 0 : _b3.toString());
+    }) : null;
+    const variantLabel = [selectedColor, selectedSize].filter(Boolean).join(" - ");
     cart.addItem({
-      skuId: currentVariant.id,
-      skuCode: currentVariant.code || void 0,
+      skuId: activeVariant.id,
+      skuCode: activeVariant.code || void 0,
       productId: product.id,
       name: product.name,
       slug: product.slug,
-      variant: `${selectedColor} - ${selectedSize}`,
-      price: currentVariant.price,
-      mrp: Math.max(Number(currentVariant.mrp) || 0, Number(product.mrp) || 0, Number(currentVariant.price)),
-      image: colorImg?.url || cleanMasterImage || "",
+      variant: variantLabel,
+      price: activeVariant.price,
+      mrp: Math.max(Number(activeVariant.mrp) || 0, Number(product.mrp) || 0, Number(activeVariant.price)),
+      image: (colorImg == null ? void 0 : colorImg.url) || cleanMasterImage || "",
       quantity: 1,
       tax_class: product.tax_class,
       colorName: selectedColor || void 0,
-      colorHex: colorObj?.meta || void 0,
+      colorHex: (colorObj == null ? void 0 : colorObj.meta) || void 0,
       sizeName: selectedSize || void 0,
       size: selectedSize || void 0,
-      deliveryDate: product.delivery_timeline?.formatted_date || void 0,
+      deliveryDate: ((_b2 = product.delivery_timeline) == null ? void 0 : _b2.formatted_date) || void 0,
       exchangeDays: product.is_exchangeable ? product.exchange_days : null,
       returnDays: product.is_returnable ? product.return_days : null
     });
-    trackAddToCart(product, 1, currentVariant.code);
+    trackAddToCart(product, 1, activeVariant.code);
     router.visit("/checkout");
   }
+  const activeCouponPrice = currentVariant ? currentVariant.coupon_price : product.coupon_price;
+  const floatingBuyPrice = activeCouponPrice != null ? activeCouponPrice : currentVariant ? currentVariant.price : product.price;
+  const [couponHint, setCouponHint] = useState(false);
+  const handleCouponBadgeClick = () => {
+    var _a2;
+    if (currentVariant) {
+      buyNow();
+      return;
+    }
+    setCouponHint(true);
+    (_a2 = document.getElementById("pdp-variant-selector")) == null ? void 0 : _a2.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => setCouponHint(false), 3500);
+  };
   return /* @__PURE__ */ jsxs(Fragment, { children: [
     /* @__PURE__ */ jsx(
       "div",
       {
         className: cn(
-          "fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 bg-white/90 backdrop-blur-md border-t border-gray-200 p-3 sm:hidden transition-transform duration-300 ease-in-out",
+          "fixed left-0 right-0 z-40 bg-white/90 backdrop-blur-md border-t border-gray-200 p-3 sm:hidden transition-transform duration-300 ease-in-out",
+          (settings == null ? void 0 : settings.mobile_nav_position) === "top" ? "bottom-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "bottom-[calc(3.5rem+env(safe-area-inset-bottom))]",
           actionsInView ? "translate-y-full opacity-0 pointer-events-none" : "translate-y-0 opacity-100"
         ),
         children: /* @__PURE__ */ jsxs("div", { className: "flex gap-2", children: [
-          /* @__PURE__ */ jsx(
+          /* @__PURE__ */ jsxs(
             "button",
             {
               onClick: buyNow,
-              className: "flex-1 bg-black text-white py-3 px-2 rounded-xl font-bold uppercase tracking-widest text-xs hover:bg-gray-900 transition-colors shadow-lg shadow-black/20 active:scale-95",
-              children: "Buy Now"
+              className: "flex-1 bg-black text-white py-3 px-4 rounded-xl font-bold uppercase tracking-widest text-xs hover:bg-gray-900 transition-colors shadow-lg shadow-black/20 active:scale-95 flex items-center justify-center gap-1.5",
+              children: [
+                /* @__PURE__ */ jsx("span", { children: "Buy Now @" }),
+                /* @__PURE__ */ jsx("span", { className: "text-sm font-black tracking-normal", children: formatPrice(floatingBuyPrice) })
+              ]
             }
           ),
           /* @__PURE__ */ jsx(
@@ -12229,8 +16035,10 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
             {
               onClick: addToCart,
               disabled: currentVariant && currentVariant.stock <= 0,
-              className: "flex-1 bg-white border-2 border-black text-black py-3 px-2 rounded-xl font-bold uppercase tracking-widest text-xs hover:bg-gray-50 transition-colors active:scale-95 disabled:opacity-50",
-              children: currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart"
+              "aria-label": currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart",
+              title: currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart",
+              className: "w-12 shrink-0 flex items-center justify-center bg-white border-2 border-black text-black py-3 rounded-xl hover:bg-gray-50 transition-colors active:scale-95 disabled:opacity-50",
+              children: /* @__PURE__ */ jsx(ShoppingBag, { className: "w-5 h-5" })
             }
           )
         ] })
@@ -12253,36 +16061,70 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
           }
         ) : /* @__PURE__ */ jsx(
           "img",
-          {
+          __spreadProps(__spreadValues({
             src: img.url,
-            alt: `${product.name} view ${idx + 1}`,
-            className: cn(idx === 0 && !selectedColor ? "object-contain bg-gray-100/50" : "object-cover", "object-center w-full h-full absolute inset-0")
-          }
+            alt: getImageAlt(img, idx),
+            width: 800,
+            height: 1067,
+            loading: idx === 0 ? "eager" : "lazy",
+            decoding: idx === 0 ? "sync" : "async"
+          }, idx === 0 ? { fetchPriority: "high" } : {}), {
+            onClick: () => setZoomIndex(idx),
+            className: cn(idx === 0 && !selectedColor ? "object-contain bg-gray-100/50" : "object-cover", "object-center w-full h-full absolute inset-0 cursor-zoom-in")
+          })
         ) }, img.id || idx)) }),
-        /* @__PURE__ */ jsx("div", { className: "md:hidden block", children: /* @__PURE__ */ jsx(
-          Swiper,
-          {
-            modules: [Pagination],
-            pagination: { clickable: true },
-            spaceBetween: 0,
-            slidesPerView: 1,
-            className: "w-full aspect-[4/5] sm:rounded-xl overflow-hidden shadow-sm",
-            children: displayedImages.map((img, idx) => /* @__PURE__ */ jsx(SwiperSlide, { className: "relative w-full h-full bg-gray-50", children: img.url.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx("video", { src: img.url, className: "w-full h-full object-contain bg-gray-100/50 object-center absolute inset-0", autoPlay: true, loop: true, muted: true, playsInline: true }) : /* @__PURE__ */ jsx("img", { src: img.url, alt: `${product.name} view ${idx + 1}`, className: "w-full h-full absolute inset-0 object-contain bg-gray-100/50 object-center" }) }, img.id || idx))
-          }
-        ) })
+        /* @__PURE__ */ jsxs("div", { className: "md:hidden block relative", children: [
+          /* @__PURE__ */ jsx(
+            "div",
+            {
+              onScroll: (e) => {
+                const el = e.currentTarget;
+                if (el.clientWidth > 0) {
+                  setActiveMobileSlide(Math.round(el.scrollLeft / el.clientWidth));
+                }
+              },
+              className: "flex overflow-x-auto snap-x snap-mandatory scroll-smooth w-full aspect-[4/5] sm:rounded-xl shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              children: displayedImages.map((img, idx) => /* @__PURE__ */ jsx("div", { className: "relative w-full h-full shrink-0 snap-center bg-gray-50", children: img.url.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx("video", { src: img.url, className: "w-full h-full object-contain bg-gray-100/50 object-center absolute inset-0", autoPlay: true, loop: true, muted: true, playsInline: true }) : /* @__PURE__ */ jsx(
+                "img",
+                __spreadProps(__spreadValues({
+                  src: img.url,
+                  alt: getImageAlt(img, idx),
+                  width: 800,
+                  height: 1e3,
+                  loading: idx === 0 ? "eager" : "lazy",
+                  decoding: idx === 0 ? "sync" : "async"
+                }, idx === 0 ? { fetchPriority: "high" } : {}), {
+                  onClick: () => setZoomIndex(idx),
+                  className: "w-full h-full absolute inset-0 object-contain bg-gray-100/50 object-center cursor-zoom-in"
+                })
+              ) }, img.id || idx))
+            }
+          ),
+          displayedImages.length > 1 && /* @__PURE__ */ jsx("div", { className: "absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 pointer-events-none", children: displayedImages.map((_, idx) => /* @__PURE__ */ jsx(
+            "span",
+            {
+              className: cn(
+                "h-1.5 rounded-full transition-all",
+                activeMobileSlide === idx ? "w-4 bg-black" : "w-1.5 bg-black/30"
+              )
+            },
+            idx
+          )) })
+        ] })
       ] }),
       /* @__PURE__ */ jsx("div", { className: "md:col-span-5 relative px-4 md:px-0 lg:px-4 xl:pr-16 pt-0 md:pt-12", children: /* @__PURE__ */ jsxs("div", { className: "md:sticky md:top-24 flex flex-col gap-y-6 md:gap-y-8 pb-12", children: [
         /* @__PURE__ */ jsxs("div", { className: "order-1 md:order-1 -mt-1 md:-mt-2", children: [
           /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start gap-4", children: [
             /* @__PURE__ */ jsxs("div", { children: [
               product.brand && /* @__PURE__ */ jsx("h2", { className: "text-xs font-bold tracking-widest text-gray-500 uppercase mb-2", children: product.brand }),
-              /* @__PURE__ */ jsx("h1", { className: "text-2xl sm:text-3xl font-heading font-medium text-gray-900 mb-3 leading-tight", children: product.name })
+              /* @__PURE__ */ jsx("h1", { className: "text-lg font-normal sm:text-3xl sm:font-medium font-heading text-gray-900 mb-3 leading-tight", children: product.name })
             ] }),
             /* @__PURE__ */ jsx("button", { onClick: handleShare, className: "p-2 sm:p-2.5 mt-1 sm:mt-0 shrink-0 border border-gray-200 rounded-full hover:bg-gray-50 hover:border-gray-300 transition-colors", title: "Share this product", children: /* @__PURE__ */ jsx(Share2, { className: "w-4 h-4 sm:w-5 sm:h-5 text-gray-700" }) })
           ] }),
           product.reviews_summary && product.reviews_summary.total_reviews > 0 && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
             /* @__PURE__ */ jsx("div", { className: "flex gap-0.5", children: [1, 2, 3, 4, 5].map((i) => {
-              const rating = product.reviews_summary?.average_rating || 0;
+              var _a2;
+              const rating = ((_a2 = product.reviews_summary) == null ? void 0 : _a2.average_rating) || 0;
               return /* @__PURE__ */ jsxs("div", { className: "relative w-4 h-4", children: [
                 /* @__PURE__ */ jsx(Star, { className: "w-4 h-4 text-gray-300 absolute inset-0" }),
                 rating >= i ? /* @__PURE__ */ jsx(Star, { className: "w-4 h-4 fill-yellow-400 text-yellow-400 absolute inset-0 pointer-events-none" }) : rating >= i - 0.5 ? /* @__PURE__ */ jsx(StarHalf, { className: "w-4 h-4 fill-yellow-400 text-yellow-400 absolute inset-0 pointer-events-none" }) : null
@@ -12292,7 +16134,10 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
               "span",
               {
                 className: "text-sm font-medium text-gray-500 underline cursor-pointer hover:text-gray-900 decoration-1 underline-offset-4",
-                onClick: () => document.getElementById("reviews-section")?.scrollIntoView({ behavior: "smooth" }),
+                onClick: () => {
+                  var _a2;
+                  return (_a2 = document.getElementById("reviews-section")) == null ? void 0 : _a2.scrollIntoView({ behavior: "smooth" });
+                },
                 children: [
                   product.reviews_summary.total_reviews,
                   " ",
@@ -12300,16 +16145,6 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
                 ]
               }
             )
-          ] })
-        ] }),
-        product.delivery_timeline && /* @__PURE__ */ jsxs("div", { className: "order-6 md:order-7 flex items-start gap-2 bg-gray-50/50 p-2.5 rounded-lg border border-gray-100", children: [
-          /* @__PURE__ */ jsx(Truck, { className: "w-5 h-5 text-gray-700 shrink-0 mt-0.5" }),
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsxs("p", { className: "text-sm text-gray-900 font-medium", children: [
-              "Delivered by ",
-              /* @__PURE__ */ jsx("span", { className: "font-bold", children: product.delivery_timeline.formatted_date })
-            ] }),
-            product.delivery_timeline.show_to_user && /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-500 mt-0.5", children: product.delivery_timeline.show_to_user })
           ] })
         ] }),
         (product.fit || product.fabric) && /* @__PURE__ */ jsxs("div", { className: "order-7 md:order-2 flex flex-wrap gap-2 -mt-2 md:-mt-5", children: [
@@ -12325,9 +16160,9 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
         product.short_description && /* @__PURE__ */ jsx("div", { className: "order-9 md:order-9 text-sm text-gray-600 leading-relaxed", dangerouslySetInnerHTML: { __html: product.short_description } }),
         /* @__PURE__ */ jsxs("div", { className: "order-2 md:order-3 pt-2 md:pt-0 border-t border-gray-200 md:border-none", children: [
           /* @__PURE__ */ jsxs("div", { className: "flex items-end gap-3", children: [
-            /* @__PURE__ */ jsx("span", { className: "text-3xl font-heading font-extrabold text-gray-900 leading-none", children: formatPrice(currentVariant ? currentVariant.price : product.price) }),
-            (currentVariant?.mrp || product.mrp) > (currentVariant?.price || product.price) && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3 pb-0.5", children: [
-              /* @__PURE__ */ jsx("span", { className: "text-lg font-medium text-gray-400 line-through leading-none", children: formatPrice(currentVariant ? currentVariant.mrp : product.mrp) }),
+            /* @__PURE__ */ jsx("span", { className: "text-2xl sm:text-3xl font-heading font-extrabold text-gray-900 leading-none", children: formatPrice(currentVariant ? currentVariant.price : product.price) }),
+            ((currentVariant == null ? void 0 : currentVariant.mrp) || product.mrp) > ((currentVariant == null ? void 0 : currentVariant.price) || product.price) && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3 pb-0.5", children: [
+              /* @__PURE__ */ jsx("span", { className: "text-base sm:text-lg font-medium text-gray-400 line-through leading-none", children: formatPrice(currentVariant ? currentVariant.mrp : product.mrp) }),
               /* @__PURE__ */ jsxs("span", { className: "text-xs font-black bg-red-50 text-red-600 px-2 py-1 rounded-md tracking-wide", children: [
                 product.discount_percentage,
                 "% OFF"
@@ -12339,34 +16174,55 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
                 type: "button",
                 onClick: () => setIsPriceHistoryOpen(true),
                 title: "View Price History",
-                className: "pb-1 text-zinc-400 hover:text-black transition-colors",
+                "aria-label": "View Price History",
+                className: "min-w-[44px] min-h-[44px] -my-2 flex items-center justify-center text-zinc-400 hover:text-black transition-colors cursor-pointer",
                 children: /* @__PURE__ */ jsx(BarChart2, { className: "w-5 h-5" })
               }
             )
           ] }),
-          /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-500 mt-3 font-semibold tracking-wide uppercase", children: "Inclusive of all taxes and shipping" }),
-          /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center gap-3 mt-3", children: [
-            product.delivery_timeline && /* @__PURE__ */ jsxs("div", { className: "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-gray-50 border border-gray-100", children: [
-              /* @__PURE__ */ jsx(Truck, { className: "w-3.5 h-3.5 text-gray-600" }),
-              /* @__PURE__ */ jsxs("span", { className: "text-[11px] font-bold text-gray-800 tracking-wide uppercase", children: [
-                "Delivered by ",
-                product.delivery_timeline.formatted_date
-              ] })
-            ] }),
-            product.coupon_price && /* @__PURE__ */ jsxs("div", { className: "inline-block text-[11px] text-gray-500 font-medium bg-green-50/50 px-2.5 py-1.5 rounded-md border border-green-100/50", children: [
-              "Best Price ",
-              /* @__PURE__ */ jsx("span", { className: "text-green-700 font-bold", children: formatPrice(product.coupon_price) }),
-              " with coupon"
+          (() => {
+            var _a2;
+            const prepaidRule = (_a2 = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _a2.prepaid;
+            const isShippingIncluded = prepaidRule ? prepaidRule.type === "included" || prepaidRule.type === "free" || prepaidRule.type === "flat" && parseFloat(prepaidRule.fee) === 0 : false;
+            const hasAutoDiscount = Boolean(activeCouponPrice || coupons.length > 0);
+            const lineText = hasAutoDiscount ? isShippingIncluded ? "Shipping included · Extra discount auto-applied at checkout" : "Extra discount auto-applied at checkout" : isShippingIncluded ? "Inclusive of all taxes and shipping" : "Inclusive of all taxes";
+            return /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-600 mt-2.5 sm:mt-3 font-semibold", children: lineText });
+          })(),
+          product.delivery_timeline && /* @__PURE__ */ jsxs("p", { className: "text-xs text-gray-600 mt-1.5 flex items-center gap-1.5 font-medium", children: [
+            /* @__PURE__ */ jsx(Truck, { className: "w-3.5 h-3.5 text-gray-700 shrink-0" }),
+            /* @__PURE__ */ jsxs("span", { children: [
+              "Delivered by ",
+              /* @__PURE__ */ jsx("strong", { className: "text-gray-900", children: product.delivery_timeline.formatted_date })
             ] })
-          ] })
+          ] }),
+          /* @__PURE__ */ jsx("div", { className: "hidden sm:flex flex-wrap items-center gap-3 mt-3", children: activeCouponPrice && /* @__PURE__ */ jsxs("div", { className: "space-y-1.5", children: [
+            /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                onClick: handleCouponBadgeClick,
+                className: "inline-flex items-center gap-1.5 text-[11px] text-gray-600 font-medium bg-green-50/70 hover:bg-green-100/70 px-2.5 py-1.5 rounded-md border border-green-200/70 transition-colors cursor-pointer text-left",
+                children: [
+                  /* @__PURE__ */ jsx(Check, { size: 12, className: "text-green-700 shrink-0", strokeWidth: 3 }),
+                  /* @__PURE__ */ jsxs("span", { children: [
+                    "Best Price ",
+                    /* @__PURE__ */ jsx("span", { className: "text-green-700 font-bold", children: formatPrice(activeCouponPrice) }),
+                    /* @__PURE__ */ jsx("span", { className: "hidden sm:inline", children: " · Auto-applied at checkout" })
+                  ] })
+                ]
+              }
+            ),
+            couponHint && /* @__PURE__ */ jsx("p", { className: "text-[11px] font-semibold text-green-700", children: "✓ No code needed — select your color & size below and tap Buy Now." })
+          ] }) })
         ] }),
         coupons.length > 0 && /* @__PURE__ */ jsx(
           "div",
           {
-            className: "order-3 md:order-4 rounded-2xl p-4 flex flex-col gap-4 shadow-xl border border-gray-700/50",
+            className: "order-5 md:order-4 rounded-2xl p-4 flex flex-col gap-4 shadow-xl border border-gray-700/50",
             style: { background: `linear-gradient(to right, ${megaDealBgFrom}, ${megaDealBgTo})` },
             children: [...coupons].sort((a, b) => {
-              const sellingPrice = currentVariant?.price ?? product.price;
+              var _a2;
+              const sellingPrice = (_a2 = currentVariant == null ? void 0 : currentVariant.price) != null ? _a2 : product.price;
               const getDiscount = (c) => {
                 if (c.type === "percentage") {
                   const savings = sellingPrice * parseFloat(c.discount_amount) / 100;
@@ -12377,7 +16233,8 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
               };
               return getDiscount(b) - getDiscount(a);
             }).map((coupon) => {
-              const sellingPrice = currentVariant?.price ?? product.price;
+              var _a2;
+              const sellingPrice = (_a2 = currentVariant == null ? void 0 : currentVariant.price) != null ? _a2 : product.price;
               let discountedPrice = null;
               let savingsValue = 0;
               if (coupon.type === "percentage" && coupon.discount_amount) {
@@ -12397,82 +16254,102 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
                 `Buy ${coupon.bogo_buy_qty} Get ${coupon.bogo_get_qty} Free`;
                 discountedPrice = sellingPrice;
               }
-              return /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-3 group", children: [
-                /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between gap-3", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
-                    /* @__PURE__ */ jsx("span", { className: "text-xl leading-none shrink-0 flex items-center justify-center", children: megaDealIcon.startsWith("http") ? /* @__PURE__ */ jsx("img", { src: megaDealIcon, alt: "deal", className: "h-6 w-auto object-contain" }) : megaDealIcon }),
-                    /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 relative group-hover:scale-105 transition-transform duration-300", children: [
-                      /* @__PURE__ */ jsx(
-                        "span",
-                        {
-                          className: "text-lg font-bold",
-                          style: { color: megaDealTextColor },
-                          children: megaDealBadge
-                        }
-                      ),
-                      discountedPrice !== null && /* @__PURE__ */ jsxs(
-                        "span",
-                        {
-                          className: "text-[22px] font-black tracking-tight truncate relative",
-                          style: { color: megaDealTextColor },
-                          children: [
-                            /* @__PURE__ */ jsx("span", { className: "relative z-10", children: formatPrice(discountedPrice) }),
-                            /* @__PURE__ */ jsx("svg", { className: "absolute -bottom-1 left-0 w-full h-1.5 text-yellow-400", preserveAspectRatio: "none", viewBox: "0 0 100 100", children: /* @__PURE__ */ jsx("path", { d: "M0,80 Q50,90 100,70", stroke: "currentColor", strokeWidth: "15", fill: "none", strokeLinecap: "round" }) })
-                          ]
-                        }
-                      )
-                    ] })
-                  ] }),
-                  /* @__PURE__ */ jsx("div", { className: "shrink-0", children: /* @__PURE__ */ jsxs("span", { className: "inline-block px-3 py-1.5 rounded-lg text-white text-xs font-bold whitespace-nowrap bg-[#2ecc71] shadow-sm", children: [
-                    "Extra ",
-                    formatPrice(savingsValue),
-                    " Off"
-                  ] }) })
+              return /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-2.5 group", children: [
+                /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-center gap-2.5 min-w-0", children: [
+                  /* @__PURE__ */ jsx("span", { className: "text-xl leading-none shrink-0 flex items-center justify-center", style: { color: megaDealTextColor }, children: megaDealIcon.startsWith("http") ? /* @__PURE__ */ jsx("img", { src: megaDealIcon, alt: "deal", className: "h-6 w-auto object-contain" }) : megaDealIcon }),
+                  /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 min-w-0 relative group-hover:scale-105 transition-transform duration-300", children: [
+                    /* @__PURE__ */ jsx(
+                      "span",
+                      {
+                        className: "text-lg font-bold",
+                        style: { color: megaDealTextColor },
+                        children: megaDealBadge
+                      }
+                    ),
+                    discountedPrice !== null && /* @__PURE__ */ jsxs(
+                      "span",
+                      {
+                        className: "text-[22px] font-black tracking-tight relative pb-1",
+                        style: { color: megaDealTextColor },
+                        children: [
+                          /* @__PURE__ */ jsx("span", { className: "relative z-10", children: formatPrice(discountedPrice) }),
+                          /* @__PURE__ */ jsx("svg", { className: "absolute bottom-0 left-0 w-full h-1.5 text-yellow-400", preserveAspectRatio: "none", viewBox: "0 0 100 100", children: /* @__PURE__ */ jsx("path", { d: "M0,80 Q50,90 100,70", stroke: "currentColor", strokeWidth: "15", fill: "none", strokeLinecap: "round" }) })
+                        ]
+                      }
+                    )
+                  ] })
                 ] }),
-                /* @__PURE__ */ jsx("div", { className: "flex items-center justify-center w-full pt-1", children: /* @__PURE__ */ jsx("span", { className: "text-xs font-medium tracking-wide uppercase", style: { color: megaDealTextColor, opacity: 0.8 }, children: "With Pre-Applied Coupon" }) })
+                /* @__PURE__ */ jsx("div", { className: "flex items-center justify-center w-full text-center", children: /* @__PURE__ */ jsx("span", { className: "text-xs font-medium tracking-wide uppercase", style: { color: megaDealTextColor, opacity: 0.85 }, children: savingsValue > 0 ? `Extra ${formatPrice(savingsValue)} Off · ${megaDealSubtext}` : megaDealSubtext }) })
               ] }, coupon.id);
             })
           }
         ),
-        /* @__PURE__ */ jsxs("div", { className: "order-4 md:order-5 flex flex-col gap-y-6 pt-4 md:pt-0 border-t border-gray-200 md:border-none", children: [
+        /* @__PURE__ */ jsxs("div", { id: "pdp-variant-selector", className: "order-3 md:order-5 flex flex-col gap-y-5 pt-2 md:pt-0 border-t border-gray-200 md:border-none", children: [
           colors.length > 0 && /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("div", { className: "flex justify-between items-center mb-3", children: /* @__PURE__ */ jsxs("h3", { className: "text-sm font-semibold text-gray-900", children: [
-              "Color Variant: ",
-              /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-normal", children: selectedColor })
-            ] }) }),
-            /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-3", children: colors.map((color) => {
-              const matchingImg = uniqueImages.find((img) => img.color_id && img.color_id.toString() === color.id?.toString()) || uniqueImages[0];
-              return /* @__PURE__ */ jsxs(
-                "button",
-                {
-                  onClick: () => setSelectedColor(selectedColor === color.value ? null : color.value),
-                  className: cn(
-                    "relative w-[4.5rem] h-[5.5rem] rounded-xl overflow-hidden transition-all group outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black cursor-pointer",
-                    selectedColor === color.value ? "ring-2 ring-offset-2 ring-black shadow-lg scale-105" : "border-2 border-transparent hover:border-gray-300 opacity-80 hover:opacity-100"
-                  ),
-                  children: [
-                    matchingImg.url.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx("video", { src: matchingImg.url, className: "w-full h-full object-cover absolute inset-0", autoPlay: true, loop: true, muted: true, playsInline: true }) : /* @__PURE__ */ jsx("img", { src: matchingImg.url, alt: color.value, className: "w-full h-full absolute inset-0 object-cover" }),
-                    /* @__PURE__ */ jsx("span", { className: cn(
-                      "absolute inset-x-0 bottom-0 bg-black/60 pt-6 pb-1 flex items-center justify-center text-[9px] text-white font-bold tracking-wider transition-all duration-300 uppercase z-10 text-center leading-none",
-                      selectedColor === color.value ? "opacity-100 translate-y-0" : "opacity-0 translate-y-full group-hover:opacity-100 group-hover:translate-y-0"
-                    ), children: color.value })
-                  ]
-                },
-                color.value
-              );
-            }) })
+            /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center mb-3 gap-2", children: [
+              /* @__PURE__ */ jsxs("h3", { className: "text-sm font-semibold text-gray-900", children: [
+                "Color Variant: ",
+                /* @__PURE__ */ jsx("span", { className: "text-gray-500 font-normal", children: selectedColor })
+              ] }),
+              hasMoreColors && /* @__PURE__ */ jsx("span", { className: "text-xs font-medium text-gray-500 shrink-0", children: "More colors →" })
+            ] }),
+            /* @__PURE__ */ jsx(
+              "div",
+              {
+                ref: colorScrollRef,
+                className: "flex flex-nowrap gap-2.5 overflow-x-auto pb-1 pr-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                children: colors.map((color) => {
+                  const colorSpecificImg = uniqueImages.find((img) => {
+                    var _a2;
+                    return img.color_id && img.color_id.toString() === ((_a2 = color.id) == null ? void 0 : _a2.toString());
+                  });
+                  const matchingImg = colorSpecificImg || uniqueImages[0];
+                  const swatchAlt = colorSpecificImg ? `${product.name} in ${color.value} – Swatch` : product.name;
+                  return /* @__PURE__ */ jsxs(
+                    "button",
+                    {
+                      type: "button",
+                      "aria-label": `Select ${product.name} in ${color.value}`,
+                      "aria-pressed": selectedColor === color.value,
+                      onClick: () => handleColorSelect(color.value),
+                      className: cn(
+                        "relative shrink-0 w-[4.25rem] sm:w-[4.5rem] h-[5.25rem] sm:h-[5.5rem] rounded-xl overflow-hidden transition-all group outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black cursor-pointer",
+                        selectedColor === color.value ? "ring-2 ring-offset-2 ring-black shadow-lg scale-[1.03]" : "border-2 border-transparent hover:border-gray-300 opacity-85 hover:opacity-100"
+                      ),
+                      children: [
+                        matchingImg.url.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx("video", { src: matchingImg.url, className: "w-full h-full object-cover absolute inset-0", autoPlay: true, loop: true, muted: true, playsInline: true }) : /* @__PURE__ */ jsx("img", { src: matchingImg.url, alt: swatchAlt, className: "w-full h-full absolute inset-0 object-cover" }),
+                        /* @__PURE__ */ jsx("span", { className: cn(
+                          "absolute inset-x-0 bottom-0 bg-black/60 pt-6 pb-1 flex items-center justify-center text-[9px] text-white font-bold tracking-wider transition-all duration-300 uppercase z-10 text-center leading-none",
+                          selectedColor === color.value ? "opacity-100 translate-y-0" : "opacity-0 translate-y-full group-hover:opacity-100 group-hover:translate-y-0"
+                        ), children: color.value })
+                      ]
+                    },
+                    color.value
+                  );
+                })
+              }
+            ),
+            formattedAvailableColors && /* @__PURE__ */ jsxs("p", { className: "mt-3 text-xs text-gray-600", children: [
+              /* @__PURE__ */ jsx("span", { className: "font-semibold text-gray-800", children: "Available Colours:" }),
+              " ",
+              formattedAvailableColors,
+              "."
+            ] })
           ] }),
           sizes.length > 0 && /* @__PURE__ */ jsxs("div", { className: "pt-2", children: [
             /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center mb-3", children: [
               /* @__PURE__ */ jsx("h3", { className: "text-sm font-semibold text-gray-900", children: "Select Size" }),
-              product.size_chart && /* @__PURE__ */ jsxs("button", { onClick: () => setShowSizeChart(true), className: "text-xs font-bold text-gray-500 underline uppercase tracking-wider hover:text-black transition-colors underline-offset-4 flex items-center gap-1 cursor-pointer", children: [
+              product.size_chart && /* @__PURE__ */ jsxs("button", { onClick: () => setShowSizeChart(true), className: "min-h-[44px] py-2 px-1 text-xs font-bold text-gray-500 underline uppercase tracking-wider hover:text-black transition-colors underline-offset-4 flex items-center gap-1 cursor-pointer", children: [
                 /* @__PURE__ */ jsx(Ruler, { className: "w-3 h-3" }),
                 " Size Chart"
               ] })
             ] }),
             /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-2.5", children: sizes.map((size) => {
               const isAvailable = product.variants.some(
-                (v) => (selectedColor ? v.attributes.find((a) => a.name === "Color")?.value === selectedColor : true) && v.attributes.find((a) => a.name === "Size")?.value === size && v.stock > 0
+                (v) => {
+                  var _a2, _b2;
+                  return (selectedColor ? ((_a2 = v.attributes.find((a) => a.name === "Color")) == null ? void 0 : _a2.value) === selectedColor : true) && ((_b2 = v.attributes.find((a) => a.name === "Size")) == null ? void 0 : _b2.value) === size && v.stock > 0;
+                }
               );
               return /* @__PURE__ */ jsxs(
                 "button",
@@ -12494,33 +16371,60 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
           ] })
         ] }),
         " ",
-        /* @__PURE__ */ jsxs("div", { className: "order-5 md:order-6 flex flex-col sm:flex-row gap-3 -mt-2 md:-mt-4", id: "actions-container", children: [
-          /* @__PURE__ */ jsx(
-            "button",
-            {
-              onClick: buyNow,
-              className: "flex-1 bg-black text-white py-4 px-2 rounded-xl font-bold uppercase tracking-widest text-sm hover:bg-gray-900 transition-colors shadow-xl shadow-black/20 active:scale-[0.98] outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black",
-              children: "Buy It Now"
-            }
-          ),
-          /* @__PURE__ */ jsxs("div", { className: "flex gap-3 flex-1", children: [
+        /* @__PURE__ */ jsxs("div", { className: "order-4 md:order-6 space-y-3 -mt-1 md:-mt-4", id: "actions-container", children: [
+          selectionError && /* @__PURE__ */ jsx("div", { role: "alert", className: "px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-semibold", children: selectionError }),
+          /* @__PURE__ */ jsxs("div", { className: "flex flex-col sm:flex-row gap-3", children: [
             /* @__PURE__ */ jsx(
               "button",
               {
-                onClick: addToCart,
-                disabled: currentVariant && currentVariant.stock <= 0,
-                className: "flex-1 bg-white border-2 border-black text-black py-4 px-2 rounded-xl font-bold uppercase tracking-widest text-sm hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:border-gray-300 disabled:text-gray-400 disabled:cursor-not-allowed active:scale-[0.98] outline-none",
-                children: currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart"
+                onClick: buyNow,
+                className: "flex-1 bg-black text-white py-4 px-2 rounded-xl font-bold uppercase tracking-widest text-sm hover:bg-gray-900 transition-colors shadow-xl shadow-black/20 active:scale-[0.98] outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black",
+                children: "Buy It Now"
               }
             ),
-            /* @__PURE__ */ jsx(
-              "button",
-              {
-                onClick: handleWishlistToggle,
-                className: `w-14 sm:w-16 shrink-0 flex items-center justify-center border-2 rounded-xl transition-all active:scale-95 outline-none ${wishlisted ? "border-red-200 bg-red-50 text-red-500" : "border-gray-200 text-gray-500 hover:text-red-500 hover:border-red-200 hover:bg-red-50"}`,
-                children: /* @__PURE__ */ jsx(Heart, { className: `w-5 h-5 sm:w-6 sm:h-6 ${wishlisted ? "fill-red-500" : ""}` })
-              }
-            )
+            /* @__PURE__ */ jsxs("div", { className: "flex gap-3 flex-1", children: [
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  onClick: addToCart,
+                  disabled: currentVariant && currentVariant.stock <= 0,
+                  className: "flex-1 bg-white border-2 border-black text-black py-4 px-2 rounded-xl font-bold uppercase tracking-widest text-sm hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:border-gray-300 disabled:text-gray-400 disabled:cursor-not-allowed active:scale-[0.98] outline-none",
+                  children: currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart"
+                }
+              ),
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  onClick: handleWishlistToggle,
+                  "aria-label": wishlisted ? "Remove from Wishlist" : "Add to Wishlist",
+                  className: `w-14 sm:w-16 shrink-0 flex items-center justify-center border-2 rounded-xl transition-all active:scale-95 outline-none ${wishlisted ? "border-red-200 bg-red-50 text-red-500" : "border-gray-200 text-gray-500 hover:text-red-500 hover:border-red-200 hover:bg-red-50"}`,
+                  children: /* @__PURE__ */ jsx(Heart, { className: `w-5 h-5 sm:w-6 sm:h-6 ${wishlisted ? "fill-red-500" : ""}` })
+                }
+              )
+            ] })
+          ] })
+        ] }),
+        (product.delivery_timeline || product.is_exchangeable || product.is_returnable) && /* @__PURE__ */ jsxs("div", { className: "order-5 md:order-7 grid grid-flow-col auto-cols-fr gap-2 pt-1", children: [
+          product.delivery_timeline && /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center text-center bg-gray-50 border border-gray-100 rounded-xl px-2 py-3 gap-1.5", children: [
+            /* @__PURE__ */ jsx(Truck, { className: "w-6 h-6 sm:w-7 sm:h-7 text-gray-900 shrink-0", strokeWidth: 1.75 }),
+            /* @__PURE__ */ jsxs("span", { className: "text-[11px] sm:text-xs font-semibold text-gray-800 leading-tight", children: [
+              "Delivered by ",
+              product.delivery_timeline.formatted_date
+            ] })
+          ] }),
+          product.is_exchangeable && /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center text-center bg-gray-50 border border-gray-100 rounded-xl px-2 py-3 gap-1.5", children: [
+            /* @__PURE__ */ jsx(RefreshCw, { className: "w-6 h-6 sm:w-7 sm:h-7 text-gray-900 shrink-0", strokeWidth: 1.75 }),
+            /* @__PURE__ */ jsxs("span", { className: "text-[11px] sm:text-xs font-semibold text-gray-800 leading-tight", children: [
+              product.exchange_days,
+              " Days Easy Exchange"
+            ] })
+          ] }),
+          product.is_returnable && /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center text-center bg-gray-50 border border-gray-100 rounded-xl px-2 py-3 gap-1.5", children: [
+            /* @__PURE__ */ jsx(RotateCcw, { className: "w-6 h-6 sm:w-7 sm:h-7 text-gray-900 shrink-0", strokeWidth: 1.75 }),
+            /* @__PURE__ */ jsxs("span", { className: "text-[11px] sm:text-xs font-semibold text-gray-800 leading-tight", children: [
+              product.return_days,
+              " Days Easy Return"
+            ] })
           ] })
         ] }),
         /* @__PURE__ */ jsxs("div", { className: "order-8 md:order-8 bg-gray-50 p-5 rounded-xl border border-gray-100 space-y-3 mt-4 md:mt-8", children: [
@@ -12558,7 +16462,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
             ] })
           ] }) : /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-500 font-medium", children: "Please enter PIN code to check delivery time & availability." })
         ] }),
-        /* @__PURE__ */ jsxs("div", { className: "order-10 md:order-10 border-t border-gray-200 mt-4 md:mt-10 divide-y divide-gray-100", children: [
+        /* @__PURE__ */ jsxs("div", { className: "order-10 md:order-10 border-t border-gray-200 mt-0 md:mt-4 divide-y divide-gray-100", children: [
           /* @__PURE__ */ jsxs("div", { className: "py-2", children: [
             /* @__PURE__ */ jsxs("button", { onClick: () => setOpenAccordion(openAccordion === "description" ? null : "description"), className: "flex w-full items-center justify-between py-4 font-bold text-gray-900 group outline-none cursor-pointer", children: [
               /* @__PURE__ */ jsx("span", { className: "uppercase tracking-widest text-sm", children: "Product Description" }),
@@ -12660,7 +16564,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
                   ] }) : /* @__PURE__ */ jsx("div", { dangerouslySetInnerHTML: { __html: sec.content } }) }) })
                 ] }, i) : null
               );
-            } catch {
+            } catch (e) {
               return null;
             }
           })()
@@ -12687,7 +16591,8 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
           /* @__PURE__ */ jsx("h2", { className: "text-2xl font-bold font-heading mb-2", children: "Customer Reviews" }),
           product.reviews_summary && product.reviews_summary.total_reviews > 0 ? /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
             /* @__PURE__ */ jsx("div", { className: "flex gap-1", children: [1, 2, 3, 4, 5].map((i) => {
-              const rating = product.reviews_summary?.average_rating || 0;
+              var _a2;
+              const rating = ((_a2 = product.reviews_summary) == null ? void 0 : _a2.average_rating) || 0;
               return /* @__PURE__ */ jsxs("div", { className: "relative w-5 h-5", children: [
                 /* @__PURE__ */ jsx(Star, { className: "w-5 h-5 text-gray-200 absolute inset-0" }),
                 rating >= i ? /* @__PURE__ */ jsx(Star, { className: "w-5 h-5 fill-yellow-400 text-yellow-400 absolute inset-0 pointer-events-none" }) : rating >= i - 0.5 ? /* @__PURE__ */ jsx(StarHalf, { className: "w-5 h-5 fill-yellow-400 text-yellow-400 absolute inset-0 pointer-events-none" }) : null
@@ -12704,7 +16609,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
             ] })
           ] }) : /* @__PURE__ */ jsx("p", { className: "text-gray-500", children: "No reviews yet." })
         ] }),
-        auth?.user && /* @__PURE__ */ jsx(
+        (auth == null ? void 0 : auth.user) && /* @__PURE__ */ jsx(
           "button",
           {
             onClick: () => setShowReviewModal(true),
@@ -12786,7 +16691,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
         }
       ),
       /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-4 px-6 pt-14 pb-5 border-b border-gray-100", children: [
-        activeColorImage && /* @__PURE__ */ jsx("div", { className: "relative w-20 h-24 rounded-xl overflow-hidden shrink-0 bg-gray-50", children: activeColorImage.url.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx("video", { src: activeColorImage.url, className: "w-full h-full object-cover absolute inset-0", autoPlay: true, loop: true, muted: true, playsInline: true }) : /* @__PURE__ */ jsx("img", { src: activeColorImage.url, alt: product.name, className: "w-full h-full absolute inset-0 object-cover" }) }),
+        activeColorImage && /* @__PURE__ */ jsx("div", { className: "relative w-20 h-24 rounded-xl overflow-hidden shrink-0 bg-gray-50", children: activeColorImage.url.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx("video", { src: activeColorImage.url, className: "w-full h-full object-cover absolute inset-0", autoPlay: true, loop: true, muted: true, playsInline: true }) : /* @__PURE__ */ jsx("img", { src: activeColorImage.url, alt: getImageAlt(activeColorImage, 0), className: "w-full h-full absolute inset-0 object-cover" }) }),
         /* @__PURE__ */ jsxs("div", { className: "min-w-0", children: [
           product.brand && /* @__PURE__ */ jsx("p", { className: "text-xs font-bold text-gray-400 uppercase tracking-widest mb-1", children: product.brand }),
           /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-900 leading-snug line-clamp-2", children: product.name }),
@@ -12834,8 +16739,12 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
             sizeChartHeaders.map((header) => /* @__PURE__ */ jsx("th", { className: "py-3 px-3", children: header }, header))
           ] }) }),
           /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-gray-50", children: sizeChartRows.length > 0 ? sizeChartRows.map((row) => {
-            const isSelected = selectedSize?.toUpperCase() === row.size_code?.toUpperCase();
-            const isAvailable = sizes.some((s) => s.toUpperCase() === row.size_code?.toUpperCase());
+            var _a2;
+            const isSelected = (selectedSize == null ? void 0 : selectedSize.toUpperCase()) === ((_a2 = row.size_code) == null ? void 0 : _a2.toUpperCase());
+            const isAvailable = sizes.some((s) => {
+              var _a3;
+              return s.toUpperCase() === ((_a3 = row.size_code) == null ? void 0 : _a3.toUpperCase());
+            });
             return /* @__PURE__ */ jsxs(
               "tr",
               {
@@ -12866,7 +16775,10 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
             /* @__PURE__ */ jsx(
               "button",
               {
-                onClick: () => setSelectedColor(color.value),
+                type: "button",
+                "aria-label": `Select ${product.name} in ${color.value}`,
+                "aria-pressed": selectedColor === color.value,
+                onClick: () => handleColorSelect(color.value),
                 className: cn(
                   "w-10 h-10 rounded-full border-2 transition-all p-0.5",
                   selectedColor === color.value ? "border-black scale-110 shadow-md" : "border-transparent hover:border-gray-200"
@@ -12923,15 +16835,24 @@ function ProductDetailClient({ product, policies = {}, coupons = [] }) {
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsx(
+    zoomIndex !== null && /* @__PURE__ */ jsx(Suspense, { fallback: null, children: /* @__PURE__ */ jsx(
+      ProductImageLightbox,
+      {
+        images: displayedImages,
+        initialIndex: zoomIndex,
+        onClose: () => setZoomIndex(null),
+        getImageAlt
+      }
+    ) }),
+    isPriceHistoryOpen && /* @__PURE__ */ jsx(Suspense, { fallback: null, children: /* @__PURE__ */ jsx(
       PriceHistoryModal,
       {
         isOpen: isPriceHistoryOpen,
         onClose: () => setIsPriceHistoryOpen(false),
-        skuId: currentVariant?.id || product.variants?.[0]?.id,
+        skuId: (currentVariant == null ? void 0 : currentVariant.id) || ((_d = (_c = product.variants) == null ? void 0 : _c[0]) == null ? void 0 : _d.id),
         skuName: product.name
       }
-    ),
+    ) }),
     /* @__PURE__ */ jsx(
       ReviewFormModal,
       {
@@ -12994,7 +16915,7 @@ function ReviewFormModal({ isOpen, onClose, product }) {
     }
   }, [isOpen]);
   useEffect(() => {
-    if (isOpen && flash?.success) {
+    if (isOpen && (flash == null ? void 0 : flash.success)) {
       onClose();
     }
   }, [flash, isOpen]);
@@ -13032,7 +16953,7 @@ function ReviewFormModal({ isOpen, onClose, product }) {
         /* @__PURE__ */ jsx("button", { onClick: onClose, className: "p-2 hover:bg-gray-100 rounded-full transition-colors", children: /* @__PURE__ */ jsx(X, { className: "w-5 h-5" }) })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "p-6 overflow-y-auto", children: [
-        flash?.error && /* @__PURE__ */ jsx("div", { className: "bg-red-50 text-red-600 p-4 rounded-xl mb-6 text-sm font-medium border border-red-100", children: flash.error }),
+        (flash == null ? void 0 : flash.error) && /* @__PURE__ */ jsx("div", { className: "bg-red-50 text-red-600 p-4 rounded-xl mb-6 text-sm font-medium border border-red-100", children: flash.error }),
         /* @__PURE__ */ jsxs("form", { onSubmit: submit, className: "space-y-6", children: [
           /* @__PURE__ */ jsxs("div", { children: [
             /* @__PURE__ */ jsx("label", { className: "block text-sm font-bold text-gray-900 uppercase tracking-widest mb-3", children: "Rating" }),
@@ -13108,49 +17029,21 @@ function ReviewFormModal({ isOpen, onClose, product }) {
     ] })
   ] });
 }
-function ProductPage({ product }) {
+const ProductCard = lazy(() => Promise.resolve().then(() => ProductCard$2).then((m) => ({ default: m.ProductCard })));
+const FaqAccordion = lazy(() => Promise.resolve().then(() => FaqAccordion$2).then((m) => ({ default: m.FaqAccordion })));
+function ProductPage({
+  product,
+  initialColor = null,
+  relatedProducts = [],
+  relatedTitle = "You May Also Like",
+  coupons = []
+}) {
+  var _a, _b, _c, _d;
   const { settings } = usePage().props;
-  const policies = settings?.policies || {};
-  const [coupons, setCoupons] = useState([]);
-  useEffect(() => {
-    api.get("/api/coupons/public").then((res) => setCoupons(res.data.product_coupons || [])).catch((err) => console.error("Failed to load coupons", err));
-  }, []);
+  const policies = (settings == null ? void 0 : settings.policies) || {};
   if (!product) {
     return /* @__PURE__ */ jsx("div", { className: "flex min-h-screen flex-col items-center justify-center p-24 text-center", children: /* @__PURE__ */ jsx("h1", { className: "text-3xl font-bold mb-4", children: "Product Not Found" }) });
   }
-  const getProductSchema = () => {
-    const primaryImage = product.images?.length > 0 ? product.images[0].url : product.image || "https://dopestyle.in/logo.png";
-    const price = product.variants?.length > 0 ? product.variants[0].price : product.price || 0;
-    const inStock = product.variants?.length > 0 ? product.variants[0].stock > 0 : true;
-    const schema = {
-      "@context": "https://schema.org/",
-      "@type": "Product",
-      "name": product.name,
-      "image": primaryImage,
-      "description": product.short_description?.replace(/<[^>]*>?/gm, "") || product.name,
-      "sku": product.variants?.length > 0 ? product.variants[0].code || "SKU-01" : "SKU-01",
-      "brand": {
-        "@type": "Brand",
-        "name": product.brand || "Dope Style"
-      },
-      "offers": {
-        "@type": "Offer",
-        "url": typeof window !== "undefined" ? window.location.href : `https://dopestyle.in/product/${product.slug}`,
-        "priceCurrency": "INR",
-        "price": price,
-        "itemCondition": "https://schema.org/NewCondition",
-        "availability": inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
-      }
-    };
-    if (product.reviews_summary?.total_reviews > 0) {
-      schema.aggregateRating = {
-        "@type": "AggregateRating",
-        "ratingValue": product.reviews_summary.average_rating,
-        "reviewCount": product.reviews_summary.total_reviews
-      };
-    }
-    return schema;
-  };
   const getFaqSchema = () => {
     if (!product.faqs || product.faqs.length === 0) return null;
     return {
@@ -13168,19 +17061,210 @@ function ProductPage({ product }) {
   };
   return /* @__PURE__ */ jsxs("div", { className: "w-full pb-12", children: [
     /* @__PURE__ */ jsxs(Head, { children: [
-      /* @__PURE__ */ jsx("title", { children: product.seo?.title || product.name }),
-      /* @__PURE__ */ jsx("meta", { "head-key": "description", name: "description", content: product.seo?.description || product.short_description?.replace(/<[^>]*>?/gm, "") || product.name }),
-      product.seo?.keywords && /* @__PURE__ */ jsx("meta", { name: "keywords", content: product.seo.keywords }),
-      /* @__PURE__ */ jsx("script", { type: "application/ld+json", "head-key": "jsonld", children: JSON.stringify(getProductSchema()) }),
+      /* @__PURE__ */ jsx("title", { children: ((_a = product.seo) == null ? void 0 : _a.title) || product.name }),
+      /* @__PURE__ */ jsx("meta", { "head-key": "description", name: "description", content: ((_b = product.seo) == null ? void 0 : _b.description) || ((_c = product.short_description) == null ? void 0 : _c.replace(/<[^>]*>?/gm, "")) || product.name }),
+      ((_d = product.seo) == null ? void 0 : _d.keywords) && /* @__PURE__ */ jsx("meta", { "head-key": "keywords", name: "keywords", content: product.seo.keywords }),
       product.faqs && product.faqs.length > 0 && /* @__PURE__ */ jsx("script", { type: "application/ld+json", "head-key": "faqld", children: JSON.stringify(getFaqSchema()) })
     ] }),
-    /* @__PURE__ */ jsx(ProductDetailClient, { product, policies, coupons }),
-    /* @__PURE__ */ jsx(FaqAccordion, { faqs: product.faqs })
+    /* @__PURE__ */ jsx(ProductDetailClient, { product, policies, coupons, initialColor }),
+    relatedProducts && relatedProducts.length > 0 && /* @__PURE__ */ jsxs("section", { className: "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-gray-100", children: [
+      /* @__PURE__ */ jsx("h2", { className: "text-lg sm:text-xl font-bold text-gray-900 mb-5", children: relatedTitle }),
+      /* @__PURE__ */ jsx(Suspense, { fallback: null, children: /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6", children: relatedProducts.map((rel) => /* @__PURE__ */ jsx(ProductCard, { product: rel }, rel.id)) }) })
+    ] }),
+    /* @__PURE__ */ jsx(Suspense, { fallback: null, children: /* @__PURE__ */ jsx(FaqAccordion, { faqs: product.faqs }) })
   ] });
 }
 const __vite_glob_0_22 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: ProductPage
+}, Symbol.toStringTag, { value: "Module" }));
+function MiniStore({ store, categories, products }) {
+  const { settings } = usePage().props;
+  const buynowBg = (settings == null ? void 0 : settings.pc_buynow_bg_color) || "#000000";
+  const buynowText = (settings == null ? void 0 : settings.pc_buynow_text_color) || "#ffffff";
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const filteredProducts = useMemo(() => {
+    if (selectedCategory === "all") return products;
+    return products.filter((p) => {
+      if (p.category_ids && p.category_ids.length > 0) {
+        return p.category_ids.includes(selectedCategory);
+      }
+      const catObj = categories.find((c) => c.id === selectedCategory);
+      if (!catObj) return false;
+      return (p.category || "").toLowerCase() === catObj.name.toLowerCase();
+    });
+  }, [products, categories, selectedCategory]);
+  return /* @__PURE__ */ jsxs("div", { className: "min-h-screen bg-gray-50 text-gray-900", children: [
+    /* @__PURE__ */ jsx(Head, { title: store.title }),
+    /* @__PURE__ */ jsxs("div", { className: "max-w-2xl mx-auto pb-16", children: [
+      /* @__PURE__ */ jsxs("div", { className: "bg-white sm:rounded-b-3xl border-b sm:border-x border-gray-200 shadow-sm overflow-hidden", children: [
+        /* @__PURE__ */ jsx("div", { className: "relative h-40 sm:h-52 bg-gradient-to-br from-indigo-100 via-purple-50 to-emerald-50", children: store.banner_url && /* @__PURE__ */ jsx(
+          "img",
+          {
+            src: store.banner_url,
+            alt: `${store.title} banner`,
+            className: "w-full h-full object-cover"
+          }
+        ) }),
+        /* @__PURE__ */ jsxs("div", { className: "px-6 pb-6 text-center -mt-12 relative z-10", children: [
+          /* @__PURE__ */ jsx("div", { className: "w-24 h-24 rounded-full border-4 border-white bg-gray-900 text-white mx-auto overflow-hidden shadow-md flex items-center justify-center text-2xl font-black", children: store.avatar_url ? /* @__PURE__ */ jsx(
+            "img",
+            {
+              src: store.avatar_url,
+              alt: store.title,
+              className: "w-full h-full object-cover"
+            }
+          ) : (store.creator_name || "V")[0].toUpperCase() }),
+          /* @__PURE__ */ jsxs("div", { className: "mt-3 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-bold font-mono uppercase", children: [
+            /* @__PURE__ */ jsx(Sparkles, { className: "w-3 h-3 text-indigo-600" }),
+            " @",
+            store.referral_code
+          ] }),
+          /* @__PURE__ */ jsx("h1", { className: "text-2xl font-black tracking-tight text-gray-900 mt-2", children: store.title }),
+          store.bio && /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-600 mt-1.5 max-w-md mx-auto", children: store.bio })
+        ] })
+      ] }),
+      categories.length > 0 && /* @__PURE__ */ jsxs("div", { className: "px-4 mt-6", children: [
+        /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between mb-2.5", children: /* @__PURE__ */ jsx("h2", { className: "text-xs font-bold uppercase tracking-wider text-gray-500", children: "Curated Categories" }) }),
+        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 overflow-x-auto pb-2", children: [
+          /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              onClick: () => setSelectedCategory("all"),
+              className: `px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition border ${selectedCategory === "all" ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"}`,
+              children: [
+                "All Picks (",
+                products.length,
+                ")"
+              ]
+            }
+          ),
+          categories.map((cat) => /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              onClick: () => setSelectedCategory(cat.id),
+              className: `px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition border ${selectedCategory === cat.id ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"}`,
+              children: cat.name
+            },
+            cat.id
+          ))
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs("div", { className: "px-4 mt-6", children: [
+        /* @__PURE__ */ jsx("h2", { className: "text-xs font-bold uppercase tracking-wider text-gray-500 mb-3", children: "Featured Products" }),
+        filteredProducts.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "bg-white border border-gray-200 rounded-2xl p-8 text-center", children: [
+          /* @__PURE__ */ jsx(ShoppingBag, { className: "w-8 h-8 text-gray-300 mx-auto mb-2" }),
+          /* @__PURE__ */ jsx("p", { className: "text-sm text-gray-500", children: "No products selected in this category yet." })
+        ] }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 gap-3.5", children: filteredProducts.map((product) => /* @__PURE__ */ jsxs(
+          "a",
+          {
+            href: `/r/${store.referral_code}?to=${encodeURIComponent("/product/" + product.slug)}`,
+            className: "group bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition flex flex-col",
+            children: [
+              /* @__PURE__ */ jsxs("div", { className: "aspect-[4/5] bg-gray-100 overflow-hidden relative", children: [
+                product.image ? /* @__PURE__ */ jsx(
+                  "img",
+                  {
+                    src: product.image,
+                    alt: product.name,
+                    className: `w-full h-full object-cover transition-all duration-300 ${product.hover_image ? "group-hover:opacity-0" : "group-hover:scale-105"}`
+                  }
+                ) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-gray-300", children: /* @__PURE__ */ jsx(ShoppingBag, { className: "w-8 h-8" }) }),
+                product.hover_image && /* @__PURE__ */ jsx(
+                  "img",
+                  {
+                    src: product.hover_image,
+                    alt: `${product.name} alternate`,
+                    className: "absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                  }
+                ),
+                product.discount_percentage && product.discount_percentage > 0 ? /* @__PURE__ */ jsxs("span", { className: "absolute top-2 left-2 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold", children: [
+                  product.discount_percentage,
+                  "% OFF"
+                ] }) : null
+              ] }),
+              /* @__PURE__ */ jsxs("div", { className: "p-3.5 flex-1 flex flex-col justify-between gap-2", children: [
+                /* @__PURE__ */ jsxs("div", { className: "space-y-1.5", children: [
+                  /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between gap-2", children: [
+                    /* @__PURE__ */ jsx("span", { className: "text-[10px] font-bold uppercase tracking-wider text-gray-400 truncate", children: product.brand || product.category || "Vyora" }),
+                    product.colors && product.colors.length > 0 && /* @__PURE__ */ jsxs("div", { className: "flex items-center -space-x-1 shrink-0", title: product.colors.map((c) => c.name).join(", "), children: [
+                      product.colors.slice(0, 5).map((color, idx) => /* @__PURE__ */ jsx(
+                        "span",
+                        {
+                          style: { backgroundColor: color.hex },
+                          title: color.name,
+                          className: "w-3.5 h-3.5 rounded-full border border-white ring-1 ring-gray-200 inline-block"
+                        },
+                        idx
+                      )),
+                      product.colors.length > 5 && /* @__PURE__ */ jsxs("span", { className: "pl-1.5 text-[10px] font-bold text-gray-400", children: [
+                        "+",
+                        product.colors.length - 5
+                      ] })
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ jsx("p", { className: "text-xs sm:text-sm font-bold text-gray-900 line-clamp-2 leading-snug", children: product.name }),
+                  product.sizes && product.sizes.length > 0 && /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap items-center gap-1 pt-0.5", children: [
+                    product.sizes.slice(0, 5).map((size, idx) => /* @__PURE__ */ jsx(
+                      "span",
+                      {
+                        className: "px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-semibold uppercase",
+                        children: size
+                      },
+                      idx
+                    )),
+                    product.sizes.length > 5 && /* @__PURE__ */ jsxs("span", { className: "text-[10px] font-semibold text-gray-400", children: [
+                      "+",
+                      product.sizes.length - 5
+                    ] })
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsxs("div", { className: "pt-2 border-t border-gray-100 space-y-2.5", children: [
+                  /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-1.5", children: [
+                    /* @__PURE__ */ jsx("span", { className: "text-sm sm:text-base font-black text-gray-900", children: product.price_formatted }),
+                    product.mrp && product.mrp > product.price ? /* @__PURE__ */ jsxs("span", { className: "text-[11px] text-gray-400 line-through", children: [
+                      "₹",
+                      Math.round(product.mrp).toLocaleString()
+                    ] }) : null
+                  ] }),
+                  /* @__PURE__ */ jsxs(
+                    "div",
+                    {
+                      style: { backgroundColor: buynowBg, color: buynowText },
+                      className: "w-full py-2.5 px-3 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm group-hover:opacity-90 transition-opacity text-center",
+                      children: [
+                        /* @__PURE__ */ jsx("span", { children: product.coupon_price && product.coupon_price < product.price ? `Buy Now @ ₹${Math.round(product.coupon_price).toLocaleString()}` : "Buy Now" }),
+                        /* @__PURE__ */ jsx(ArrowRight, { className: "w-3.5 h-3.5 shrink-0" })
+                      ]
+                    }
+                  )
+                ] })
+              ] })
+            ]
+          },
+          product.id
+        )) })
+      ] }),
+      /* @__PURE__ */ jsx("div", { className: "px-4 mt-8", children: /* @__PURE__ */ jsxs(
+        "a",
+        {
+          href: store.tracking_url,
+          className: "w-full flex items-center justify-center gap-2 px-6 py-4 bg-gray-900 text-white rounded-2xl text-sm font-bold uppercase tracking-wider hover:bg-black transition shadow-md",
+          children: [
+            /* @__PURE__ */ jsx("span", { children: "Visit Main Store" }),
+            /* @__PURE__ */ jsx(ExternalLink, { className: "w-4 h-4" })
+          ]
+        }
+      ) })
+    ] })
+  ] });
+}
+MiniStore.layout = (page) => page;
+const __vite_glob_0_23 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+  __proto__: null,
+  default: MiniStore
 }, Symbol.toStringTag, { value: "Module" }));
 function ShopPage() {
   const { url, app_url } = usePage();
@@ -13211,7 +17295,7 @@ function ShopPage() {
     )
   ] });
 }
-const __vite_glob_0_23 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+const __vite_glob_0_24 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: ShopPage
 }, Symbol.toStringTag, { value: "Module" }));
@@ -13295,7 +17379,7 @@ function SearchInput({ initialValue = "" }) {
     ) }, idx)) }) })
   ] });
 }
-const __vite_glob_0_25 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+const __vite_glob_0_26 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   SearchInput
 }, Symbol.toStringTag, { value: "Module" }));
@@ -13322,7 +17406,7 @@ function SearchPage() {
     ] })
   ] });
 }
-const __vite_glob_0_24 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+const __vite_glob_0_25 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: SearchPage
 }, Symbol.toStringTag, { value: "Module" }));
@@ -13413,7 +17497,7 @@ function StoreLocator({ stores }) {
     ] }, store.id)) }) })
   ] });
 }
-const __vite_glob_0_26 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+const __vite_glob_0_27 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: StoreLocator
 }, Symbol.toStringTag, { value: "Module" }));
@@ -13449,7 +17533,7 @@ function WishlistPage() {
       ] })
     ] }),
     /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6", children: wishlist.items.map((item) => /* @__PURE__ */ jsx(
-      ProductCard,
+      ProductCard$1,
       {
         onRemove: () => wishlist.removeItem(item.productId),
         product: {
@@ -13469,7 +17553,7 @@ function WishlistPage() {
     )) })
   ] });
 }
-const __vite_glob_0_27 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+const __vite_glob_0_28 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: WishlistPage
 }, Symbol.toStringTag, { value: "Module" }));
@@ -13532,6 +17616,7 @@ const SearchModalContent = ({ closeSearch }) => {
   ] });
 };
 function Navbar({ settings }) {
+  var _a, _b;
   const cart = useCartStore();
   const { user, logout } = useAuthStore();
   const { openAuthModal, isSearchOpen, openSearch, closeSearch } = useUIStore();
@@ -13542,13 +17627,14 @@ function Navbar({ settings }) {
   const [forceOpenMenuId, setForceOpenMenuId] = useState(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeMobileMenuId, setActiveMobileMenuId] = useState(null);
-  const isMegaMenu = settings?.navbar_style === "mega_menu";
-  const isCustom = settings?.navbar_style === "custom";
-  const alignment = settings?.nav_alignment || "left";
-  const position = settings?.nav_position || "inline";
+  const [selectedDesign2TabId, setSelectedDesign2TabId] = useState(null);
+  const isMegaMenu = (settings == null ? void 0 : settings.navbar_style) === "mega_menu";
+  const isCustom = (settings == null ? void 0 : settings.navbar_style) === "custom";
+  const alignment = (settings == null ? void 0 : settings.nav_alignment) || "left";
+  const position = (settings == null ? void 0 : settings.nav_position) || "inline";
   let menuItems = [];
   try {
-    if (settings?.menu_structure) {
+    if (settings == null ? void 0 : settings.menu_structure) {
       menuItems = JSON.parse(settings.menu_structure);
     }
   } catch (e) {
@@ -13582,14 +17668,29 @@ function Navbar({ settings }) {
     };
   }, [isMobileMenuOpen]);
   if (!mounted) return /* @__PURE__ */ jsx("nav", { className: "h-16 border-b" });
-  const storeName = settings?.store_name || "VYORA";
-  const logoRelPath = settings?.main_logo;
-  const authAppearance = typeof settings?.auth_appearance === "string" ? JSON.parse(settings.auth_appearance) : settings?.auth_appearance || {};
+  const storeName = (settings == null ? void 0 : settings.store_name) || "VYORA";
+  const logoRelPath = settings == null ? void 0 : settings.main_logo;
+  const mobileNavPosition = (settings == null ? void 0 : settings.mobile_nav_position) || "bottom";
+  const showMobileTopBar = mobileNavPosition === "top" || mobileNavPosition === "both";
+  const showMobileBottomBar = mobileNavPosition === "bottom" || mobileNavPosition === "both";
+  const mobileTopLogoMode = (settings == null ? void 0 : settings.mobile_top_logo_mode) || "same";
+  const mobileTopShortLogo = settings == null ? void 0 : settings.mobile_top_short_logo;
+  const mobileHeaderLogo = showMobileTopBar && mobileTopLogoMode === "short" && mobileTopShortLogo ? mobileTopShortLogo : logoRelPath;
+  const mobileMenuDesign = (settings == null ? void 0 : settings.mobile_menu_design) || "design1";
+  let mobileTopButtonsOrder = ["search", "user", "wishlist", "cart", "menu"];
+  try {
+    const parsedOrder = typeof (settings == null ? void 0 : settings.mobile_top_buttons_order) === "string" ? JSON.parse(settings.mobile_top_buttons_order) : settings == null ? void 0 : settings.mobile_top_buttons_order;
+    if (Array.isArray(parsedOrder) && parsedOrder.length > 0) {
+      mobileTopButtonsOrder = parsedOrder;
+    }
+  } catch (e) {
+  }
+  const authAppearance = typeof (settings == null ? void 0 : settings.auth_appearance) === "string" ? JSON.parse(settings.auth_appearance) : (settings == null ? void 0 : settings.auth_appearance) || {};
   const isModalMode = authAppearance.ux_mode === "modal";
   let alignmentClasses = "flex items-center space-x-6 ml-10 flex-1";
   if (alignment === "center") alignmentClasses = "flex items-center justify-center space-x-6 flex-1";
   if (alignment === "right") alignmentClasses = "flex items-center justify-end space-x-6 flex-1";
-  const hoverStyle = settings?.nav_hover_style || "none";
+  const hoverStyle = (settings == null ? void 0 : settings.nav_hover_style) || "none";
   const getHoverClasses = (isChild = false) => {
     if (hoverStyle === "none") return "";
     const bottomPos = isChild ? "before:bottom-0" : "before:bottom-2";
@@ -13628,33 +17729,39 @@ function Navbar({ settings }) {
   };
   const DynamicNavItems = () => {
     if (!isCustom) return null;
-    return /* @__PURE__ */ jsx(Fragment, { children: menuItems.map((item) => /* @__PURE__ */ jsx("div", { className: "group", onMouseLeave: () => {
-      setHiddenMenuId(null);
-      setForceOpenMenuId(null);
-    }, children: item.type === "mega_menu" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-      item.root_type && item.root_type !== "" ? /* @__PURE__ */ jsxs(Link, { href: item.root_type === "url" ? item.root_url || "#" : item.root_type === "category" ? `/shop?category=${item.root_ref_id}` : item.root_type === "collection" ? `/shop?collection=${item.root_ref_id}` : item.root_type === "page" ? `/${item.root_ref_id}` : "#", className: `cursor-pointer text-sm font-medium hover:text-gray-600 flex items-center gap-1 py-5 relative ${getHoverClasses(false)}`, onClick: () => setForceOpenMenuId(null), children: [
-        item.label,
-        /* @__PURE__ */ jsx("span", { onClick: (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setForceOpenMenuId(forceOpenMenuId === item.id ? null : item.id);
-        }, className: "p-1 -mr-1 cursor-pointer", children: /* @__PURE__ */ jsx(ChevronDown, { className: "w-3 h-3 text-gray-400 group-hover:text-black transition-colors" }) })
-      ] }) : /* @__PURE__ */ jsxs("div", { className: `cursor-pointer text-sm font-medium hover:text-gray-600 flex items-center gap-1 py-5 relative ${getHoverClasses(false)}`, children: [
-        item.label,
-        /* @__PURE__ */ jsx("span", { onClick: (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setForceOpenMenuId(forceOpenMenuId === item.id ? null : item.id);
-        }, className: "p-1 -mr-1 cursor-pointer", children: /* @__PURE__ */ jsx(ChevronDown, { className: "w-3 h-3 text-gray-400 group-hover:text-black transition-colors" }) })
-      ] }),
-      /* @__PURE__ */ jsx("div", { className: `absolute left-0 top-full mt-0 w-full bg-white border-b border-t shadow-xl transition-all duration-300 transform origin-top z-[100] ${hiddenMenuId === item.id && forceOpenMenuId !== item.id ? "opacity-0 invisible pointer-events-none" : forceOpenMenuId === item.id ? "opacity-100 visible translate-y-0" : "opacity-0 invisible group-hover:opacity-100 group-hover:visible -translate-y-2 group-hover:translate-y-0"}`, children: /* @__PURE__ */ jsx("div", { className: "max-w-7xl mx-auto px-4 py-8", children: /* @__PURE__ */ jsx("div", { className: `grid gap-8 grid-cols-${item.columns || 4} items-start`, children: item.layout_columns?.map((col) => /* @__PURE__ */ jsx("div", { className: "flex flex-col gap-6", children: col.blocks?.map((block) => /* @__PURE__ */ jsx("div", { children: block.type === "image" ? renderDynamicLink(block, true, item.id) : /* @__PURE__ */ jsxs("div", { children: [
-        block.label && /* @__PURE__ */ jsx("div", { className: "border-b border-gray-100 pb-2 mb-3", children: block.link ? /* @__PURE__ */ jsx(Link, { href: block.link, className: "text-sm font-black text-gray-900 uppercase tracking-wide hover:text-black", onClick: () => {
-          setHiddenMenuId(item.id);
-          setForceOpenMenuId(null);
-        }, children: block.label }) : /* @__PURE__ */ jsx("span", { className: "text-sm font-black text-gray-900 uppercase tracking-wide", children: block.label }) }),
-        block.links && block.links.length > 0 && /* @__PURE__ */ jsx("ul", { className: "space-y-1.5", children: block.links.map((link) => /* @__PURE__ */ jsx("li", { children: renderDynamicLink(link, true, item.id) }, link.id || Math.random())) })
-      ] }) }, block.id || Math.random())) }, col.id || Math.random())) }) }) })
-    ] }) : renderDynamicLink(item) }, item.id)) });
+    return /* @__PURE__ */ jsx(Fragment, { children: menuItems.map((item) => {
+      var _a2;
+      return /* @__PURE__ */ jsx("div", { className: "group", onMouseLeave: () => {
+        setHiddenMenuId(null);
+        setForceOpenMenuId(null);
+      }, children: item.type === "mega_menu" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+        item.root_type && item.root_type !== "" ? /* @__PURE__ */ jsxs(Link, { href: item.root_type === "url" ? item.root_url || "#" : item.root_type === "category" ? `/shop?category=${item.root_ref_id}` : item.root_type === "collection" ? `/shop?collection=${item.root_ref_id}` : item.root_type === "page" ? `/${item.root_ref_id}` : "#", className: `cursor-pointer text-sm font-medium hover:text-gray-600 flex items-center gap-1 py-5 relative ${getHoverClasses(false)}`, onClick: () => setForceOpenMenuId(null), children: [
+          item.label,
+          /* @__PURE__ */ jsx("span", { onClick: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setForceOpenMenuId(forceOpenMenuId === item.id ? null : item.id);
+          }, className: "p-1 -mr-1 cursor-pointer", children: /* @__PURE__ */ jsx(ChevronDown, { className: "w-3 h-3 text-gray-400 group-hover:text-black transition-colors" }) })
+        ] }) : /* @__PURE__ */ jsxs("div", { className: `cursor-pointer text-sm font-medium hover:text-gray-600 flex items-center gap-1 py-5 relative ${getHoverClasses(false)}`, children: [
+          item.label,
+          /* @__PURE__ */ jsx("span", { onClick: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setForceOpenMenuId(forceOpenMenuId === item.id ? null : item.id);
+          }, className: "p-1 -mr-1 cursor-pointer", children: /* @__PURE__ */ jsx(ChevronDown, { className: "w-3 h-3 text-gray-400 group-hover:text-black transition-colors" }) })
+        ] }),
+        /* @__PURE__ */ jsx("div", { className: `absolute left-0 top-full mt-0 w-full bg-white border-b border-t shadow-xl transition-all duration-300 transform origin-top z-[100] ${hiddenMenuId === item.id && forceOpenMenuId !== item.id ? "opacity-0 invisible pointer-events-none" : forceOpenMenuId === item.id ? "opacity-100 visible translate-y-0" : "opacity-0 invisible group-hover:opacity-100 group-hover:visible -translate-y-2 group-hover:translate-y-0"}`, children: /* @__PURE__ */ jsx("div", { className: "max-w-7xl mx-auto px-4 py-8", children: /* @__PURE__ */ jsx("div", { className: `grid gap-8 grid-cols-${item.columns || 4} items-start`, children: (_a2 = item.layout_columns) == null ? void 0 : _a2.map((col) => {
+          var _a3;
+          return /* @__PURE__ */ jsx("div", { className: "flex flex-col gap-6", children: (_a3 = col.blocks) == null ? void 0 : _a3.map((block) => /* @__PURE__ */ jsx("div", { children: block.type === "image" ? renderDynamicLink(block, true, item.id) : /* @__PURE__ */ jsxs("div", { children: [
+            block.label && /* @__PURE__ */ jsx("div", { className: "border-b border-gray-100 pb-2 mb-3", children: block.link ? /* @__PURE__ */ jsx(Link, { href: block.link, className: "text-sm font-black text-gray-900 uppercase tracking-wide hover:text-black", onClick: () => {
+              setHiddenMenuId(item.id);
+              setForceOpenMenuId(null);
+            }, children: block.label }) : /* @__PURE__ */ jsx("span", { className: "text-sm font-black text-gray-900 uppercase tracking-wide", children: block.label }) }),
+            block.links && block.links.length > 0 && /* @__PURE__ */ jsx("ul", { className: "space-y-1.5", children: block.links.map((link) => /* @__PURE__ */ jsx("li", { children: renderDynamicLink(link, true, item.id) }, link.id || Math.random())) })
+          ] }) }, block.id || Math.random())) }, col.id || Math.random());
+        }) }) }) })
+      ] }) : renderDynamicLink(item) }, item.id);
+    }) });
   };
   const ActionsComponent = () => /* @__PURE__ */ jsxs("div", { className: "hidden md:flex items-center space-x-6 ml-auto shrink-0", children: [
     user ? /* @__PURE__ */ jsxs("div", { className: "flex items-center space-x-4", children: [
@@ -13697,7 +17804,8 @@ function Navbar({ settings }) {
       {
         href: "/cart",
         onClick: (e) => {
-          if ((settings?.cart_drawer_enabled ?? "1") !== "0") {
+          var _a2;
+          if (((_a2 = settings == null ? void 0 : settings.cart_drawer_enabled) != null ? _a2 : "1") !== "0") {
             e.preventDefault();
             useCartDrawerStore.getState().openCartDrawer();
           }
@@ -13710,9 +17818,83 @@ function Navbar({ settings }) {
       }
     )
   ] });
+  const renderMobileTopButton = (btnKey) => {
+    if (btnKey === "search") {
+      return /* @__PURE__ */ jsx("button", { type: "button", onClick: openSearch, "aria-label": "Search", className: "p-2 text-gray-900 hover:text-gray-600", children: /* @__PURE__ */ jsx(Search, { className: "w-5 h-5" }) }, "search");
+    }
+    if (btnKey === "user") {
+      if (user) {
+        return /* @__PURE__ */ jsx(Link, { href: "/account", "aria-label": "Account", className: "p-2 text-gray-900 hover:text-gray-600", children: /* @__PURE__ */ jsx(User, { className: "w-5 h-5" }) }, "user");
+      }
+      return isModalMode ? /* @__PURE__ */ jsx("button", { type: "button", onClick: () => openAuthModal("login"), "aria-label": "Sign in", className: "p-2 text-gray-900 hover:text-gray-600", children: /* @__PURE__ */ jsx(User, { className: "w-5 h-5" }) }, "user") : /* @__PURE__ */ jsx(Link, { href: "/login", "aria-label": "Sign in", className: "p-2 text-gray-900 hover:text-gray-600", children: /* @__PURE__ */ jsx(User, { className: "w-5 h-5" }) }, "user");
+    }
+    if (btnKey === "wishlist") {
+      return /* @__PURE__ */ jsxs(
+        Link,
+        {
+          href: user ? "/wishlist" : "#",
+          onClick: (e) => {
+            if (!user) {
+              e.preventDefault();
+              openAuthModal();
+            }
+          },
+          "aria-label": "Wishlist",
+          className: "relative p-2 text-gray-900 hover:text-gray-600",
+          children: [
+            /* @__PURE__ */ jsx(Heart, { className: "w-5 h-5" }),
+            wishlistItems.length > 0 && /* @__PURE__ */ jsx("span", { className: "absolute top-0.5 right-0.5 bg-black text-white text-[9px] w-3.5 h-3.5 flex items-center justify-center rounded-full font-bold", children: wishlistItems.length })
+          ]
+        },
+        "wishlist"
+      );
+    }
+    if (btnKey === "cart") {
+      return /* @__PURE__ */ jsxs(
+        Link,
+        {
+          href: "/cart",
+          onClick: (e) => {
+            var _a2;
+            if (((_a2 = settings == null ? void 0 : settings.cart_drawer_enabled) != null ? _a2 : "1") !== "0") {
+              e.preventDefault();
+              useCartDrawerStore.getState().openCartDrawer();
+            }
+          },
+          "aria-label": "Cart",
+          className: "relative p-2 text-gray-900 hover:text-gray-600",
+          children: [
+            /* @__PURE__ */ jsx(ShoppingBag, { className: "w-5 h-5" }),
+            cart.items.length > 0 && /* @__PURE__ */ jsx("span", { className: "absolute top-0.5 right-0.5 bg-primary text-white text-[9px] w-3.5 h-3.5 flex items-center justify-center rounded-full font-bold", children: cart.items.length })
+          ]
+        },
+        "cart"
+      );
+    }
+    if (btnKey === "menu") {
+      return /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          onClick: () => setIsMobileMenuOpen(!isMobileMenuOpen),
+          "aria-label": "Menu",
+          className: "p-2 -mr-1 text-gray-900 hover:text-gray-600",
+          children: isMobileMenuOpen ? /* @__PURE__ */ jsx(X, { className: "w-5 h-5" }) : /* @__PURE__ */ jsx(Menu, { className: "w-5 h-5" })
+        },
+        "menu"
+      );
+    }
+    return null;
+  };
+  const design2RootItems = isCustom ? menuItems : isMegaMenu ? categories : [];
+  const activeDesign2Root = design2RootItems.find((r) => String(r.id) === String(selectedDesign2TabId)) || design2RootItems[0] || null;
   return /* @__PURE__ */ jsxs("header", { className: `bg-white sticky top-0 shadow-sm relative ${isMobileMenuOpen ? "z-[105]" : "z-50"}`, children: [
-    /* @__PURE__ */ jsxs("div", { className: "max-w-7xl mx-auto px-4 h-16 flex items-center justify-center md:justify-between relative", children: [
-      /* @__PURE__ */ jsx("div", { className: "flex items-center gap-4 absolute left-1/2 -translate-x-1/2 md:relative md:left-0 md:translate-x-0", children: /* @__PURE__ */ jsx(Link, { href: "/", className: "flex items-center gap-2 shrink-0", children: logoRelPath ? /* @__PURE__ */ jsx("img", { src: `/${logoRelPath}`, alt: storeName, className: "h-8 w-auto object-contain" }) : /* @__PURE__ */ jsx("span", { className: "text-xl font-bold tracking-tighter", style: { fontFamily: "var(--font-heading)" }, children: storeName }) }) }),
+    /* @__PURE__ */ jsxs("div", { className: `max-w-7xl mx-auto px-4 h-16 flex items-center relative ${showMobileTopBar ? "justify-between" : "justify-center md:justify-between"}`, children: [
+      /* @__PURE__ */ jsx("div", { className: `flex items-center gap-4 ${showMobileTopBar ? "relative" : "absolute left-1/2 -translate-x-1/2 md:relative md:left-0 md:translate-x-0"}`, children: /* @__PURE__ */ jsx(Link, { href: "/", className: "flex items-center gap-2 shrink-0", children: mobileHeaderLogo ? /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("img", { src: `/${mobileHeaderLogo}`, alt: storeName, className: "h-8 w-auto object-contain md:hidden" }),
+        logoRelPath ? /* @__PURE__ */ jsx("img", { src: `/${logoRelPath}`, alt: storeName, className: "h-8 w-auto object-contain hidden md:block" }) : /* @__PURE__ */ jsx("span", { className: "text-xl font-bold tracking-tighter hidden md:inline", style: { fontFamily: "var(--font-heading)" }, children: storeName })
+      ] }) : /* @__PURE__ */ jsx("span", { className: "text-xl font-bold tracking-tighter", style: { fontFamily: "var(--font-heading)" }, children: storeName }) }) }),
+      showMobileTopBar && /* @__PURE__ */ jsx("div", { className: "flex md:hidden items-center gap-0.5", children: mobileTopButtonsOrder.map((btnKey) => renderMobileTopButton(btnKey)) }),
       position === "inline" && /* @__PURE__ */ jsxs("div", { className: `${alignmentClasses} hidden md:flex`, children: [
         isMegaMenu && /* @__PURE__ */ jsx(Fragment, { children: categories.map((cat) => /* @__PURE__ */ jsxs("div", { className: "group", onMouseLeave: () => setHiddenMenuId(null), children: [
           /* @__PURE__ */ jsxs(Link, { href: `/shop?category=${cat.slug}`, className: "text-sm font-medium hover:text-gray-600 flex items-center gap-1 py-5", children: [
@@ -13745,7 +17927,7 @@ function Navbar({ settings }) {
     /* @__PURE__ */ jsxs(
       "div",
       {
-        className: `md:hidden fixed inset-y-0 left-0 z-[110] w-[90vw] max-w-sm bg-white shadow-2xl flex flex-col h-full transform transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"}`,
+        className: `md:hidden fixed inset-0 z-[110] w-full max-w-none bg-white shadow-2xl flex flex-col h-full transform transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"}`,
         role: "dialog",
         "aria-modal": "true",
         "aria-label": "Mobile Navigation",
@@ -13763,43 +17945,111 @@ function Navbar({ settings }) {
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs("div", { className: "flex-1 overflow-y-auto px-5 py-4 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-4", children: [
-            isMegaMenu && categories.map((cat) => /* @__PURE__ */ jsxs("div", { className: "border-b border-gray-100 pb-2", children: [
-              /* @__PURE__ */ jsxs(
-                "div",
+          mobileMenuDesign === "design2" && design2RootItems.length > 0 ? /* @__PURE__ */ jsxs("div", { className: "flex-1 flex flex-col min-h-0", children: [
+            /* @__PURE__ */ jsx("div", { className: "flex items-center gap-6 overflow-x-auto border-b border-gray-200 px-5 shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", children: design2RootItems.map((rootItem) => {
+              const label = isCustom ? rootItem.label : rootItem.name;
+              const isActive = activeDesign2Root && String(activeDesign2Root.id) === String(rootItem.id);
+              return /* @__PURE__ */ jsx(
+                "button",
                 {
-                  className: "flex items-center justify-between font-bold text-gray-900 py-2 cursor-pointer",
-                  onClick: () => setActiveMobileMenuId(activeMobileMenuId === cat.id ? null : cat.id),
-                  children: [
-                    /* @__PURE__ */ jsx("span", { children: cat.name }),
-                    cat.children && cat.children.length > 0 && /* @__PURE__ */ jsx(ChevronDown, { className: `w-4 h-4 transition-transform ${activeMobileMenuId === cat.id ? "rotate-180" : ""}` })
-                  ]
-                }
-              ),
-              activeMobileMenuId === cat.id && cat.children && /* @__PURE__ */ jsx("div", { className: "pl-4 py-2 flex flex-col gap-3", children: cat.children.map((sub) => /* @__PURE__ */ jsxs("div", { children: [
-                /* @__PURE__ */ jsx(Link, { href: `/shop?category=${sub.slug}`, className: "font-semibold text-gray-800 text-sm py-1 block", onClick: () => setIsMobileMenuOpen(false), children: sub.name }),
-                sub.children && sub.children.length > 0 && /* @__PURE__ */ jsx("div", { className: "pl-3 mt-1 flex flex-col gap-2", children: sub.children.map((deep) => /* @__PURE__ */ jsx(Link, { href: `/shop?category=${deep.slug}`, className: "text-gray-500 text-sm hover:text-black py-1 block", onClick: () => setIsMobileMenuOpen(false), children: deep.name }, deep.id)) })
-              ] }, sub.id)) })
-            ] }, cat.id)),
-            isCustom && menuItems.map((item) => /* @__PURE__ */ jsx("div", { className: "border-b border-gray-100 pb-2", children: item.type === "mega_menu" ? /* @__PURE__ */ jsxs(Fragment, { children: [
-              /* @__PURE__ */ jsxs(
-                "div",
-                {
-                  className: "flex items-center justify-between font-bold text-gray-900 py-2 cursor-pointer",
-                  onClick: () => setActiveMobileMenuId(activeMobileMenuId === item.id ? null : item.id),
-                  children: [
-                    /* @__PURE__ */ jsx("span", { children: item.label }),
-                    /* @__PURE__ */ jsx(ChevronDown, { className: `w-4 h-4 transition-transform ${activeMobileMenuId === item.id ? "rotate-180" : ""}` })
-                  ]
-                }
-              ),
-              activeMobileMenuId === item.id && /* @__PURE__ */ jsx("div", { className: "pl-4 py-2 flex flex-col gap-4", children: item.layout_columns?.map((col) => /* @__PURE__ */ jsx("div", { className: "flex flex-col gap-3", children: col.blocks?.map((block) => /* @__PURE__ */ jsx("div", { children: block.type === "image" ? /* @__PURE__ */ jsx("div", { className: "w-[150px] mt-2", onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(block, true) }) : /* @__PURE__ */ jsxs("div", { children: [
-                block.label && /* @__PURE__ */ jsx("div", { className: "font-semibold text-gray-800 text-sm mb-2", onClick: () => setIsMobileMenuOpen(false), children: block.link ? /* @__PURE__ */ jsx(Link, { href: block.link, children: block.label }) : block.label }),
-                block.links && /* @__PURE__ */ jsx("div", { className: "pl-2 flex flex-col gap-2", children: block.links.map((link) => /* @__PURE__ */ jsx("div", { onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(link, true) }, link.id || Math.random())) })
-              ] }) }, block.id || Math.random())) }, col.id || Math.random())) })
-            ] }) : /* @__PURE__ */ jsx("div", { className: "font-bold text-gray-900 py-2", onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(item) }) }, item.id)),
-            !isMegaMenu && !isCustom && /* @__PURE__ */ jsx(Link, { href: "/shop", className: "font-bold text-gray-900 py-2 border-b border-gray-100 block", onClick: () => setIsMobileMenuOpen(false), children: "Shop" })
-          ] })
+                  type: "button",
+                  onClick: () => setSelectedDesign2TabId(String(rootItem.id)),
+                  className: `relative py-3.5 text-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${getHoverClasses(true)} ${isActive ? "font-bold text-black border-b-2 border-black -mb-[1px]" : "font-medium text-gray-500 hover:text-black"}`,
+                  children: label
+                },
+                rootItem.id
+              );
+            }) }),
+            /* @__PURE__ */ jsxs("div", { className: "flex-1 overflow-y-auto px-5 py-5 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-6", children: [
+              activeDesign2Root && isCustom && (activeDesign2Root.type === "mega_menu" ? /* @__PURE__ */ jsx("div", { className: "space-y-6", children: (_a = activeDesign2Root.layout_columns) == null ? void 0 : _a.map((col) => {
+                var _a2;
+                return /* @__PURE__ */ jsx("div", { className: "space-y-5", children: (_a2 = col.blocks) == null ? void 0 : _a2.map((block) => /* @__PURE__ */ jsx("div", { children: block.type === "image" ? /* @__PURE__ */ jsx("div", { className: "w-full max-w-[220px]", onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(block, true) }) : /* @__PURE__ */ jsxs("div", { children: [
+                  block.label && /* @__PURE__ */ jsx("div", { className: "font-bold text-gray-900 text-xs uppercase tracking-wider mb-2.5 pb-1.5 border-b border-gray-100", onClick: () => setIsMobileMenuOpen(false), children: block.link ? /* @__PURE__ */ jsx(Link, { href: block.link, className: `relative inline-block ${getHoverClasses(true)}`, children: block.label }) : block.label }),
+                  block.links && /* @__PURE__ */ jsx("div", { className: "flex flex-col gap-2.5", children: block.links.map((link) => /* @__PURE__ */ jsx("div", { onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(link, true) }, link.id || Math.random())) })
+                ] }) }, block.id || Math.random())) }, col.id || Math.random());
+              }) }) : /* @__PURE__ */ jsx("div", { className: "py-2", onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(activeDesign2Root, true) })),
+              activeDesign2Root && isMegaMenu && /* @__PURE__ */ jsxs("div", { className: "space-y-5", children: [
+                /* @__PURE__ */ jsxs(
+                  Link,
+                  {
+                    href: `/shop?category=${activeDesign2Root.slug}`,
+                    onClick: () => setIsMobileMenuOpen(false),
+                    className: `relative inline-block font-bold text-sm text-black pb-1 ${getHoverClasses(true)}`,
+                    children: [
+                      "Shop All ",
+                      activeDesign2Root.name
+                    ]
+                  }
+                ),
+                (_b = activeDesign2Root.children) == null ? void 0 : _b.map((sub) => /* @__PURE__ */ jsxs("div", { children: [
+                  /* @__PURE__ */ jsx(
+                    Link,
+                    {
+                      href: `/shop?category=${sub.slug}`,
+                      className: `relative inline-block font-bold text-gray-900 text-xs uppercase tracking-wider mb-2 pb-1 ${getHoverClasses(true)}`,
+                      onClick: () => setIsMobileMenuOpen(false),
+                      children: sub.name
+                    }
+                  ),
+                  sub.children && sub.children.length > 0 && /* @__PURE__ */ jsx("div", { className: "flex flex-col gap-2 mt-1", children: sub.children.map((deep) => /* @__PURE__ */ jsx(
+                    Link,
+                    {
+                      href: `/shop?category=${deep.slug}`,
+                      className: `relative inline-block text-gray-600 text-sm hover:text-black py-1 w-fit ${getHoverClasses(true)}`,
+                      onClick: () => setIsMobileMenuOpen(false),
+                      children: deep.name
+                    },
+                    deep.id
+                  )) })
+                ] }, sub.id))
+              ] })
+            ] })
+          ] }) : (
+            /* Menu Design 1: Classic Accordion List */
+            /* @__PURE__ */ jsxs("div", { className: "flex-1 overflow-y-auto px-5 py-4 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-4", children: [
+              isMegaMenu && categories.map((cat) => /* @__PURE__ */ jsxs("div", { className: "border-b border-gray-100 pb-2", children: [
+                /* @__PURE__ */ jsxs(
+                  "div",
+                  {
+                    className: "flex items-center justify-between font-bold text-gray-900 py-2 cursor-pointer",
+                    onClick: () => setActiveMobileMenuId(activeMobileMenuId === cat.id ? null : cat.id),
+                    children: [
+                      /* @__PURE__ */ jsx("span", { children: cat.name }),
+                      cat.children && cat.children.length > 0 && /* @__PURE__ */ jsx(ChevronDown, { className: `w-4 h-4 transition-transform ${activeMobileMenuId === cat.id ? "rotate-180" : ""}` })
+                    ]
+                  }
+                ),
+                activeMobileMenuId === cat.id && cat.children && /* @__PURE__ */ jsx("div", { className: "pl-4 py-2 flex flex-col gap-3", children: cat.children.map((sub) => /* @__PURE__ */ jsxs("div", { children: [
+                  /* @__PURE__ */ jsx(Link, { href: `/shop?category=${sub.slug}`, className: "font-semibold text-gray-800 text-sm py-1 block", onClick: () => setIsMobileMenuOpen(false), children: sub.name }),
+                  sub.children && sub.children.length > 0 && /* @__PURE__ */ jsx("div", { className: "pl-3 mt-1 flex flex-col gap-2", children: sub.children.map((deep) => /* @__PURE__ */ jsx(Link, { href: `/shop?category=${deep.slug}`, className: "text-gray-500 text-sm hover:text-black py-1 block", onClick: () => setIsMobileMenuOpen(false), children: deep.name }, deep.id)) })
+                ] }, sub.id)) })
+              ] }, cat.id)),
+              isCustom && menuItems.map((item) => {
+                var _a2;
+                return /* @__PURE__ */ jsx("div", { className: "border-b border-gray-100 pb-2", children: item.type === "mega_menu" ? /* @__PURE__ */ jsxs(Fragment, { children: [
+                  /* @__PURE__ */ jsxs(
+                    "div",
+                    {
+                      className: "flex items-center justify-between font-bold text-gray-900 py-2 cursor-pointer",
+                      onClick: () => setActiveMobileMenuId(activeMobileMenuId === item.id ? null : item.id),
+                      children: [
+                        /* @__PURE__ */ jsx("span", { children: item.label }),
+                        /* @__PURE__ */ jsx(ChevronDown, { className: `w-4 h-4 transition-transform ${activeMobileMenuId === item.id ? "rotate-180" : ""}` })
+                      ]
+                    }
+                  ),
+                  activeMobileMenuId === item.id && /* @__PURE__ */ jsx("div", { className: "pl-4 py-2 flex flex-col gap-4", children: (_a2 = item.layout_columns) == null ? void 0 : _a2.map((col) => {
+                    var _a3;
+                    return /* @__PURE__ */ jsx("div", { className: "flex flex-col gap-3", children: (_a3 = col.blocks) == null ? void 0 : _a3.map((block) => /* @__PURE__ */ jsx("div", { children: block.type === "image" ? /* @__PURE__ */ jsx("div", { className: "w-[150px] mt-2", onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(block, true) }) : /* @__PURE__ */ jsxs("div", { children: [
+                      block.label && /* @__PURE__ */ jsx("div", { className: "font-semibold text-gray-800 text-sm mb-2", onClick: () => setIsMobileMenuOpen(false), children: block.link ? /* @__PURE__ */ jsx(Link, { href: block.link, children: block.label }) : block.label }),
+                      block.links && /* @__PURE__ */ jsx("div", { className: "pl-2 flex flex-col gap-2", children: block.links.map((link) => /* @__PURE__ */ jsx("div", { onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(link, true) }, link.id || Math.random())) })
+                    ] }) }, block.id || Math.random())) }, col.id || Math.random());
+                  }) })
+                ] }) : /* @__PURE__ */ jsx("div", { className: "font-bold text-gray-900 py-2", onClick: () => setIsMobileMenuOpen(false), children: renderDynamicLink(item) }) }, item.id);
+              }),
+              !isMegaMenu && !isCustom && /* @__PURE__ */ jsx(Link, { href: "/shop", className: "font-bold text-gray-900 py-2 border-b border-gray-100 block", onClick: () => setIsMobileMenuOpen(false), children: "Shop" })
+            ] })
+          )
         ]
       }
     ),
@@ -13813,7 +18063,7 @@ function Navbar({ settings }) {
       ),
       /* @__PURE__ */ jsx(SearchModalContent, { closeSearch })
     ] }),
-    /* @__PURE__ */ jsx("div", { className: "md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-[100] pb-[env(safe-area-inset-bottom)]", children: /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between px-1 h-14", children: [
+    showMobileBottomBar && /* @__PURE__ */ jsx("div", { className: "md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-[100] pb-[env(safe-area-inset-bottom)]", children: /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between px-1 h-14", children: [
       /* @__PURE__ */ jsxs(Link, { href: "/", className: "flex flex-col items-center justify-center w-full gap-1 text-gray-500 hover:text-black", children: [
         /* @__PURE__ */ jsx(Home$1, { className: "w-5 h-5" }),
         /* @__PURE__ */ jsx("span", { className: "text-[9px] font-medium tracking-wide", children: "Home" })
@@ -13857,7 +18107,8 @@ function Navbar({ settings }) {
         {
           href: "/cart",
           onClick: (e) => {
-            if ((settings?.cart_drawer_enabled ?? "1") !== "0") {
+            var _a2;
+            if (((_a2 = settings == null ? void 0 : settings.cart_drawer_enabled) != null ? _a2 : "1") !== "0") {
               e.preventDefault();
               useCartDrawerStore.getState().openCartDrawer();
             }
@@ -13886,1674 +18137,12 @@ function Navbar({ settings }) {
     ] }) })
   ] });
 }
-function AuthModal() {
-  const { isAuthModalOpen, authView, closeAuthModal, setAuthView } = useUIStore();
-  const { settings } = usePage().props;
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-  useEffect(() => {
-    const handleEsc = (e) => {
-      if (e.key === "Escape") closeAuthModal();
-    };
-    window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, [closeAuthModal]);
-  if (!mounted || !isAuthModalOpen) return null;
-  const parse = (val) => {
-    if (typeof val === "string") {
-      try {
-        return JSON.parse(val);
-      } catch {
-        return {};
-      }
-    }
-    return val || {};
-  };
-  const authAppearance = parse(settings.auth_appearance);
-  return /* @__PURE__ */ jsxs("div", { className: "fixed inset-0 z-[100] flex items-center justify-center p-4", children: [
-    /* @__PURE__ */ jsx(
-      "div",
-      {
-        className: "absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity",
-        onClick: closeAuthModal
-      }
-    ),
-    /* @__PURE__ */ jsxs(
-      "div",
-      {
-        className: "relative w-full max-w-[440px] bg-white shadow-2xl animate-in fade-in zoom-in duration-300",
-        style: {
-          borderRadius: authAppearance.border_radius ? `${authAppearance.border_radius}px` : "24px",
-          borderColor: authAppearance.border_color,
-          borderWidth: authAppearance.border_color ? "1px" : "0px"
-        },
-        children: [
-          /* @__PURE__ */ jsx(
-            "button",
-            {
-              onClick: closeAuthModal,
-              className: "absolute top-5 right-5 z-10 p-2 rounded-full hover:bg-gray-100 transition-colors text-gray-400 hover:text-black",
-              children: /* @__PURE__ */ jsx(X, { className: "w-5 h-5" })
-            }
-          ),
-          /* @__PURE__ */ jsx("div", { className: "p-8", children: authView === "login" ? /* @__PURE__ */ jsx(
-            LoginForm,
-            {
-              settings,
-              isModal: true,
-              onSuccess: closeAuthModal,
-              onSwitchToRegister: () => setAuthView("register")
-            }
-          ) : /* @__PURE__ */ jsx(
-            RegisterForm,
-            {
-              settings,
-              isModal: true,
-              onSuccess: closeAuthModal,
-              onSwitchToLogin: () => setAuthView("login")
-            }
-          ) })
-        ]
-      }
-    )
-  ] });
-}
-function QuickViewModal() {
-  const { settings } = usePage().props;
-  const { quickViewProduct: product, quickViewAction: action, closeQuickView } = useUIStore();
-  const cart = useCartStore();
-  const [selectedColor, setSelectedColor] = useState(null);
-  const [selectedSize, setSelectedSize] = useState(null);
-  useEffect(() => {
-    if (product) {
-      setSelectedColor(null);
-      setSelectedSize(null);
-    }
-  }, [product]);
-  const colors = useMemo(() => {
-    if (!product) return [];
-    const all = /* @__PURE__ */ new Map();
-    product.variants?.forEach((v) => {
-      const c = v.attributes.find((a) => a.name === "Color");
-      if (c && !all.has(c.value)) all.set(c.value, c);
-    });
-    return Array.from(all.values());
-  }, [product]);
-  const sizes = useMemo(() => {
-    if (!product) return [];
-    const all = /* @__PURE__ */ new Set();
-    product.variants?.forEach((v) => {
-      const s = v.attributes.find((a) => a.name === "Size");
-      if (s) all.add(s.value);
-    });
-    return Array.from(all);
-  }, [product]);
-  const currentVariant = useMemo(() => {
-    if (!product) return null;
-    typeof window !== "undefined" && window.location.pathname.startsWith("/product/");
-    if (colors.length > 0 && !selectedColor) return null;
-    if (sizes.length > 0 && !selectedSize) return null;
-    return product.variants.find((v) => {
-      const matchColor = colors.length === 0 || v.attributes.find((a) => a.name === "Color")?.value === selectedColor;
-      const matchSize = sizes.length === 0 || v.attributes.find((a) => a.name === "Size")?.value === selectedSize;
-      return matchColor && matchSize;
-    });
-  }, [product, selectedColor, selectedSize, colors, sizes]);
-  const displayImage = useMemo(() => {
-    if (!product) return "";
-    if (selectedColor) {
-      const colorObj = colors.find((c) => c.value === selectedColor);
-      if (colorObj) {
-        const img = product.images?.find((i) => i.color_id?.toString() === colorObj.id?.toString());
-        if (img) return img.url;
-      }
-    }
-    const primary = product.images?.find((i) => i.is_primary);
-    return primary?.url || product.images?.[0]?.url || product.image || "";
-  }, [product, selectedColor, colors]);
-  if (!product) return null;
-  const isPDP = typeof window !== "undefined" && window.location.pathname.startsWith("/product/");
-  const handleAction = () => {
-    if (!currentVariant) return alert("Please select all options.");
-    const colorObj = colors.find((c) => c.value === selectedColor);
-    let variantLabel = "";
-    if (selectedColor && selectedSize) variantLabel = `${selectedColor} - ${selectedSize}`;
-    else if (selectedColor) variantLabel = selectedColor;
-    else if (selectedSize) variantLabel = selectedSize;
-    const colorImg = colorObj ? product.images?.find((img) => img.color_id?.toString() === colorObj.id?.toString()) : null;
-    cart.addItem({
-      skuId: currentVariant.id,
-      skuCode: currentVariant.code || void 0,
-      productId: product.id,
-      name: product.name,
-      slug: product.slug,
-      variant: variantLabel,
-      price: currentVariant.price,
-      mrp: currentVariant.mrp,
-      image: colorImg?.url || product.image || product.images?.[0]?.url || "",
-      quantity: 1,
-      colorName: selectedColor || void 0,
-      colorHex: colorObj?.meta || void 0,
-      sizeName: selectedSize || void 0,
-      size: selectedSize || void 0,
-      deliveryDate: product.delivery_timeline?.formatted_date || void 0,
-      exchangeDays: product.is_exchangeable ? product.exchange_days : null,
-      returnDays: product.is_returnable ? product.return_days : null
-    });
-    trackAddToCart(product, 1, currentVariant.code);
-    closeQuickView();
-    if (action === "buy") {
-      router.visit("/checkout");
-    } else if (settings?.cart_drawer_enabled !== "0") {
-      useCartDrawerStore.getState().openCartDrawer();
-    }
-  };
-  return /* @__PURE__ */ jsxs("div", { className: "fixed inset-0 z-50 flex items-center justify-center p-4 md:p-8", children: [
-    /* @__PURE__ */ jsx("div", { className: "absolute inset-0 bg-black/60 backdrop-blur-sm", onClick: closeQuickView }),
-    /* @__PURE__ */ jsxs("div", { className: "relative bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]", children: [
-      /* @__PURE__ */ jsxs("div", { className: "p-4 border-b flex justify-between items-center bg-gray-50 shrink-0", children: [
-        /* @__PURE__ */ jsx("h2", { className: "font-bold text-lg truncate pr-4", children: product.name }),
-        /* @__PURE__ */ jsx("button", { onClick: closeQuickView, className: "p-1.5 hover:bg-gray-200 rounded-full transition-colors", children: /* @__PURE__ */ jsx(X, { size: 18 }) })
-      ] }),
-      /* @__PURE__ */ jsxs("div", { className: "p-6 overflow-y-auto flex-1 space-y-6 flex flex-col md:flex-row gap-6", children: [
-        /* @__PURE__ */ jsx("div", { className: `${isPDP ? "w-[40%] md:w-[30%]" : "w-[50%] md:w-2/5"} mx-auto shrink-0`, children: /* @__PURE__ */ jsx("div", { className: "aspect-[3/4] bg-gray-100 rounded-xl overflow-hidden relative border border-gray-200", children: displayImage ? /* @__PURE__ */ jsx("img", { src: displayImage, alt: product.name, className: "absolute inset-0 w-full h-full object-cover" }) : /* @__PURE__ */ jsx("div", { className: "absolute inset-0 flex items-center justify-center text-gray-400", children: "No Image" }) }) }),
-        /* @__PURE__ */ jsxs("div", { className: "flex-1 space-y-6", children: [
-          colors.length > 0 && /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("p", { className: "text-xs font-bold text-gray-400 uppercase tracking-widest mb-3", children: "Color" }),
-            /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-2", children: colors.map((c) => /* @__PURE__ */ jsx(
-              "button",
-              {
-                onClick: () => setSelectedColor(c.value),
-                className: `w-10 h-10 rounded-full border-2 transition-all ${selectedColor === c.value ? "border-black ring-2 ring-black/20 scale-110" : "border-gray-200 hover:border-gray-400"}`,
-                style: { backgroundColor: c.meta || "#ccc" },
-                title: c.value
-              },
-              c.value
-            )) })
-          ] }),
-          sizes.length > 0 && /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between mb-3", children: [
-              /* @__PURE__ */ jsx("p", { className: "text-xs font-bold text-gray-400 uppercase tracking-widest", children: "Size" }),
-              product.size_chart && /* @__PURE__ */ jsxs(Link, { href: `/product/${product.slug}`, onClick: closeQuickView, className: "text-[10px] font-bold text-gray-500 underline uppercase tracking-wider hover:text-black transition-colors underline-offset-4 flex items-center gap-1", children: [
-                /* @__PURE__ */ jsx(Ruler, { size: 12 }),
-                " View Size Chart"
-              ] })
-            ] }),
-            /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-2", children: sizes.map((s) => {
-              const inStock = product.variants.some(
-                (v) => (!selectedColor || v.attributes.find((a) => a.name === "Color")?.value === selectedColor) && v.attributes.find((a) => a.name === "Size")?.value === s && v.stock > 0
-              );
-              return /* @__PURE__ */ jsx(
-                "button",
-                {
-                  onClick: () => {
-                    if (inStock) setSelectedSize(s);
-                  },
-                  disabled: !inStock,
-                  className: `min-w-[3rem] h-10 px-3 rounded-xl border font-bold text-sm transition-all
-                                                ${selectedSize === s ? "border-black bg-black text-white" : !inStock ? "opacity-30 border-gray-200 cursor-not-allowed bg-gray-50" : "border-gray-200 hover:border-black text-gray-700 bg-white"}`,
-                  children: s
-                },
-                s
-              );
-            }) })
-          ] })
-        ] })
-      ] }),
-      /* @__PURE__ */ jsxs("div", { className: "p-4 border-t bg-gray-50 flex items-center justify-between gap-4 shrink-0", children: [
-        /* @__PURE__ */ jsxs("div", { className: "flex flex-col", children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-2", children: [
-            /* @__PURE__ */ jsx("span", { className: "text-xl font-black text-gray-900 leading-none", children: formatPrice(currentVariant ? currentVariant.price : product.price) }),
-            (currentVariant ? currentVariant.mrp : product.mrp) > (currentVariant ? currentVariant.price : product.price) && /* @__PURE__ */ jsx("span", { className: "text-xs font-semibold text-gray-400 line-through", children: formatPrice(currentVariant ? currentVariant.mrp : product.mrp) })
-          ] }),
-          product.coupon_price && /* @__PURE__ */ jsxs("div", { className: "text-[10px] text-gray-500 mt-1 font-medium bg-green-50/50 px-1.5 py-0.5 rounded border border-green-100/50 inline-block w-max", children: [
-            "Best Price ",
-            /* @__PURE__ */ jsx("span", { className: "text-green-700 font-bold", children: formatPrice(product.coupon_price) }),
-            " with coupon"
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { className: "flex gap-2 flex-1 max-w-[360px]", children: [
-          !isPDP && /* @__PURE__ */ jsx(
-            Link,
-            {
-              href: `/product/${product.slug}`,
-              onClick: closeQuickView,
-              className: "flex-1 bg-white border border-gray-300 text-gray-800 px-4 py-3 rounded-xl font-bold tracking-widest text-[10px] hover:bg-gray-50 text-center uppercase flex items-center justify-center whitespace-nowrap",
-              children: "View Details"
-            }
-          ),
-          /* @__PURE__ */ jsx(
-            "button",
-            {
-              onClick: handleAction,
-              disabled: !currentVariant || currentVariant.stock <= 0,
-              className: "flex-1 bg-black text-white px-4 py-3 rounded-xl font-bold uppercase tracking-widest text-[10px] hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap",
-              children: action === "buy" ? "Buy Now" : "Add to Cart"
-            }
-          )
-        ] })
-      ] })
-    ] })
-  ] });
-}
-function Footer() {
-  const { settings } = usePage().props;
-  const bgColor = settings.footer_bg_color || "#ffffff";
-  const textColor = settings.footer_text_color || "#000000";
-  const structure = settings.footer_structure || [];
-  const showNewsletter = settings.footer_show_newsletter == "1";
-  const showSocial = settings.footer_social_links == "1";
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState("");
-  const handleSubscribe = async (e) => {
-    e.preventDefault();
-    if (!email) return;
-    setLoading(true);
-    setError("");
-    try {
-      await api.post("/api/subscribe", { email });
-      setSubmitted(true);
-    } catch (err) {
-      if (err.response?.status === 422) {
-        if (err.response.data.errors?.email?.[0].includes("already")) {
-          setError("This email is already subscribed.");
-        } else {
-          setError(err.response.data.errors?.email?.[0] || "Invalid email address.");
-        }
-      } else {
-        setError("Something went wrong. Please try again.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-  const socialLinks = [
-    { key: "social_facebook", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { fillRule: "evenodd", d: "M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z", clipRule: "evenodd" }) }) },
-    { key: "social_instagram", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { fillRule: "evenodd", d: "M12.315 2c2.43 0 2.784.013 3.808.06 1.064.049 1.791.218 2.427.465a4.902 4.902 0 011.772 1.153 4.902 4.902 0 011.153 1.772c.247.636.416 1.363.465 2.427.048 1.067.06 1.407.06 4.123v.08c0 2.643-.012 2.987-.06 4.043-.049 1.064-.218 1.791-.465 2.427a4.902 4.902 0 01-1.153 1.772 4.902 4.902 0 01-1.772 1.153c-.636.247-1.363.416-2.427.465-1.067.048-1.407.06-4.123.06h-.08c-2.643 0-2.987-.012-4.043-.06-1.064-.049-1.791-.218-2.427-.465a4.902 4.902 0 01-1.772-1.153 4.902 4.902 0 01-1.153-1.772c-.247-.636-.416-1.363-.465-2.427-.047-1.024-.06-1.379-.06-3.808v-.63c0-2.43.013-2.784.06-3.808.049-1.064.218-1.791.465-2.427a4.902 4.902 0 011.153-1.772A4.902 4.902 0 015.45 2.525c.636-.247 1.363-.416 2.427-.465C8.901 2.013 9.256 2 11.685 2h.63zm-.081 1.802h-.468c-2.456 0-2.784.011-3.807.058-.975.045-1.504.207-1.857.344-.467.182-.8.398-1.15.748-.35.35-.566.683-.748 1.15-.137.353-.3.882-.344 1.857-.047 1.023-.058 1.351-.058 3.807v.468c0 2.456.011 2.784.058 3.807.045.975.207 1.504.344 1.857.182.466.399.8.748 1.15.35.35.683.566 1.15.748.353.137.882.3 1.857.344 1.054.048 1.37.058 4.041.058h.08c2.597 0 2.917-.01 3.96-.058.976-.045 1.505-.207 1.858-.344.466-.182.8-.398 1.15-.748.35-.35.566-.683.748-1.15.137-.353.3-.882.344-1.857.048-1.055.058-1.37.058-4.041v-.08c0-2.597-.01-2.917-.058-3.96-.045-.976-.207-1.505-.344-1.858a3.097 3.097 0 00-.748-1.15 3.098 3.098 0 00-1.15-.748c-.353-.137-.882-.3-1.857-.344-1.023-.047-1.351-.058-3.807-.058zM12 6.865a5.135 5.135 0 110 10.27 5.135 5.135 0 010-10.27zm0 1.802a3.333 3.333 0 100 6.666 3.333 3.333 0 000-6.666zm5.338-3.205a1.2 1.2 0 110 2.4 1.2 1.2 0 010-2.4z", clipRule: "evenodd" }) }) },
-    { key: "social_linkedin", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { d: "M4.98 3.5c0 1.381-1.11 2.5-2.48 2.5s-2.48-1.119-2.48-2.5c0-1.38 1.11-2.5 2.48-2.5s2.48 1.12 2.48 2.5zm.02 4.5h-5v16h5v-16zm7.982 0h-4.968v16h4.969v-8.399c0-4.67 6.029-5.052 6.029 0v8.399h4.988v-10.131c0-7.88-8.922-7.593-11.018-3.714v-2.155z" }) }) },
-    { key: "social_twitter", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { d: "M8.29 20.251c7.547 0 11.675-6.253 11.675-11.675 0-.178 0-.355-.012-.53A8.348 8.348 0 0022 5.92a8.19 8.19 0 01-2.357.646 4.118 4.118 0 001.804-2.27 8.224 8.224 0 01-2.605.996 4.107 4.107 0 00-6.993 3.743 11.65 11.65 0 01-8.457-4.287 4.106 4.106 0 001.27 5.477A4.072 4.072 0 012.8 9.713v.052a4.105 4.105 0 003.292 4.022 4.095 4.095 0 01-1.853.07 4.108 4.108 0 003.834 2.85A8.233 8.233 0 012 18.407a11.616 11.616 0 006.29 1.84" }) }) },
-    { key: "social_tiktok", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { d: "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 2.78-1.15 5.54-3.33 7.39-1.92 1.63-4.58 2.37-7.05 1.83-2.61-.58-4.88-2.31-5.91-4.78-1.1-2.63-.82-5.78.83-8.15 1.48-2.12 3.86-3.44 6.43-3.71v4.19c-1.33.15-2.58.76-3.41 1.76-1.19 1.44-1.25 3.65-.12 5.16 1.05 1.41 3.05 1.95 4.67 1.3 1.57-.63 2.56-2.19 2.66-3.88.13-2.5.06-5.02.09-7.53.03-3.72-.01-7.44.02-11.16H12.525z" }) }) },
-    { key: "social_pinterest", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { d: "M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.951-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.366 18.607 0 12.017 0z" }) }) },
-    { key: "social_youtube", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { fillRule: "evenodd", d: "M19.812 5.418c.861.23 1.538.907 1.768 1.768C21.998 8.746 22 12 22 12s0 3.255-.418 4.814a2.504 2.504 0 01-1.768 1.768c-1.56.419-7.814.419-7.814.419s-6.255 0-7.814-.419a2.505 2.505 0 01-1.768-1.768C2 15.255 2 12 2 12s0-3.255.417-4.814a2.507 2.507 0 011.768-1.768C5.744 5 11.998 5 11.998 5s6.255 0 7.814.418zM15.194 12L10 15V9l5.194 3z", clipRule: "evenodd" }) }) },
-    { key: "social_whatsapp", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { d: "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a5.8 5.8 0 00-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" }) }) },
-    { key: "social_arattai", icon: /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { fillRule: "evenodd", d: "M4.804 21.644A6.707 6.707 0 006 21.75a6.721 6.721 0 003.583-1.029c.774.182 1.584.279 2.417.279 5.322 0 9.75-3.97 9.75-9 0-5.03-4.428-9-9.75-9s-9.75 3.97-9.75 9c0 2.409 1.025 4.587 2.674 6.192.232.226.277.428.254.543a3.73 3.73 0 01-.814 1.686.75.75 0 00.44 1.223zM8.25 10.875a1.125 1.125 0 100 2.25 1.125 1.125 0 000-2.25zM10.875 12a1.125 1.125 0 112.25 0 1.125 1.125 0 01-2.25 0zm4.875-1.125a1.125 1.125 0 100 2.25 1.125 1.125 0 000-2.25z", clipRule: "evenodd" }) }) }
-  ];
-  const availableSocials = socialLinks.filter((s) => settings.general && settings.general[s.key]);
-  const isExternalUrl = (url) => {
-    if (!url) return false;
-    const trimmed = url.trim();
-    if (/^(https?:)?\/\//i.test(trimmed) || /^(mailto:|tel:|whatsapp:)/i.test(trimmed)) {
-      return true;
-    }
-    if (!trimmed.startsWith("/") && !trimmed.startsWith("#") && !trimmed.startsWith("?")) {
-      const firstSegment = trimmed.split("/")[0];
-      if (firstSegment.includes(".")) {
-        return true;
-      }
-    }
-    return false;
-  };
-  const formatExternalUrl = (url) => {
-    if (!url) return "#";
-    const trimmed = url.trim();
-    if (/^(https?:)?\/\//i.test(trimmed) || /^(mailto:|tel:|whatsapp:)/i.test(trimmed)) {
-      return trimmed;
-    }
-    if (!trimmed.startsWith("/") && !trimmed.startsWith("#") && !trimmed.startsWith("?")) {
-      return `https://${trimmed}`;
-    }
-    return trimmed;
-  };
-  return /* @__PURE__ */ jsxs("footer", { style: { backgroundColor: bgColor, color: textColor }, className: "mt-auto border-t border-gray-100", children: [
-    showNewsletter && /* @__PURE__ */ jsx("div", { className: "border-b", style: { borderColor: `${textColor}22` }, children: /* @__PURE__ */ jsx("div", { className: "container mx-auto px-4 md:px-8 py-12 md:py-16", children: /* @__PURE__ */ jsxs("div", { className: "max-w-xl mx-auto text-center", children: [
-      /* @__PURE__ */ jsx("h3", { className: "text-2xl md:text-3xl font-black mb-4 tracking-tight", children: "Subscribe to our newsletter" }),
-      /* @__PURE__ */ jsx("p", { className: "mb-6 opacity-80", children: "Get the latest updates, drops, and promotions straight to your inbox." }),
-      submitted ? /* @__PURE__ */ jsx("p", { className: "text-xl font-bold text-green-600", children: "🎉 You're in! Thanks for subscribing." }) : /* @__PURE__ */ jsxs("div", { children: [
-        /* @__PURE__ */ jsxs("form", { className: "flex w-full gap-2", onSubmit: handleSubscribe, children: [
-          /* @__PURE__ */ jsx(
-            "input",
-            {
-              type: "email",
-              value: email,
-              onChange: (e) => setEmail(e.target.value),
-              placeholder: "Enter your email",
-              className: "flex-1 rounded-xl border-gray-300 focus:ring-black focus:border-black py-3 px-4 text-gray-900",
-              required: true
-            }
-          ),
-          /* @__PURE__ */ jsx("button", { type: "submit", disabled: loading, className: "bg-black text-white px-6 py-3 rounded-xl font-bold hover:bg-gray-800 transition-colors disabled:opacity-60", children: loading ? "..." : "Subscribe" })
-        ] }),
-        error && /* @__PURE__ */ jsx("p", { className: "text-red-500 text-sm mt-3", children: error })
-      ] })
-    ] }) }) }),
-    /* @__PURE__ */ jsx("div", { className: "container mx-auto px-4 md:px-8 py-12 md:py-16", children: /* @__PURE__ */ jsx("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-12", children: structure.map((col) => /* @__PURE__ */ jsxs("div", { children: [
-      /* @__PURE__ */ jsx("h4", { className: "font-bold text-lg mb-6 uppercase tracking-wider", children: col.title }),
-      /* @__PURE__ */ jsx("ul", { className: "space-y-4", children: col.items.map((item) => {
-        if (item.type === "link") {
-          const external = isExternalUrl(item.url);
-          return /* @__PURE__ */ jsx("li", { children: external ? /* @__PURE__ */ jsx(
-            "a",
-            {
-              href: formatExternalUrl(item.url),
-              target: "_blank",
-              rel: "noopener noreferrer",
-              className: "opacity-80 hover:opacity-100 hover:underline transition-all",
-              children: item.label
-            }
-          ) : /* @__PURE__ */ jsx(Link, { href: item.url || "#", className: "opacity-80 hover:opacity-100 hover:underline transition-all", children: item.label }) }, item.id);
-        } else if (item.type === "phone") {
-          return /* @__PURE__ */ jsx("li", { children: /* @__PURE__ */ jsx("a", { href: `tel:${item.url}`, className: "opacity-80 hover:opacity-100 hover:underline transition-all", children: item.label }) }, item.id);
-        } else if (item.type === "email") {
-          return /* @__PURE__ */ jsx("li", { children: /* @__PURE__ */ jsx("a", { href: `mailto:${item.url}`, className: "opacity-80 hover:opacity-100 hover:underline transition-all", children: item.label }) }, item.id);
-        } else if (item.type === "legal") {
-          return /* @__PURE__ */ jsx("li", { children: /* @__PURE__ */ jsx(Link, { href: `/policy/${item.legal_slug}`, className: "opacity-80 hover:opacity-100 hover:underline transition-all", children: item.label || item.legal_slug.replace(/-/g, " ") }) }, item.id);
-        } else if (item.type === "text") {
-          return /* @__PURE__ */ jsx("li", { className: "opacity-80 whitespace-pre-line leading-relaxed", children: item.content }, item.id);
-        } else if (item.type === "image_text") {
-          const imgElement = item.image_url ? /* @__PURE__ */ jsx("img", { src: item.image_url, alt: "Footer Image", className: "max-w-full h-auto rounded mb-3 max-h-16 object-contain" }) : null;
-          const txtElement = item.content ? /* @__PURE__ */ jsx("div", { className: "whitespace-pre-line leading-relaxed", children: item.content }) : null;
-          return /* @__PURE__ */ jsxs("li", { className: "opacity-80", children: [
-            imgElement && (item.image_link ? /* @__PURE__ */ jsx("a", { href: formatExternalUrl(item.image_link), target: "_blank", rel: "noopener noreferrer", className: "block hover:opacity-90 transition-opacity", children: imgElement }) : imgElement),
-            txtElement && (item.text_link ? /* @__PURE__ */ jsx("a", { href: formatExternalUrl(item.text_link), target: "_blank", rel: "noopener noreferrer", className: "block hover:underline hover:opacity-100 transition-all", children: txtElement }) : txtElement)
-          ] }, item.id);
-        } else if (item.type === "payment_badges") {
-          return /* @__PURE__ */ jsxs("li", { className: "mt-2", children: [
-            item.label && /* @__PURE__ */ jsx("div", { className: "opacity-80 mb-2", children: item.label }),
-            /* @__PURE__ */ jsxs("div", { className: "flex gap-3 items-center flex-wrap text-gray-700 mt-2", children: [
-              item.show_card && /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-1", children: [
-                /* @__PURE__ */ jsx("div", { className: "w-12 h-8 border rounded-md flex items-center justify-center opacity-80 hover:opacity-100 transition-opacity shadow-sm", style: { borderColor: `${textColor}33`, backgroundColor: `${textColor}05` }, title: "Card Payment", children: /* @__PURE__ */ jsx(CreditCard, { size: 20, strokeWidth: 1.5 }) }),
-                /* @__PURE__ */ jsx("span", { className: "text-[9px] font-bold tracking-widest uppercase opacity-70", children: "Card" })
-              ] }),
-              item.show_wallet && /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-1", children: [
-                /* @__PURE__ */ jsx("div", { className: "w-12 h-8 border rounded-md flex items-center justify-center opacity-80 hover:opacity-100 transition-opacity shadow-sm", style: { borderColor: `${textColor}33`, backgroundColor: `${textColor}05` }, title: "Wallet", children: /* @__PURE__ */ jsx(Wallet, { size: 20, strokeWidth: 1.5 }) }),
-                /* @__PURE__ */ jsx("span", { className: "text-[9px] font-bold tracking-widest uppercase opacity-70", children: "Wallet" })
-              ] }),
-              item.show_upi && /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-1", children: [
-                /* @__PURE__ */ jsx("div", { className: "w-12 h-8 border rounded-md flex items-center justify-center opacity-80 hover:opacity-100 transition-opacity shadow-sm", style: { borderColor: `${textColor}33`, backgroundColor: `${textColor}05` }, title: "UPI", children: /* @__PURE__ */ jsx(Smartphone, { size: 20, strokeWidth: 1.5 }) }),
-                /* @__PURE__ */ jsx("span", { className: "text-[9px] font-bold tracking-widest uppercase opacity-70", children: "UPI" })
-              ] }),
-              item.show_netbanking && /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-1", children: [
-                /* @__PURE__ */ jsx("div", { className: "w-12 h-8 border rounded-md flex items-center justify-center opacity-80 hover:opacity-100 transition-opacity shadow-sm", style: { borderColor: `${textColor}33`, backgroundColor: `${textColor}05` }, title: "Netbanking", children: /* @__PURE__ */ jsx(Landmark, { size: 20, strokeWidth: 1.5 }) }),
-                /* @__PURE__ */ jsx("span", { className: "text-[9px] font-bold tracking-widest uppercase opacity-70", children: "NB" })
-              ] })
-            ] })
-          ] }, item.id);
-        } else if (item.type === "app_links") {
-          return /* @__PURE__ */ jsxs("li", { className: "mt-2 flex flex-col gap-2", children: [
-            item.ios_url && /* @__PURE__ */ jsx("a", { href: formatExternalUrl(item.ios_url), target: "_blank", rel: "noopener noreferrer", className: "inline-block transition-opacity hover:opacity-80", children: /* @__PURE__ */ jsx("img", { src: "https://upload.wikimedia.org/wikipedia/commons/3/3c/Download_on_the_App_Store_Badge.svg", alt: "Download on the App Store", className: "h-10 w-auto" }) }),
-            item.android_url && /* @__PURE__ */ jsx("a", { href: formatExternalUrl(item.android_url), target: "_blank", rel: "noopener noreferrer", className: "inline-block transition-opacity hover:opacity-80", children: /* @__PURE__ */ jsx("img", { src: "https://upload.wikimedia.org/wikipedia/commons/7/78/Google_Play_Store_badge_EN.svg", alt: "Get it on Google Play", className: "h-10 w-auto" }) })
-          ] }, item.id);
-        } else if (item.type === "store_map") {
-          return /* @__PURE__ */ jsxs("li", { className: "mt-2", children: [
-            item.label && /* @__PURE__ */ jsx("div", { className: "opacity-80 mb-1", children: item.label }),
-            item.content && /* @__PURE__ */ jsx("p", { className: "opacity-80 whitespace-pre-line leading-relaxed mb-2", children: item.content }),
-            item.url && /* @__PURE__ */ jsxs("a", { href: formatExternalUrl(item.url), target: "_blank", rel: "noopener noreferrer", className: "inline-flex items-center gap-1.5 hover:underline opacity-80 hover:opacity-100 transition-all", children: [
-              /* @__PURE__ */ jsxs("svg", { className: "w-4 h-4", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24", children: [
-                /* @__PURE__ */ jsx("path", { "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-width": "2", d: "M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.242-4.243a8 8 0 1111.314 0z" }),
-                /* @__PURE__ */ jsx("path", { "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-width": "2", d: "M15 11a3 3 0 11-6 0 3 3 0 016 0z" })
-              ] }),
-              "Get Directions"
-            ] })
-          ] }, item.id);
-        } else if (item.type === "business_hours") {
-          return /* @__PURE__ */ jsxs("li", { className: "mt-2", children: [
-            item.label && /* @__PURE__ */ jsx("div", { className: "opacity-80 mb-2", children: item.label }),
-            item.content && /* @__PURE__ */ jsx("div", { className: "opacity-80 whitespace-pre-line leading-relaxed", children: item.content })
-          ] }, item.id);
-        }
-        return null;
-      }) })
-    ] }, col.id)) }) }),
-    /* @__PURE__ */ jsx("div", { className: "border-t", style: { borderColor: `${textColor}22` }, children: /* @__PURE__ */ jsxs("div", { className: "container mx-auto px-4 md:px-8 py-6 flex flex-col md:flex-row justify-between items-center gap-4", children: [
-      /* @__PURE__ */ jsx("p", { className: "text-sm opacity-80 text-center md:text-left", children: settings.footer_bottom_text }),
-      showSocial && /* @__PURE__ */ jsxs("div", { className: "flex space-x-4 mb-4 md:mb-0", children: [
-        availableSocials.map((social) => /* @__PURE__ */ jsx("a", { href: formatExternalUrl(settings.general[social.key]), target: "_blank", rel: "noopener noreferrer", className: "opacity-80 hover:opacity-100 transition-opacity", children: social.icon }, social.key)),
-        settings.general?.social_custom_links?.map((customLink, idx) => customLink.url && /* @__PURE__ */ jsxs("a", { href: formatExternalUrl(customLink.url), target: "_blank", rel: "noopener noreferrer", className: "opacity-80 hover:opacity-100 transition-opacity flex items-center group relative", title: customLink.label, children: [
-          /* @__PURE__ */ jsx("svg", { className: "w-5 h-5", fill: "none", stroke: "currentColor", viewBox: "0 0 24 24", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" }) }),
-          /* @__PURE__ */ jsx("span", { className: "sr-only", children: customLink.label })
-        ] }, `custom-${idx}`))
-      ] })
-    ] }) })
-  ] });
-}
-function CookieConsent() {
-  const { props } = usePage();
-  const settings = props.settings || {};
-  const { user, checkAuth } = useAuthStore();
-  const position = settings.cookie_widget_position === "right" ? "right" : "left";
-  const themeColor = settings.cookie_widget_color || "#000000";
-  const [showBanner, setShowBanner] = useState(false);
-  const [isFloating, setIsFloating] = useState(false);
-  const [showCustomize, setShowCustomize] = useState(false);
-  const [toggles, setToggles] = useState({
-    google_analytics: false,
-    meta_pixel: false,
-    snapchat_pixel: false
-  });
-  useEffect(() => {
-    const consent = localStorage.getItem("cookie_consent");
-    if (!consent) {
-      setShowBanner(true);
-    } else {
-      setIsFloating(true);
-      try {
-        const parsed = JSON.parse(consent);
-        setToggles({
-          google_analytics: !!parsed.google_analytics,
-          meta_pixel: !!parsed.meta_pixel,
-          snapchat_pixel: !!parsed.snapchat_pixel
-        });
-      } catch (e) {
-        if (consent === "all") {
-          setToggles({ google_analytics: true, meta_pixel: true, snapchat_pixel: true });
-        }
-      }
-    }
-  }, []);
-  useEffect(() => {
-    if (user?.tracking_consent) {
-      setToggles({
-        google_analytics: !!user.tracking_consent.google_analytics,
-        meta_pixel: !!user.tracking_consent.meta_pixel,
-        snapchat_pixel: !!user.tracking_consent.snapchat_pixel
-      });
-      localStorage.setItem("cookie_consent", JSON.stringify(user.tracking_consent));
-      window.dispatchEvent(new Event("cookie_consent_updated"));
-    }
-  }, [user?.tracking_consent]);
-  const savePreferences = async (prefs) => {
-    localStorage.setItem("cookie_consent", JSON.stringify(prefs));
-    setShowBanner(false);
-    setShowCustomize(false);
-    setIsFloating(true);
-    window.dispatchEvent(new Event("cookie_consent_updated"));
-    if (user) {
-      try {
-        await api.put("/api/account/profile", {
-          name: user.name,
-          email: user.email,
-          tracking_consent: prefs
-        });
-        checkAuth();
-      } catch (e) {
-      }
-    }
-  };
-  const addTimestamps = (prefs) => {
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    return {
-      ...prefs,
-      google_analytics_timestamp: now,
-      meta_pixel_timestamp: now,
-      snapchat_pixel_timestamp: now
-    };
-  };
-  const acceptAll = () => {
-    const prefs = { google_analytics: true, meta_pixel: true, snapchat_pixel: true };
-    setToggles(prefs);
-    savePreferences(addTimestamps(prefs));
-  };
-  const rejectNonEssential = () => {
-    const prefs = { google_analytics: false, meta_pixel: false, snapchat_pixel: false };
-    setToggles(prefs);
-    savePreferences(addTimestamps(prefs));
-  };
-  const saveCustom = () => {
-    savePreferences(addTimestamps(toggles));
-  };
-  if (!showBanner && !isFloating && !showCustomize) return null;
-  if (showCustomize) {
-    return /* @__PURE__ */ jsx("div", { className: "fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200", children: /* @__PURE__ */ jsxs("div", { className: "bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-300", children: [
-      /* @__PURE__ */ jsxs("div", { className: "px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50", children: [
-        /* @__PURE__ */ jsxs("div", { className: "flex flex-col", children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-            /* @__PURE__ */ jsx(Settings, { className: "w-5 h-5 text-gray-700" }),
-            /* @__PURE__ */ jsx("h3", { className: "font-bold text-gray-900 leading-tight", children: "Digital Personal Data Protection (DPDP)" })
-          ] }),
-          /* @__PURE__ */ jsx("span", { className: "text-[11px] text-gray-500 font-medium ml-7 mt-0.5 uppercase tracking-wider", children: "Privacy Preferences" })
-        ] }),
-        /* @__PURE__ */ jsx("button", { onClick: () => {
-          setShowCustomize(false);
-          setShowBanner(true);
-        }, className: "p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-500", children: /* @__PURE__ */ jsx(X, { className: "w-5 h-5" }) })
-      ] }),
-      /* @__PURE__ */ jsx("div", { className: "p-6 space-y-6", children: /* @__PURE__ */ jsxs("div", { className: "space-y-4", children: [
-        /* @__PURE__ */ jsxs("div", { className: "p-3 rounded-lg border border-gray-100 flex flex-col gap-2", children: [
-          /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center", children: [
-            /* @__PURE__ */ jsxs("div", { children: [
-              /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block", children: "Strictly Necessary" }),
-              /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500", children: "Required for site functionality" })
-            ] }),
-            /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-400 bg-gray-100 px-2 py-1 rounded uppercase tracking-wider shrink-0 ml-2", children: "Always On" })
-          ] }),
-          /* @__PURE__ */ jsxs("details", { className: "group", children: [
-            /* @__PURE__ */ jsx("summary", { className: "text-xs font-medium text-gray-900 cursor-pointer outline-none hover:underline select-none inline-block", children: "View Details" }),
-            /* @__PURE__ */ jsxs("div", { className: "mt-2 text-[11px] text-gray-600 bg-gray-50 p-3 rounded leading-relaxed border border-gray-100 space-y-2", children: [
-              /* @__PURE__ */ jsx("p", { children: "These local storage items and cookies are fundamental to our website's core operations. They securely maintain your shopping cart, preserve your active login session, and protect against security threats." }),
-              /* @__PURE__ */ jsxs("p", { children: [
-                /* @__PURE__ */ jsx("strong", { children: "Transparency Note:" }),
-                " If you are browsing as a guest (not logged in), your privacy and data protection preferences—including these very settings—must be stored directly on your local device's storage. This is the only technical way for our system to remember and respect your choices during your future visits."
-              ] })
-            ] })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center p-3 rounded-lg border border-gray-100", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block", children: "Google Analytics" }),
-            /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500", children: "Anonymous traffic analysis" })
-          ] }),
-          /* @__PURE__ */ jsxs("label", { className: "flex items-center cursor-pointer relative", children: [
-            /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: toggles.google_analytics, onChange: (e) => setToggles({ ...toggles, google_analytics: e.target.checked }) }),
-            /* @__PURE__ */ jsx("div", { className: "w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all", style: { backgroundColor: toggles.google_analytics ? themeColor : void 0 } })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center p-3 rounded-lg border border-gray-100", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block", children: "Meta Pixel" }),
-            /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500", children: "Personalized Facebook/IG ads" })
-          ] }),
-          /* @__PURE__ */ jsxs("label", { className: "flex items-center cursor-pointer relative", children: [
-            /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: toggles.meta_pixel, onChange: (e) => setToggles({ ...toggles, meta_pixel: e.target.checked }) }),
-            /* @__PURE__ */ jsx("div", { className: "w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all", style: { backgroundColor: toggles.meta_pixel ? themeColor : void 0 } })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center p-3 rounded-lg border border-gray-100", children: [
-          /* @__PURE__ */ jsxs("div", { children: [
-            /* @__PURE__ */ jsx("span", { className: "text-sm font-semibold text-gray-900 block", children: "Snapchat Pixel" }),
-            /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-500", children: "Personalized Snapchat ads" })
-          ] }),
-          /* @__PURE__ */ jsxs("label", { className: "flex items-center cursor-pointer relative", children: [
-            /* @__PURE__ */ jsx("input", { type: "checkbox", className: "sr-only peer", checked: toggles.snapchat_pixel, onChange: (e) => setToggles({ ...toggles, snapchat_pixel: e.target.checked }) }),
-            /* @__PURE__ */ jsx("div", { className: "w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all", style: { backgroundColor: toggles.snapchat_pixel ? themeColor : void 0 } })
-          ] })
-        ] })
-      ] }) }),
-      /* @__PURE__ */ jsxs("div", { className: "px-6 py-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50", children: [
-        /* @__PURE__ */ jsx("button", { onClick: () => {
-          setShowCustomize(false);
-          setShowBanner(true);
-        }, className: "px-4 py-2 text-sm font-bold text-gray-600 hover:text-gray-900 transition-colors", children: "Cancel" }),
-        /* @__PURE__ */ jsx("button", { onClick: saveCustom, className: "px-6 py-2 rounded-lg text-white text-sm font-bold transition-opacity hover:opacity-90 shadow-sm", style: { backgroundColor: themeColor }, children: "Save Preferences" })
-      ] })
-    ] }) });
-  }
-  if (showBanner) {
-    return /* @__PURE__ */ jsxs("div", { className: `fixed bottom-6 ${position === "right" ? "right-6" : "left-6"} z-[9999] w-[340px] bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 animate-in slide-in-from-bottom-8 duration-500`, children: [
-      /* @__PURE__ */ jsxs("div", { className: "flex items-start gap-3 mb-4", children: [
-        /* @__PURE__ */ jsx("div", { className: "w-10 h-10 rounded-full flex items-center justify-center shrink-0", style: { backgroundColor: `${themeColor}15` }, children: /* @__PURE__ */ jsx(Cookie, { className: "w-5 h-5", style: { color: themeColor } }) }),
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-gray-900 mb-1", children: "Your Privacy Matters" }),
-          /* @__PURE__ */ jsxs("p", { className: "text-[11px] text-gray-500 leading-relaxed", children: [
-            "We use cookies to improve your experience.",
-            /* @__PURE__ */ jsx("a", { href: "/cookie-policy", className: "underline ml-1 hover:text-gray-900", children: "Read policy" })
-          ] })
-        ] })
-      ] }),
-      /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-2", children: [
-        /* @__PURE__ */ jsx("button", { onClick: acceptAll, className: "w-full py-2.5 rounded-xl text-white text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-90 shadow-sm", style: { backgroundColor: themeColor }, children: "Accept All" }),
-        /* @__PURE__ */ jsxs("div", { className: "flex gap-2", children: [
-          /* @__PURE__ */ jsx("button", { onClick: rejectNonEssential, className: "flex-1 py-2.5 rounded-xl text-gray-600 bg-gray-50 border border-gray-200 text-xs font-bold uppercase tracking-wider hover:bg-gray-100 transition-colors", children: "Essential Only" }),
-          /* @__PURE__ */ jsx("button", { onClick: () => {
-            setShowBanner(false);
-            setShowCustomize(true);
-          }, className: "flex-1 py-2.5 rounded-xl text-gray-600 bg-gray-50 border border-gray-200 text-xs font-bold uppercase tracking-wider hover:bg-gray-100 transition-colors", children: "Customize" })
-        ] })
-      ] })
-    ] });
-  }
-  if (isFloating) {
-    return /* @__PURE__ */ jsx(Fragment, { children: /* @__PURE__ */ jsx(
-      "button",
-      {
-        onClick: () => {
-          setShowBanner(true);
-          setIsFloating(false);
-        },
-        className: `hidden md:flex fixed bottom-6 ${position === "right" ? "right-6" : "left-6"} z-[9999] w-12 h-12 rounded-full shadow-lg items-center justify-center hover:scale-110 transition-transform`,
-        style: { backgroundColor: themeColor },
-        "aria-label": "Cookie Preferences",
-        children: /* @__PURE__ */ jsx(Cookie, { className: "w-5 h-5 text-white" })
-      }
-    ) });
-  }
-  return null;
-}
-function CartDrawer() {
-  const { isOpen, closeCartDrawer } = useCartDrawerStore();
-  const cart = useCartStore();
-  const { settings: sharedSettings } = usePage().props;
-  const drawerEnabled = (sharedSettings?.cart_drawer_enabled ?? "1") !== "0";
-  const showMilestones = (sharedSettings?.cart_drawer_show_milestones ?? "1") !== "0";
-  const showRecommendations = (sharedSettings?.cart_drawer_show_recommendations ?? "1") !== "0";
-  const drawerTitle = sharedSettings?.cart_drawer_title || "Your Bag";
-  const recommendationsTitle = sharedSettings?.cart_drawer_recommendations_title || "Pairs Well With";
-  const [milestones, setMilestones] = useState([]);
-  const [recommendedProducts, setRecommendedProducts] = useState([]);
-  const [nextMilestoneData, setNextMilestoneData] = useState(null);
-  const [loadingRecommendations, setLoadingRecommendations] = useState(false);
-  const [addingProductId, setAddingProductId] = useState(null);
-  const [applyingCoupon, setApplyingCoupon] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState(null);
-  const [selectedColor, setSelectedColor] = useState(null);
-  const [selectedSize, setSelectedSize] = useState(null);
-  const [showSizeChart, setShowSizeChart] = useState(false);
-  const [sizeChartTab, setSizeChartTab] = useState("chart");
-  const [addedSuccess, setAddedSuccess] = useState(false);
-  const subtotal = cart.items.reduce((sum, item) => sum + Number(item.price) * (item.quantity || 1), 0);
-  const totalItemsCount = cart.items.reduce((sum, item) => sum + (item.quantity || 1), 0);
-  const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
-  const mrpTotal = cart.items.reduce((s, i) => s + Math.max(Number(i.mrp) || 0, Number(i.price)) * (i.quantity || 1), 0);
-  const mrpDiscount = mrpTotal > subtotal ? mrpTotal - subtotal : 0;
-  const discount = cart.appliedCoupon?.discountAmount || 0;
-  let shippingLabel = "Calculated at checkout";
-  if (sharedSettings?.shipping_rules?.prepaid) {
-    const p = sharedSettings.shipping_rules.prepaid;
-    if (p.type === "free") shippingLabel = "Free";
-    else if (p.type === "included") shippingLabel = "Included";
-    else if (p.type === "flat" && parseFloat(p.fee) === 0) shippingLabel = "Free";
-  }
-  const isTaxEnabled = sharedSettings?.is_tax_enabled == "1";
-  const taxLabel = sharedSettings?.tax_label || "Tax";
-  const taxInclusive = sharedSettings?.tax_inclusion === "include";
-  const taxBreakdown = {};
-  let trueSubtotal = 0;
-  let taxAmount = 0;
-  cart.items.forEach((item) => {
-    const itemTotal = Number(item.price) * (item.quantity || 1);
-    let itemTax = 0;
-    let trueItemTotal = itemTotal;
-    if (isTaxEnabled) {
-      let taxRate = 0;
-      if (item.tax_class && sharedSettings?.taxes) {
-        const t = sharedSettings.taxes.find((tax) => tax.id === item.tax_class);
-        if (t) taxRate = parseFloat(t.rate);
-      }
-      if (taxRate > 0) {
-        if (taxInclusive) {
-          trueItemTotal = itemTotal / (1 + taxRate / 100);
-          itemTax = itemTotal - trueItemTotal;
-        } else {
-          trueItemTotal = itemTotal;
-          itemTax = itemTotal * (taxRate / 100);
-        }
-        const rateKey = taxRate.toString();
-        taxBreakdown[rateKey] = (taxBreakdown[rateKey] || 0) + itemTax;
-        taxAmount += itemTax;
-      }
-    }
-    trueSubtotal += trueItemTotal;
-  });
-  const estimatedTotal = Math.max(0, (taxInclusive ? subtotal : trueSubtotal + taxAmount) - discount);
-  const handleClose = useCallback(() => {
-    setSelectedProduct(null);
-    setShowSizeChart(false);
-    setAddedSuccess(false);
-    closeCartDrawer();
-  }, [closeCartDrawer]);
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isOpen]);
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape" && isOpen) {
-        if (showSizeChart) {
-          setShowSizeChart(false);
-        } else if (selectedProduct) {
-          setSelectedProduct(null);
-        } else {
-          handleClose();
-        }
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, showSizeChart, selectedProduct, handleClose]);
-  useEffect(() => {
-    if (!showMilestones) return;
-    api.get("/api/coupons/public").then((res) => {
-      const fetchedMilestones = res.data.milestone_coupons || [];
-      setMilestones(fetchedMilestones);
-    }).catch(() => {
-    });
-  }, [showMilestones]);
-  const fetchRecommendations = useCallback(async () => {
-    if (!showRecommendations) return;
-    setLoadingRecommendations(true);
-    try {
-      const productIds = cart.items.map((i) => i.productId).join(",");
-      const res = await api.get("/api/cart/recommendations", {
-        params: {
-          subtotal,
-          cart_product_ids: productIds
-        }
-      });
-      if (res.data?.products) {
-        setRecommendedProducts(res.data.products);
-        setNextMilestoneData(res.data.next_milestone || null);
-      }
-    } catch (e) {
-      console.error("Failed to load cart recommendations", e);
-    } finally {
-      setLoadingRecommendations(false);
-    }
-  }, [showRecommendations, subtotal, cart.items]);
-  useEffect(() => {
-    if (isOpen) {
-      fetchRecommendations();
-    }
-  }, [isOpen, fetchRecommendations]);
-  const handleApplyCoupon = async (code) => {
-    setApplyingCoupon(true);
-    try {
-      const items = cart.items.map((i) => ({
-        product_id: i.productId,
-        price: i.price,
-        original_price: i.mrp || i.price,
-        quantity: i.quantity
-      }));
-      const res = await api.post("/api/coupons/apply", {
-        code,
-        cart: { subtotal, items }
-      });
-      if (res.data.success) {
-        cart.setAppliedCoupon({
-          code: res.data.data.coupon.code,
-          discountAmount: res.data.data.discount_amount
-        });
-      }
-    } catch (e) {
-      console.error("Failed to apply milestone coupon", e);
-    } finally {
-      setApplyingCoupon(false);
-    }
-  };
-  useEffect(() => {
-    if (!isOpen) return;
-    if (cart.items.length === 0) {
-      if (cart.appliedCoupon) {
-        cart.setAppliedCoupon(null);
-      }
-      return;
-    }
-    const sub = cart.items.reduce((s, i) => s + Number(i.price) * (i.quantity || 1), 0);
-    const items = cart.items.map((i) => ({
-      product_id: i.productId,
-      price: i.price,
-      original_price: i.mrp || i.price,
-      quantity: i.quantity || 1
-    }));
-    const eligibleMilestones = (milestones || []).filter((m) => sub >= Number(m.min_cart_value)).sort((a, b) => Number(b.min_cart_value) - Number(a.min_cart_value));
-    const bestMilestone = eligibleMilestones[0];
-    const currentCode = cart.appliedCoupon?.code?.toUpperCase();
-    const isCurrentAMilestone = (milestones || []).some((m) => m.code?.toUpperCase() === currentCode);
-    if (bestMilestone) {
-      if (!cart.appliedCoupon || isCurrentAMilestone) {
-        if (currentCode !== bestMilestone.code.toUpperCase()) {
-          const autoApply = async () => {
-            try {
-              const res = await api.post("/api/coupons/apply", {
-                code: bestMilestone.code,
-                cart: { subtotal: sub, items }
-              });
-              if (res.data.success) {
-                cart.setAppliedCoupon({
-                  code: res.data.data.coupon.code,
-                  discountAmount: res.data.data.discount_amount
-                });
-              }
-            } catch (e) {
-            }
-          };
-          autoApply();
-        } else {
-          const revalidate = async () => {
-            try {
-              const res = await api.post("/api/coupons/apply", {
-                code: bestMilestone.code,
-                cart: { subtotal: sub, items }
-              });
-              if (res.data.success) {
-                if (res.data.data.discount_amount !== cart.appliedCoupon?.discountAmount) {
-                  cart.setAppliedCoupon({
-                    code: res.data.data.coupon.code,
-                    discountAmount: res.data.data.discount_amount
-                  });
-                }
-              } else {
-                cart.setAppliedCoupon(null);
-              }
-            } catch (e) {
-              cart.setAppliedCoupon(null);
-            }
-          };
-          revalidate();
-        }
-      }
-    } else {
-      if (isCurrentAMilestone) {
-        cart.setAppliedCoupon(null);
-      }
-    }
-    if (cart.appliedCoupon && !isCurrentAMilestone) {
-      const revalidateManual = async () => {
-        try {
-          const res = await api.post("/api/coupons/apply", {
-            code: cart.appliedCoupon.code,
-            cart: { subtotal: sub, items }
-          });
-          if (res.data.success) {
-            if (res.data.data.discount_amount !== cart.appliedCoupon.discountAmount) {
-              cart.setAppliedCoupon({
-                code: cart.appliedCoupon.code,
-                discountAmount: res.data.data.discount_amount
-              });
-            }
-          } else {
-            cart.setAppliedCoupon(null);
-          }
-        } catch (e) {
-          cart.setAppliedCoupon(null);
-        }
-      };
-      revalidateManual();
-    }
-  }, [isOpen, subtotal, cart.items, milestones]);
-  const handleQuickAdd = async (product) => {
-    setAddingProductId(product.id);
-    try {
-      const res = await api.get(`/api/products/${product.slug}`);
-      const data = res.data.data || res.data;
-      const hasMultipleVariants = data.variants && data.variants.length > 1;
-      const hasAttributes = data.variants?.some((v) => v.attributes && v.attributes.length > 0);
-      if (hasMultipleVariants || hasAttributes || data.size_chart) {
-        setSelectedProduct(data);
-        setShowSizeChart(false);
-        setAddedSuccess(false);
-        const firstColor = data.variants?.flatMap((v) => v.attributes || []).find((a) => a.name?.toLowerCase() === "color")?.value || null;
-        setSelectedColor(firstColor);
-        const availableSizes = Array.from(new Set(
-          data.variants?.flatMap((v) => v.attributes || []).filter((a) => a.name?.toLowerCase() === "size").map((a) => a.value)
-        ));
-        const initialSize = availableSizes.find((sizeName) => {
-          const match = data.variants.find((v) => {
-            const matchCol = !firstColor || v.attributes?.some((a) => a.name?.toLowerCase() === "color" && a.value === firstColor);
-            const matchSz = v.attributes?.some((a) => a.name?.toLowerCase() === "size" && a.value === sizeName);
-            return matchCol && matchSz;
-          });
-          return match ? match.stock === void 0 || match.stock === null || match.stock > 0 : true;
-        }) || availableSizes[0] || null;
-        setSelectedSize(initialSize);
-      } else {
-        const v = data.variants?.[0];
-        const colorAttr = v?.attributes?.find((a) => a.name?.toLowerCase() === "color");
-        const sizeAttr = v?.attributes?.find((a) => a.name?.toLowerCase() === "size");
-        const colorImg = colorAttr ? data.images?.find((img) => img.color_id?.toString() === colorAttr.id?.toString()) : null;
-        cart.addItem({
-          skuId: v?.id || data.id,
-          skuCode: v?.code || void 0,
-          productId: data.id,
-          name: data.name,
-          slug: data.slug,
-          variant: v?.code || "",
-          price: v?.price || data.price,
-          mrp: v?.mrp || data.mrp,
-          image: colorImg?.url || data.image || data.images?.[0]?.url || "",
-          quantity: 1,
-          colorName: colorAttr?.value || void 0,
-          colorHex: colorAttr?.meta || void 0,
-          sizeName: sizeAttr?.value || void 0,
-          size: sizeAttr?.value || void 0,
-          deliveryDate: data.delivery_timeline?.formatted_date || void 0,
-          exchangeDays: data.is_exchangeable ? data.exchange_days : null,
-          returnDays: data.is_returnable ? data.return_days : null
-        });
-        trackAddToCart(data, 1, v?.code);
-      }
-    } catch (e) {
-      console.error("Failed to prepare product options", e);
-    } finally {
-      setAddingProductId(null);
-    }
-  };
-  const colors = useMemo(() => {
-    if (!selectedProduct?.variants) return [];
-    const map = /* @__PURE__ */ new Map();
-    selectedProduct.variants.forEach((v) => {
-      const c = v.attributes?.find((a) => a.name?.toLowerCase() === "color");
-      if (c && c.value && !map.has(c.value)) {
-        map.set(c.value, { id: c.id, name: c.value, hex: c.meta || void 0 });
-      }
-    });
-    return Array.from(map.values());
-  }, [selectedProduct]);
-  const sizes = useMemo(() => {
-    if (!selectedProduct?.variants) return [];
-    const set = /* @__PURE__ */ new Set();
-    selectedProduct.variants.forEach((v) => {
-      const s = v.attributes?.find((a) => a.name?.toLowerCase() === "size");
-      if (s && s.value) set.add(s.value);
-    });
-    return Array.from(set);
-  }, [selectedProduct]);
-  const currentVariant = useMemo(() => {
-    if (!selectedProduct?.variants?.length) return null;
-    return selectedProduct.variants.find((v) => {
-      const matchColor = !selectedColor || v.attributes?.some((a) => a.name?.toLowerCase() === "color" && a.value === selectedColor);
-      const matchSize = !selectedSize || v.attributes?.some((a) => a.name?.toLowerCase() === "size" && a.value === selectedSize);
-      return matchColor && matchSize;
-    }) || selectedProduct.variants[0];
-  }, [selectedProduct, selectedColor, selectedSize]);
-  const activePreviewImage = useMemo(() => {
-    if (!selectedProduct) return "";
-    if (selectedColor) {
-      const colorObj = colors.find((c) => c.name === selectedColor);
-      if (colorObj) {
-        const img = selectedProduct.images?.find((i) => i.color_id?.toString() === colorObj.id?.toString());
-        if (img?.url) return img.url;
-      }
-    }
-    return selectedProduct.image || selectedProduct.images?.[0]?.url || "";
-  }, [selectedProduct, selectedColor, colors]);
-  const isSizeInStock = (sizeName) => {
-    if (!selectedProduct?.variants?.length) return true;
-    const v = selectedProduct.variants.find((v2) => {
-      const matchColor = !selectedColor || v2.attributes?.some((a) => a.name?.toLowerCase() === "color" && a.value === selectedColor);
-      const matchSize = v2.attributes?.some((a) => a.name?.toLowerCase() === "size" && a.value === sizeName);
-      return matchColor && matchSize;
-    });
-    return v ? v.stock === void 0 || v.stock === null || v.stock > 0 : false;
-  };
-  const sizeChartInfo = useMemo(() => {
-    if (!selectedProduct?.size_chart) return null;
-    let data = selectedProduct.size_chart.measurements;
-    if (typeof data === "string") {
-      try {
-        data = JSON.parse(data);
-      } catch {
-      }
-    }
-    const headers = data?.headers || [];
-    const rows = data?.rows || [];
-    return {
-      name: selectedProduct.size_chart.name || "Size Guide",
-      description: selectedProduct.size_chart.description,
-      headers,
-      rows
-    };
-  }, [selectedProduct]);
-  const handleAddVariantToCart = () => {
-    if (!selectedProduct || !currentVariant) return;
-    const colorObj = colors.find((c) => c.name === selectedColor);
-    const colorImg = colorObj ? selectedProduct.images?.find((img) => img.color_id?.toString() === colorObj.id?.toString()) : null;
-    let variantLabel = "";
-    if (selectedColor && selectedSize) variantLabel = `${selectedColor} - ${selectedSize}`;
-    else if (selectedColor) variantLabel = selectedColor;
-    else if (selectedSize) variantLabel = selectedSize;
-    else if (currentVariant.code) variantLabel = currentVariant.code;
-    cart.addItem({
-      skuId: currentVariant.id,
-      skuCode: currentVariant.code || void 0,
-      productId: selectedProduct.id,
-      name: selectedProduct.name,
-      slug: selectedProduct.slug,
-      variant: variantLabel,
-      price: currentVariant.price || selectedProduct.price,
-      mrp: currentVariant.mrp || selectedProduct.mrp || currentVariant.price,
-      image: colorImg?.url || activePreviewImage || "",
-      quantity: 1,
-      colorName: selectedColor || void 0,
-      colorHex: colorObj?.hex || void 0,
-      sizeName: selectedSize || void 0,
-      size: selectedSize || void 0,
-      deliveryDate: selectedProduct.delivery_timeline?.formatted_date || void 0,
-      exchangeDays: selectedProduct.is_exchangeable ? selectedProduct.exchange_days : null,
-      returnDays: selectedProduct.is_returnable ? selectedProduct.return_days : null
-    });
-    trackAddToCart(selectedProduct, 1, currentVariant.code);
-    setAddedSuccess(true);
-    setTimeout(() => {
-      setSelectedProduct(null);
-      setShowSizeChart(false);
-      setAddedSuccess(false);
-    }, 500);
-  };
-  const handleCheckout = () => {
-    handleClose();
-    router.visit("/checkout");
-  };
-  const handleViewCart = () => {
-    handleClose();
-    router.visit("/cart");
-  };
-  if (!drawerEnabled) return null;
-  return /* @__PURE__ */ jsxs(
-    "div",
-    {
-      className: `fixed inset-0 z-50 transition-visibility duration-300 ${isOpen ? "visible pointer-events-auto" : "invisible pointer-events-none"}`,
-      "aria-modal": "true",
-      role: "dialog",
-      children: [
-        /* @__PURE__ */ jsx(
-          "div",
-          {
-            className: `fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity duration-300 ease-out ${isOpen ? "opacity-100" : "opacity-0"}`,
-            onClick: handleClose
-          }
-        ),
-        /* @__PURE__ */ jsx("div", { className: "fixed inset-y-0 right-0 max-w-full flex pl-6 sm:pl-10", children: /* @__PURE__ */ jsxs(
-          "div",
-          {
-            className: `w-screen max-w-md bg-white shadow-2xl flex flex-col h-full transform transition-transform duration-300 ease-in-out relative overflow-hidden ${isOpen ? "translate-x-0" : "translate-x-full"}`,
-            children: [
-              showSizeChart && /* @__PURE__ */ jsxs("div", { className: "absolute inset-0 z-30 bg-white flex flex-col h-full animate-in fade-in slide-in-from-right-4 duration-200", children: [
-                /* @__PURE__ */ jsxs("div", { className: "p-4 sm:px-6 border-b border-gray-100 flex items-center justify-between bg-white shrink-0", children: [
-                  /* @__PURE__ */ jsxs(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: () => setShowSizeChart(false),
-                      className: "flex items-center gap-1.5 text-xs font-bold text-gray-700 hover:text-black transition-colors",
-                      children: [
-                        /* @__PURE__ */ jsx(ArrowLeft, { size: 16 }),
-                        /* @__PURE__ */ jsx("span", { children: "Back to Options" })
-                      ]
-                    }
-                  ),
-                  /* @__PURE__ */ jsx(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: handleClose,
-                      className: "p-1.5 rounded-full text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition-colors",
-                      children: /* @__PURE__ */ jsx(X, { size: 18 })
-                    }
-                  )
-                ] }),
-                /* @__PURE__ */ jsxs("div", { className: "flex border-b border-gray-100 shrink-0 bg-gray-50/50", children: [
-                  /* @__PURE__ */ jsx(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: () => setSizeChartTab("chart"),
-                      className: `flex-1 py-3 text-xs font-bold transition-colors ${sizeChartTab === "chart" ? "border-b-2 border-black text-black bg-white" : "text-gray-400 hover:text-gray-700"}`,
-                      children: "Size Guide Table"
-                    }
-                  ),
-                  /* @__PURE__ */ jsx(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: () => setSizeChartTab("measure"),
-                      className: `flex-1 py-3 text-xs font-bold transition-colors ${sizeChartTab === "measure" ? "border-b-2 border-black text-black bg-white" : "text-gray-400 hover:text-gray-700"}`,
-                      children: "How to Measure"
-                    }
-                  )
-                ] }),
-                /* @__PURE__ */ jsx("div", { className: "flex-1 overflow-y-auto p-4 sm:p-6 space-y-4", children: sizeChartTab === "chart" ? /* @__PURE__ */ jsxs("div", { className: "space-y-3", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-                    /* @__PURE__ */ jsx("h3", { className: "text-sm font-extrabold text-gray-900", children: sizeChartInfo?.name || "Size Guide" }),
-                    /* @__PURE__ */ jsx("span", { className: "text-[10px] font-bold text-gray-400 uppercase tracking-wider", children: "All units in Inches" })
-                  ] }),
-                  sizeChartInfo && sizeChartInfo.rows.length > 0 ? /* @__PURE__ */ jsx("div", { className: "overflow-x-auto rounded-xl border border-gray-200 shadow-2xs", children: /* @__PURE__ */ jsxs("table", { className: "w-full text-xs text-center border-collapse", children: [
-                    /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { className: "bg-gray-100/80 text-gray-700 font-bold uppercase text-[10px] tracking-wider", children: [
-                      /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3 text-left", children: "Size" }),
-                      sizeChartInfo.headers.map((h) => /* @__PURE__ */ jsx("th", { className: "py-2.5 px-3", children: h }, h))
-                    ] }) }),
-                    /* @__PURE__ */ jsx("tbody", { className: "divide-y divide-gray-100 bg-white", children: sizeChartInfo.rows.map((row) => {
-                      const rowCode = row.size_code || row.size_name || "";
-                      const isSelected = selectedSize?.toUpperCase() === rowCode.toUpperCase();
-                      return /* @__PURE__ */ jsxs(
-                        "tr",
-                        {
-                          onClick: () => {
-                            setSelectedSize(rowCode);
-                            setShowSizeChart(false);
-                          },
-                          className: `cursor-pointer transition-colors ${isSelected ? "bg-black text-white font-bold" : "hover:bg-gray-50 text-gray-800"}`,
-                          children: [
-                            /* @__PURE__ */ jsx("td", { className: "py-3 px-3 text-left font-bold whitespace-nowrap", children: /* @__PURE__ */ jsxs("span", { className: "flex items-center gap-1.5", children: [
-                              /* @__PURE__ */ jsx(
-                                "span",
-                                {
-                                  className: `w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${isSelected ? "border-white bg-white" : "border-gray-300"}`,
-                                  children: isSelected && /* @__PURE__ */ jsx("span", { className: "w-1.5 h-1.5 rounded-full bg-black" })
-                                }
-                              ),
-                              row.size_name || rowCode
-                            ] }) }),
-                            sizeChartInfo.headers.map((h) => /* @__PURE__ */ jsx("td", { className: "py-3 px-3", children: row.measurements?.[h] ?? row[h] ?? "-" }, h))
-                          ]
-                        },
-                        rowCode
-                      );
-                    }) })
-                  ] }) }) : /* @__PURE__ */ jsx("div", { className: "py-8 text-center text-xs text-gray-400 italic", children: "Standard regular fit. Order your standard size for optimal fit." }),
-                  /* @__PURE__ */ jsx("p", { className: "text-[11px] text-gray-500 italic", children: "💡 Tap any row above to quickly select that size and return." })
-                ] }) : /* @__PURE__ */ jsxs("div", { className: "space-y-4 text-xs text-gray-600 leading-relaxed", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "p-3 bg-gray-50 rounded-xl space-y-2 border border-gray-200", children: [
-                    /* @__PURE__ */ jsx("h4", { className: "font-bold text-gray-900 text-xs", children: "1. Chest / Bust" }),
-                    /* @__PURE__ */ jsx("p", { className: "text-[11px]", children: "Measure around the fullest part of your chest, keeping the tape horizontal under your arms." })
-                  ] }),
-                  /* @__PURE__ */ jsxs("div", { className: "p-3 bg-gray-50 rounded-xl space-y-2 border border-gray-200", children: [
-                    /* @__PURE__ */ jsx("h4", { className: "font-bold text-gray-900 text-xs", children: "2. Length" }),
-                    /* @__PURE__ */ jsx("p", { className: "text-[11px]", children: "Measure from the highest point of the shoulder down to the bottom hem of the garment." })
-                  ] }),
-                  /* @__PURE__ */ jsxs("div", { className: "p-3 bg-gray-50 rounded-xl space-y-2 border border-gray-200", children: [
-                    /* @__PURE__ */ jsx("h4", { className: "font-bold text-gray-900 text-xs", children: "3. Shoulders" }),
-                    /* @__PURE__ */ jsx("p", { className: "text-[11px]", children: "Measure horizontally across the back from one shoulder edge point to the other." })
-                  ] })
-                ] }) }),
-                /* @__PURE__ */ jsx("div", { className: "p-4 sm:px-6 border-t border-gray-100 bg-white shrink-0", children: /* @__PURE__ */ jsx(
-                  "button",
-                  {
-                    type: "button",
-                    onClick: () => setShowSizeChart(false),
-                    className: "w-full py-3 bg-black text-white text-xs font-bold rounded-xl shadow-md hover:bg-gray-800 transition-colors",
-                    children: "Done & Return to Product"
-                  }
-                ) })
-              ] }),
-              selectedProduct && /* @__PURE__ */ jsxs("div", { className: "absolute inset-0 z-20 bg-white flex flex-col h-full animate-in fade-in slide-in-from-bottom-3 duration-200", children: [
-                /* @__PURE__ */ jsxs("div", { className: "p-4 sm:px-6 border-b border-gray-100 flex items-center justify-between bg-white shrink-0", children: [
-                  /* @__PURE__ */ jsxs(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: () => setSelectedProduct(null),
-                      className: "flex items-center gap-1.5 text-xs font-bold text-gray-700 hover:text-black transition-colors",
-                      children: [
-                        /* @__PURE__ */ jsx(ArrowLeft, { size: 16 }),
-                        /* @__PURE__ */ jsx("span", { children: "Back to Bag" })
-                      ]
-                    }
-                  ),
-                  /* @__PURE__ */ jsx(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: handleClose,
-                      className: "p-1.5 rounded-full text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition-colors",
-                      children: /* @__PURE__ */ jsx(X, { size: 18 })
-                    }
-                  )
-                ] }),
-                /* @__PURE__ */ jsxs("div", { className: "flex-1 overflow-y-auto p-4 sm:p-6 space-y-6", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex gap-4 p-3.5 bg-gray-50 rounded-2xl border border-gray-100", children: [
-                    /* @__PURE__ */ jsx("div", { className: "w-18 h-22 bg-white rounded-xl overflow-hidden shrink-0 border border-gray-200", children: activePreviewImage ? /* @__PURE__ */ jsx(
-                      "img",
-                      {
-                        src: activePreviewImage,
-                        alt: selectedProduct.name,
-                        className: "w-full h-full object-cover"
-                      }
-                    ) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-xs text-gray-300 font-bold", children: "DOPE" }) }),
-                    /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0 flex flex-col justify-center", children: [
-                      /* @__PURE__ */ jsx("h3", { className: "text-sm font-extrabold text-gray-900 leading-snug line-clamp-2", children: selectedProduct.name }),
-                      /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-2 mt-1.5", children: [
-                        /* @__PURE__ */ jsx("span", { className: "text-base font-extrabold text-gray-900", children: formatPrice(currentVariant?.price || selectedProduct.price) }),
-                        (currentVariant?.mrp || selectedProduct.mrp) && (currentVariant?.mrp || selectedProduct.mrp) > (currentVariant?.price || selectedProduct.price) ? /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-400 line-through", children: formatPrice(currentVariant?.mrp || selectedProduct.mrp) }) : null
-                      ] }),
-                      selectedProduct.delivery_timeline?.formatted_date && /* @__PURE__ */ jsxs("p", { className: "text-[10px] text-emerald-700 font-medium mt-1", children: [
-                        "🚚 Delivery by ",
-                        selectedProduct.delivery_timeline.formatted_date
-                      ] })
-                    ] })
-                  ] }),
-                  colors.length > 0 && /* @__PURE__ */ jsxs("div", { className: "space-y-2.5", children: [
-                    /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between text-xs", children: /* @__PURE__ */ jsxs("span", { className: "font-bold text-gray-900", children: [
-                      "Color: ",
-                      /* @__PURE__ */ jsx("span", { className: "font-normal text-gray-600", children: selectedColor || "Choose" })
-                    ] }) }),
-                    /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-2.5", children: colors.map((c) => {
-                      const isSelected = selectedColor === c.name;
-                      return /* @__PURE__ */ jsxs(
-                        "button",
-                        {
-                          type: "button",
-                          onClick: () => setSelectedColor(c.name),
-                          className: `flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all ${isSelected ? "border-black bg-black text-white shadow-xs" : "border-gray-200 bg-white text-gray-700 hover:border-gray-400"}`,
-                          children: [
-                            /* @__PURE__ */ jsx(
-                              "span",
-                              {
-                                className: `w-3.5 h-3.5 rounded-full border shadow-2xs ${isSelected ? "border-white" : "border-gray-300"}`,
-                                style: { backgroundColor: c.hex || "#000" }
-                              }
-                            ),
-                            /* @__PURE__ */ jsx("span", { children: c.name })
-                          ]
-                        },
-                        c.name
-                      );
-                    }) })
-                  ] }),
-                  sizes.length > 0 && /* @__PURE__ */ jsxs("div", { className: "space-y-2.5", children: [
-                    /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between text-xs", children: [
-                      /* @__PURE__ */ jsxs("span", { className: "font-bold text-gray-900", children: [
-                        "Size: ",
-                        /* @__PURE__ */ jsx("span", { className: "font-normal text-gray-600", children: selectedSize || "Select a size" })
-                      ] }),
-                      selectedProduct.size_chart && /* @__PURE__ */ jsxs(
-                        "button",
-                        {
-                          type: "button",
-                          onClick: () => setShowSizeChart(true),
-                          className: "inline-flex items-center gap-1.5 text-xs font-bold text-gray-900 hover:text-black underline underline-offset-2 transition-colors py-0.5 px-1 rounded hover:bg-gray-100",
-                          children: [
-                            /* @__PURE__ */ jsx(Ruler, { size: 13, className: "text-gray-500" }),
-                            /* @__PURE__ */ jsx("span", { children: "Size Chart" })
-                          ]
-                        }
-                      )
-                    ] }),
-                    /* @__PURE__ */ jsx("div", { className: "grid grid-cols-4 sm:grid-cols-5 gap-2", children: sizes.map((s) => {
-                      const isSelected = selectedSize === s;
-                      const inStock = isSizeInStock(s);
-                      return /* @__PURE__ */ jsx(
-                        "button",
-                        {
-                          type: "button",
-                          disabled: !inStock,
-                          onClick: () => setSelectedSize(s),
-                          className: `py-2.5 px-3 rounded-xl text-xs font-bold transition-all border text-center ${isSelected ? "border-black bg-black text-white shadow-xs" : inStock ? "border-gray-200 bg-white text-gray-900 hover:border-black" : "border-gray-100 bg-gray-50 text-gray-300 line-through cursor-not-allowed"}`,
-                          children: s
-                        },
-                        s
-                      );
-                    }) }),
-                    currentVariant && currentVariant.stock !== void 0 && currentVariant.stock > 0 && currentVariant.stock <= 5 && /* @__PURE__ */ jsxs("p", { className: "text-[11px] font-bold text-amber-600", children: [
-                      "⚡ Only ",
-                      currentVariant.stock,
-                      " left in stock - order soon!"
-                    ] })
-                  ] })
-                ] }),
-                /* @__PURE__ */ jsx("div", { className: "p-4 sm:px-6 border-t border-gray-100 bg-white shrink-0 shadow-[0_-4px_16px_rgba(0,0,0,0.04)]", children: /* @__PURE__ */ jsx(
-                  "button",
-                  {
-                    type: "button",
-                    onClick: handleAddVariantToCart,
-                    disabled: addedSuccess || sizes.length > 0 && !selectedSize,
-                    className: `w-full py-3.5 px-4 text-xs font-black uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center justify-center gap-2 ${addedSuccess ? "bg-emerald-600 text-white" : sizes.length > 0 && !selectedSize ? "bg-gray-200 text-gray-400 cursor-not-allowed" : "bg-black text-white hover:bg-gray-900 active:scale-[0.99]"}`,
-                    children: addedSuccess ? /* @__PURE__ */ jsxs(Fragment, { children: [
-                      /* @__PURE__ */ jsx(Check, { size: 16, strokeWidth: 3 }),
-                      /* @__PURE__ */ jsx("span", { children: "Added to Bag!" })
-                    ] }) : sizes.length > 0 && !selectedSize ? /* @__PURE__ */ jsx("span", { children: "Please Select a Size" }) : /* @__PURE__ */ jsxs(Fragment, { children: [
-                      /* @__PURE__ */ jsx("span", { children: "+ Add to Bag" }),
-                      /* @__PURE__ */ jsx("span", { children: "•" }),
-                      /* @__PURE__ */ jsx("span", { children: formatPrice(currentVariant?.price || selectedProduct.price) })
-                    ] })
-                  }
-                ) })
-              ] }),
-              /* @__PURE__ */ jsxs("div", { className: "flex flex-col h-full", children: [
-                /* @__PURE__ */ jsxs("div", { className: "p-4 sm:px-6 border-b border-gray-100 flex items-center justify-between bg-white z-10 shrink-0", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2.5", children: [
-                    /* @__PURE__ */ jsx("div", { className: "w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-900", children: /* @__PURE__ */ jsx(ShoppingBag, { size: 17, strokeWidth: 2.2 }) }),
-                    /* @__PURE__ */ jsxs("div", { children: [
-                      /* @__PURE__ */ jsx("h2", { className: "text-base font-extrabold text-gray-900 tracking-tight leading-none", children: drawerTitle }),
-                      /* @__PURE__ */ jsxs("span", { className: "text-xs text-gray-400 font-medium", children: [
-                        totalItemsCount,
-                        " ",
-                        totalItemsCount === 1 ? "item" : "items"
-                      ] })
-                    ] })
-                  ] }),
-                  /* @__PURE__ */ jsx(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: handleClose,
-                      className: "p-2 rounded-full text-gray-400 hover:text-gray-900 hover:bg-gray-100 transition-colors",
-                      "aria-label": "Close cart",
-                      children: /* @__PURE__ */ jsx(X, { size: 19 })
-                    }
-                  )
-                ] }),
-                /* @__PURE__ */ jsxs("div", { className: "flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5 divide-y divide-gray-100", children: [
-                  showMilestones && milestones.length > 0 && /* @__PURE__ */ jsx("div", { className: "pt-1 first:pt-0", children: /* @__PURE__ */ jsx(
-                    MilestoneTimeline,
-                    {
-                      subtotal,
-                      milestones,
-                      appliedCoupon: cart.appliedCoupon,
-                      onApply: handleApplyCoupon,
-                      applying: applyingCoupon,
-                      showContinueShoppingLink: false
-                    }
-                  ) }),
-                  /* @__PURE__ */ jsx("div", { className: "pt-4 first:pt-0", children: cart.items.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "py-12 text-center space-y-4", children: [
-                    /* @__PURE__ */ jsx("div", { className: "w-16 h-16 mx-auto rounded-full bg-gray-50 flex items-center justify-center text-gray-300", children: /* @__PURE__ */ jsx(ShoppingBag, { size: 28 }) }),
-                    /* @__PURE__ */ jsxs("div", { className: "space-y-1", children: [
-                      /* @__PURE__ */ jsx("p", { className: "text-sm font-bold text-gray-900", children: "Your bag is empty" }),
-                      /* @__PURE__ */ jsx("p", { className: "text-xs text-gray-400", children: "Add products to your bag to enjoy exclusive discounts." })
-                    ] }),
-                    /* @__PURE__ */ jsx(
-                      "button",
-                      {
-                        type: "button",
-                        onClick: handleClose,
-                        className: "inline-flex items-center px-4 py-2 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 transition-colors shadow-xs",
-                        children: "Continue Shopping"
-                      }
-                    )
-                  ] }) : /* @__PURE__ */ jsx("div", { className: "space-y-3", children: cart.items.map((item) => /* @__PURE__ */ jsxs(
-                    "div",
-                    {
-                      className: "flex gap-3.5 p-3 rounded-2xl border border-gray-100 bg-white hover:border-gray-200 transition-colors group",
-                      children: [
-                        /* @__PURE__ */ jsx(
-                          Link,
-                          {
-                            href: `/product/${item.slug}`,
-                            onClick: handleClose,
-                            className: "w-16 h-20 bg-gray-50 rounded-xl overflow-hidden shrink-0 border border-gray-100 relative block",
-                            children: item.image ? /* @__PURE__ */ jsx(
-                              "img",
-                              {
-                                src: item.image,
-                                alt: item.name,
-                                className: "w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              }
-                            ) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-gray-300 text-xs font-bold", children: "DOPE" })
-                          }
-                        ),
-                        /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0 flex flex-col justify-between", children: [
-                          /* @__PURE__ */ jsxs("div", { children: [
-                            /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start gap-2", children: [
-                              /* @__PURE__ */ jsx(
-                                Link,
-                                {
-                                  href: `/product/${item.slug}`,
-                                  onClick: handleClose,
-                                  className: "text-xs font-bold text-gray-900 hover:text-gray-600 transition-colors line-clamp-2 leading-snug",
-                                  children: item.name
-                                }
-                              ),
-                              /* @__PURE__ */ jsx(
-                                "button",
-                                {
-                                  type: "button",
-                                  onClick: () => cart.removeItem(item.skuId),
-                                  className: "text-gray-300 hover:text-red-500 transition-colors p-0.5 shrink-0",
-                                  title: "Remove item",
-                                  children: /* @__PURE__ */ jsx(Trash2, { size: 14 })
-                                }
-                              )
-                            ] }),
-                            /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 mt-1 flex-wrap", children: [
-                              item.colorName && /* @__PURE__ */ jsxs("span", { className: "inline-flex items-center gap-1 text-[10px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md", children: [
-                                /* @__PURE__ */ jsx(
-                                  "span",
-                                  {
-                                    className: "w-2 h-2 rounded-full border border-white shadow-xs",
-                                    style: { backgroundColor: item.colorHex || "#000" }
-                                  }
-                                ),
-                                item.colorName
-                              ] }),
-                              item.sizeName && /* @__PURE__ */ jsxs("span", { className: "text-[10px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md", children: [
-                                "Size ",
-                                item.sizeName
-                              ] })
-                            ] })
-                          ] }),
-                          /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between mt-2 pt-1 border-t border-gray-50", children: [
-                            /* @__PURE__ */ jsxs("div", { className: "flex items-center border border-gray-200 rounded-lg bg-gray-50/60 overflow-hidden", children: [
-                              /* @__PURE__ */ jsx(
-                                "button",
-                                {
-                                  type: "button",
-                                  onClick: () => cart.updateQuantity(item.skuId, Math.max(1, item.quantity - 1)),
-                                  className: "px-2 py-1 text-gray-500 hover:bg-gray-200 transition-colors",
-                                  disabled: item.quantity <= 1,
-                                  children: /* @__PURE__ */ jsx(Minus, { size: 11, strokeWidth: 2.5 })
-                                }
-                              ),
-                              /* @__PURE__ */ jsx("span", { className: "text-xs font-extrabold text-gray-900 w-6 text-center select-none", children: item.quantity }),
-                              /* @__PURE__ */ jsx(
-                                "button",
-                                {
-                                  type: "button",
-                                  onClick: () => cart.updateQuantity(item.skuId, item.quantity + 1),
-                                  className: "px-2 py-1 text-gray-500 hover:bg-gray-200 transition-colors",
-                                  children: /* @__PURE__ */ jsx(Plus, { size: 11, strokeWidth: 2.5 })
-                                }
-                              )
-                            ] }),
-                            /* @__PURE__ */ jsxs("div", { className: "text-right", children: [
-                              /* @__PURE__ */ jsx("span", { className: "text-xs font-extrabold text-gray-900", children: formatPrice(item.price * item.quantity) }),
-                              item.mrp && item.mrp > item.price ? /* @__PURE__ */ jsx("div", { className: "text-[10px] text-gray-400 line-through", children: formatPrice(item.mrp * item.quantity) }) : null
-                            ] })
-                          ] })
-                        ] })
-                      ]
-                    },
-                    item.skuId
-                  )) }) }),
-                  showRecommendations && recommendedProducts.length > 0 && /* @__PURE__ */ jsxs("div", { className: "pt-4 first:pt-0 space-y-3", children: [
-                    /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-                      /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5", children: [
-                        /* @__PURE__ */ jsx(Sparkles, { size: 14, className: "text-amber-500 shrink-0" }),
-                        /* @__PURE__ */ jsx("h3", { className: "text-xs font-bold text-gray-900 uppercase tracking-wider", children: recommendationsTitle })
-                      ] }),
-                      nextMilestoneData && nextMilestoneData.gap > 0 && /* @__PURE__ */ jsxs("span", { className: "text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100", children: [
-                        "Add ",
-                        formatPrice(nextMilestoneData.gap),
-                        " for tier unlock!"
-                      ] })
-                    ] }),
-                    /* @__PURE__ */ jsx("div", { className: "space-y-2.5", children: recommendedProducts.map((p) => {
-                      const isAdding = addingProductId === p.id;
-                      return /* @__PURE__ */ jsxs(
-                        "div",
-                        {
-                          className: "flex items-center justify-between gap-3 p-2.5 rounded-xl border border-gray-200 bg-gray-50/50 hover:bg-white hover:border-gray-300 transition-all shadow-2xs group",
-                          children: [
-                            /* @__PURE__ */ jsx(
-                              "div",
-                              {
-                                onClick: () => handleQuickAdd(p),
-                                className: "w-12 h-14 bg-white rounded-lg overflow-hidden shrink-0 border border-gray-100 relative cursor-pointer",
-                                children: p.image ? /* @__PURE__ */ jsx(
-                                  "img",
-                                  {
-                                    src: p.image,
-                                    alt: p.name,
-                                    className: "w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                  }
-                                ) : /* @__PURE__ */ jsx("div", { className: "w-full h-full flex items-center justify-center text-[9px] text-gray-300 font-bold", children: "DOPE" })
-                              }
-                            ),
-                            /* @__PURE__ */ jsxs(
-                              "div",
-                              {
-                                onClick: () => handleQuickAdd(p),
-                                className: "flex-1 min-w-0 cursor-pointer",
-                                children: [
-                                  /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-900 hover:text-gray-600 transition-colors line-clamp-1 block truncate leading-tight", children: p.name }),
-                                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 mt-0.5", children: [
-                                    /* @__PURE__ */ jsx("span", { className: "text-xs font-extrabold text-gray-900", children: formatPrice(p.price) }),
-                                    p.mrp && p.mrp > p.price ? /* @__PURE__ */ jsx("span", { className: "text-[10px] text-gray-400 line-through", children: formatPrice(p.mrp) }) : null
-                                  ] })
-                                ]
-                              }
-                            ),
-                            /* @__PURE__ */ jsx(
-                              "button",
-                              {
-                                type: "button",
-                                onClick: () => handleQuickAdd(p),
-                                disabled: isAdding,
-                                className: "inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-extrabold text-white bg-black hover:bg-gray-800 active:scale-95 transition-all shadow-xs shrink-0 disabled:opacity-50",
-                                children: isAdding ? /* @__PURE__ */ jsx(Loader2, { size: 12, className: "animate-spin" }) : /* @__PURE__ */ jsxs(Fragment, { children: [
-                                  /* @__PURE__ */ jsx(Plus, { size: 12, strokeWidth: 3 }),
-                                  /* @__PURE__ */ jsx("span", { children: "Add" })
-                                ] })
-                              }
-                            )
-                          ]
-                        },
-                        p.id
-                      );
-                    }) })
-                  ] })
-                ] }),
-                cart.items.length > 0 && /* @__PURE__ */ jsxs("div", { className: "p-4 sm:px-6 border-t border-gray-100 bg-white space-y-3 shrink-0 shadow-[0_-4px_16px_rgba(0,0,0,0.04)]", children: [
-                  /* @__PURE__ */ jsxs(
-                    "div",
-                    {
-                      onClick: () => setIsBreakdownOpen(!isBreakdownOpen),
-                      className: "border border-gray-100 rounded-xl bg-gray-50/70 p-3 space-y-2 cursor-pointer hover:bg-gray-100/70 transition-colors select-none",
-                      role: "button",
-                      tabIndex: 0,
-                      "aria-expanded": isBreakdownOpen,
-                      onKeyDown: (e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setIsBreakdownOpen(!isBreakdownOpen);
-                        }
-                      },
-                      children: [
-                        /* @__PURE__ */ jsxs(
-                          "div",
-                          {
-                            className: "w-full flex items-center justify-between text-left group cursor-pointer",
-                            children: [
-                              /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 cursor-pointer", children: [
-                                /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-800 group-hover:text-black transition-colors cursor-pointer", children: "Estimate" }),
-                                /* @__PURE__ */ jsx(
-                                  ChevronDown,
-                                  {
-                                    size: 14,
-                                    className: `text-gray-500 transition-transform duration-200 transform ${isBreakdownOpen ? "rotate-180 text-black" : ""}`
-                                  }
-                                ),
-                                mrpDiscount > 0 && !isBreakdownOpen && /* @__PURE__ */ jsxs("span", { className: "text-[10px] font-extrabold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.5 rounded ml-1", children: [
-                                  "Save ",
-                                  formatPrice(mrpDiscount + discount)
-                                ] })
-                              ] }),
-                              /* @__PURE__ */ jsx("span", { className: "text-sm font-black text-gray-900 tracking-tight cursor-pointer", children: formatPrice(estimatedTotal) })
-                            ]
-                          }
-                        ),
-                        isBreakdownOpen && /* @__PURE__ */ jsxs(
-                          "div",
-                          {
-                            onClick: (e) => e.stopPropagation(),
-                            className: "pt-2 border-t border-gray-200/60 space-y-2 text-xs animate-in fade-in slide-in-from-top-1 duration-150 cursor-default",
-                            children: [
-                              /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500", children: [
-                                /* @__PURE__ */ jsx("span", { children: "MRP Total" }),
-                                /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-800", children: formatPrice(mrpTotal) })
-                              ] }),
-                              mrpDiscount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-emerald-600 font-medium", children: [
-                                /* @__PURE__ */ jsx("span", { children: "Discount on MRP" }),
-                                /* @__PURE__ */ jsxs("span", { children: [
-                                  "−",
-                                  formatPrice(mrpDiscount)
-                                ] })
-                              ] }),
-                              /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600 font-medium", children: [
-                                /* @__PURE__ */ jsx("span", { children: "Cart Subtotal" }),
-                                /* @__PURE__ */ jsx("span", { children: formatPrice(subtotal) })
-                              ] }),
-                              cart.appliedCoupon && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center text-emerald-600 font-medium", children: [
-                                /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5", children: [
-                                  /* @__PURE__ */ jsxs("span", { children: [
-                                    "Coupon (",
-                                    cart.appliedCoupon.code,
-                                    ")"
-                                  ] }),
-                                  /* @__PURE__ */ jsx(
-                                    "button",
-                                    {
-                                      type: "button",
-                                      onClick: (e) => {
-                                        e.stopPropagation();
-                                        cart.setAppliedCoupon(null);
-                                      },
-                                      className: "text-gray-400 hover:text-red-500 p-0.5 rounded transition-colors cursor-pointer",
-                                      title: "Remove coupon",
-                                      children: /* @__PURE__ */ jsx(X, { size: 12 })
-                                    }
-                                  )
-                                ] }),
-                                /* @__PURE__ */ jsxs("span", { children: [
-                                  "−",
-                                  formatPrice(discount)
-                                ] })
-                              ] }),
-                              /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500", children: [
-                                /* @__PURE__ */ jsx("span", { children: "Shipping" }),
-                                /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-700", children: shippingLabel })
-                              ] }),
-                              isTaxEnabled && sharedSettings?.show_tax_in_cart_checkout !== "0" && /* @__PURE__ */ jsx(Fragment, { children: Object.entries(taxBreakdown).map(([rate, amount]) => /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-400 text-[11px]", children: [
-                                /* @__PURE__ */ jsxs("span", { children: [
-                                  taxLabel,
-                                  " @ ",
-                                  rate,
-                                  "% ",
-                                  taxInclusive ? "(Included)" : "(Excluded)"
-                                ] }),
-                                /* @__PURE__ */ jsx("span", { children: formatPrice(amount) })
-                              ] }, rate)) }),
-                              /* @__PURE__ */ jsx("div", { className: "h-px bg-gray-200/80 my-1" }),
-                              /* @__PURE__ */ jsxs("div", { className: "flex justify-between font-bold text-gray-900 text-xs pt-0.5", children: [
-                                /* @__PURE__ */ jsx("span", { children: "Estimated Total" }),
-                                /* @__PURE__ */ jsx("span", { className: "font-black text-sm", children: formatPrice(estimatedTotal) })
-                              ] })
-                            ]
-                          }
-                        )
-                      ]
-                    }
-                  ),
-                  /* @__PURE__ */ jsxs(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: handleCheckout,
-                      className: "w-full py-3.5 px-4 bg-black text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md hover:bg-gray-900 active:scale-[0.99] transition-all flex items-center justify-center gap-2 group cursor-pointer",
-                      children: [
-                        /* @__PURE__ */ jsx("span", { children: "Proceed to Checkout" }),
-                        /* @__PURE__ */ jsx(ArrowRight, { size: 15, className: "group-hover:translate-x-1 transition-transform" })
-                      ]
-                    }
-                  ),
-                  /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between pt-1", children: [
-                    /* @__PURE__ */ jsx(
-                      "button",
-                      {
-                        type: "button",
-                        onClick: handleViewCart,
-                        className: "text-xs font-bold text-gray-500 hover:text-black underline underline-offset-4 transition-colors cursor-pointer",
-                        children: "View Full Cart Details"
-                      }
-                    ),
-                    /* @__PURE__ */ jsx("span", { className: "text-[10px] text-gray-400 font-medium", children: "🔒 Secure Checkout" })
-                  ] })
-                ] })
-              ] })
-            ]
-          }
-        ) })
-      ]
-    }
-  );
-}
+const safeLazy = (loader) => lazy(() => loader().catch(() => ({ default: (() => null) })));
+const Footer = safeLazy(() => import("./assets/Footer-DZg55pWL.js"));
+const CookieConsent = safeLazy(() => import("./assets/CookieConsent-CR8umHqB.js"));
+const AuthModal = safeLazy(() => import("./assets/AuthModal-tDoaeaBE.js"));
+const QuickViewModal = safeLazy(() => import("./assets/QuickViewModal-CkHQddX3.js"));
+const CartDrawer = safeLazy(() => import("./assets/CartDrawer-DV0t6nWO.js").then((m) => ({ default: m.CartDrawer })));
 const SettingsContext = React.createContext({});
 function Layout({ children }) {
   const { settings } = usePage().props;
@@ -15567,60 +18156,49 @@ function Layout({ children }) {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, []);
-  const primary = settings?.primary_color || "#000000";
-  const secondary = settings?.secondary_color || "#ffffff";
-  const accent = settings?.accent_color || "#3b82f6";
-  const headingFont = settings?.heading_font || "Inter";
-  const bodyFont = settings?.body_font || "Inter";
-  useEffect(() => {
-    const fontFamilies = [.../* @__PURE__ */ new Set([headingFont, bodyFont])].map((f) => `family=${f.replace(/ /g, "+")}:wght@400;500;600;700;800`).join("&");
-    const googleFontsUrl = `https://fonts.googleapis.com/css2?${fontFamilies}&display=swap`;
-    const link = document.createElement("link");
-    link.href = googleFontsUrl;
-    link.rel = "stylesheet";
-    document.head.appendChild(link);
-    return () => {
-      document.head.removeChild(link);
-    };
-  }, [headingFont, bodyFont]);
-  return /* @__PURE__ */ jsxs(SettingsContext.Provider, { value: settings, children: [
-    /* @__PURE__ */ jsx(Head, { children: /* @__PURE__ */ jsx("script", { src: "https://checkout.razorpay.com/v1/checkout.js" }) }),
-    /* @__PURE__ */ jsxs(
-      "div",
-      {
-        className: "min-h-screen antialiased flex flex-col",
-        style: {
-          "--primary": primary,
-          "--secondary": secondary,
-          "--accent": accent,
-          "--font-heading": `"${headingFont}", sans-serif`,
-          "--font-body": `"${bodyFont}", sans-serif`,
-          background: secondary,
-          color: primary
-        },
-        children: [
-          /* @__PURE__ */ jsx(Navbar, { settings }),
-          /* @__PURE__ */ jsx("main", { className: "flex-grow pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0", children }),
+  const primary = (settings == null ? void 0 : settings.primary_color) || "#000000";
+  const secondary = (settings == null ? void 0 : settings.secondary_color) || "#ffffff";
+  const accent = (settings == null ? void 0 : settings.accent_color) || "#3b82f6";
+  const headingFont = (settings == null ? void 0 : settings.heading_font) || "Inter";
+  const bodyFont = (settings == null ? void 0 : settings.body_font) || "Inter";
+  return /* @__PURE__ */ jsx(SettingsContext.Provider, { value: settings, children: /* @__PURE__ */ jsxs(
+    "div",
+    {
+      className: "min-h-screen antialiased flex flex-col",
+      style: {
+        "--primary": primary,
+        "--secondary": secondary,
+        "--accent": accent,
+        "--font-heading": `"${headingFont}", sans-serif`,
+        "--font-body": `"${bodyFont}", sans-serif`,
+        background: secondary,
+        color: primary
+      },
+      children: [
+        /* @__PURE__ */ jsx(Navbar, { settings }),
+        /* @__PURE__ */ jsx(Suspense, { fallback: null, children: /* @__PURE__ */ jsx(CookieConsent, {}) }),
+        /* @__PURE__ */ jsx("main", { className: `flex-grow ${((settings == null ? void 0 : settings.mobile_nav_position) || "bottom") !== "top" ? "pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`, children }),
+        /* @__PURE__ */ jsxs(Suspense, { fallback: null, children: [
           /* @__PURE__ */ jsx(Footer, {}),
           /* @__PURE__ */ jsx(AuthModal, {}),
           /* @__PURE__ */ jsx(QuickViewModal, {}),
-          /* @__PURE__ */ jsx(CartDrawer, {}),
-          /* @__PURE__ */ jsx(CookieConsent, {})
-        ]
-      }
-    )
-  ] });
+          /* @__PURE__ */ jsx(CartDrawer, {})
+        ] })
+      ]
+    }
+  ) });
 }
 createServer(
   (page) => createInertiaApp({
     page,
     render: renderToString,
     title: (title) => {
-      const appName = page.props?.settings?.store_name || "Vyora";
+      var _a, _b;
+      const appName = ((_b = (_a = page.props) == null ? void 0 : _a.settings) == null ? void 0 : _b.store_name) || "Vyora";
       return title ? title.includes(appName) ? title : `${title} - ${appName}` : appName;
     },
     resolve: (name) => {
-      const pages = /* @__PURE__ */ Object.assign({ "./Pages/Account/Index.tsx": __vite_glob_0_0, "./Pages/Account/OrderDetails.tsx": __vite_glob_0_1, "./Pages/Account/Orders.tsx": __vite_glob_0_2, "./Pages/Auth/Consent.tsx": __vite_glob_0_3, "./Pages/Auth/Login.tsx": __vite_glob_0_4, "./Pages/Auth/Register.tsx": __vite_glob_0_5, "./Pages/Auth/ResetPassword.tsx": __vite_glob_0_6, "./Pages/Cart.tsx": __vite_glob_0_7, "./Pages/Category/Show.tsx": __vite_glob_0_8, "./Pages/Checkout.tsx": __vite_glob_0_9, "./Pages/Checkout/ThankYou.tsx": __vite_glob_0_10, "./Pages/CmsPage.tsx": __vite_glob_0_11, "./Pages/Collection/Show.tsx": __vite_glob_0_12, "./Pages/GiftCards/Index.tsx": __vite_glob_0_13, "./Pages/GiftCards/MyCards.tsx": __vite_glob_0_14, "./Pages/GiftCards/Share.tsx": __vite_glob_0_15, "./Pages/Home.tsx": __vite_glob_0_16, "./Pages/LegalPage.tsx": __vite_glob_0_17, "./Pages/Pos/Dashboard.tsx": __vite_glob_0_18, "./Pages/Pos/Layout.tsx": __vite_glob_0_19, "./Pages/Pos/ReceiptBuilder.tsx": __vite_glob_0_20, "./Pages/Pos/Returns.tsx": __vite_glob_0_21, "./Pages/Product/Show.tsx": __vite_glob_0_22, "./Pages/Shop/Index.tsx": __vite_glob_0_23, "./Pages/Shop/Search.tsx": __vite_glob_0_24, "./Pages/Shop/SearchInput.tsx": __vite_glob_0_25, "./Pages/StoreLocator/Index.tsx": __vite_glob_0_26, "./Pages/Wishlist.tsx": __vite_glob_0_27 });
+      const pages = /* @__PURE__ */ Object.assign({ "./Pages/Account/Index.tsx": __vite_glob_0_0, "./Pages/Account/OrderDetails.tsx": __vite_glob_0_1, "./Pages/Account/Orders.tsx": __vite_glob_0_2, "./Pages/Auth/Consent.tsx": __vite_glob_0_3, "./Pages/Auth/Login.tsx": __vite_glob_0_4, "./Pages/Auth/Register.tsx": __vite_glob_0_5, "./Pages/Auth/ResetPassword.tsx": __vite_glob_0_6, "./Pages/Cart.tsx": __vite_glob_0_7, "./Pages/Category/Show.tsx": __vite_glob_0_8, "./Pages/Checkout.tsx": __vite_glob_0_9, "./Pages/Checkout/ThankYou.tsx": __vite_glob_0_10, "./Pages/CmsPage.tsx": __vite_glob_0_11, "./Pages/Collection/Show.tsx": __vite_glob_0_12, "./Pages/GiftCards/Index.tsx": __vite_glob_0_13, "./Pages/GiftCards/MyCards.tsx": __vite_glob_0_14, "./Pages/GiftCards/Share.tsx": __vite_glob_0_15, "./Pages/Home.tsx": __vite_glob_0_16, "./Pages/LegalPage.tsx": __vite_glob_0_17, "./Pages/Pos/Dashboard.tsx": __vite_glob_0_18, "./Pages/Pos/Layout.tsx": __vite_glob_0_19, "./Pages/Pos/ReceiptBuilder.tsx": __vite_glob_0_20, "./Pages/Pos/Returns.tsx": __vite_glob_0_21, "./Pages/Product/Show.tsx": __vite_glob_0_22, "./Pages/Referral/MiniStore.tsx": __vite_glob_0_23, "./Pages/Shop/Index.tsx": __vite_glob_0_24, "./Pages/Shop/Search.tsx": __vite_glob_0_25, "./Pages/Shop/SearchInput.tsx": __vite_glob_0_26, "./Pages/StoreLocator/Index.tsx": __vite_glob_0_27, "./Pages/Wishlist.tsx": __vite_glob_0_28 });
       let pageModule = pages[`./Pages/${name}.tsx`];
       if (!pageModule) {
         const pagesJsx = /* @__PURE__ */ Object.assign({});
@@ -15629,6 +18207,18 @@ createServer(
       pageModule.default.layout = pageModule.default.layout || ((page2) => /* @__PURE__ */ jsx(Layout, { children: page2 }));
       return pageModule;
     },
-    setup: ({ App, props }) => /* @__PURE__ */ jsx(App, { ...props })
+    setup: ({ App, props }) => /* @__PURE__ */ jsx(App, __spreadValues({}, props))
   })
 );
+export {
+  LoginForm as L,
+  MilestoneTimeline as M,
+  RegisterForm as R,
+  api as a,
+  useUIStore as b,
+  useCartStore as c,
+  useCartDrawerStore as d,
+  formatPrice as f,
+  trackAddToCart as t,
+  useAuthStore as u
+};

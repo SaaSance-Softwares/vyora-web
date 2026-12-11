@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/store/auth';
 import { useUIStore } from '@/store/ui';
 import api from '@/lib/api';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, Head, usePage } from '@inertiajs/react';
 import { 
     Gift, ArrowRight, Check, Clock, ShieldCheck, 
     ShoppingBag, CreditCard, Users, Sparkles,
@@ -193,6 +193,14 @@ function GiftCardOption({ card, onBuy, buying, settings }: { card: GiftCardTempl
 }
 
 export default function GiftCardsPage() {
+    useEffect(() => {
+        if (typeof window !== 'undefined' && !(window as any).Razorpay) {
+            const script = document.createElement('script');
+            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+            script.async = true;
+            document.head.appendChild(script);
+        }
+    }, []);
     const { props } = usePage();
     const settings = props.settings as any;
     const { user } = useAuthStore();

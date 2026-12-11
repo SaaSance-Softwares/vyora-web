@@ -106,9 +106,22 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated_api'])->group(functio
     Route::post('/gift-cards/assign', [GiftCardApiController::class, 'assignCard']);
     Route::post('/gift-cards/activate', [GiftCardApiController::class, 'activateAfterPurchase']);
     Route::post('/gift-cards/validate', [GiftCardApiController::class, 'validateCode']);
+
+    // Refer & Earn – Authenticated
+    Route::get('/referrals/dashboard', [\App\Http\Controllers\Api\ReferralApiController::class, 'dashboard']);
+    Route::post('/referrals/accept-invite', [\App\Http\Controllers\Api\ReferralApiController::class, 'acceptInvite']);
+    Route::post('/referrals/request-access', [\App\Http\Controllers\Api\ReferralApiController::class, 'requestAccess']);
+    Route::get('/referrals/check-code', [\App\Http\Controllers\Api\ReferralApiController::class, 'checkCode']);
+    Route::post('/referrals/update-code', [\App\Http\Controllers\Api\ReferralApiController::class, 'updateCode']);
+    Route::post('/referrals/payout-details', [\App\Http\Controllers\Api\ReferralApiController::class, 'savePayoutDetails']);
+    Route::get('/referrals/mini-store/options', [\App\Http\Controllers\Api\ReferralApiController::class, 'miniStoreOptions']);
+    Route::post('/referrals/mini-store', [\App\Http\Controllers\Api\ReferralApiController::class, 'saveMiniStore']);
+    Route::post('/referrals/redeem', [\App\Http\Controllers\Api\ReferralApiController::class, 'redeem']);
 });
 
 Route::middleware('throttle:public_api')->group(function () {
+    // Refer & Earn – Public click tracking
+    Route::post('/referrals/track', [\App\Http\Controllers\Api\ReferralApiController::class, 'trackVisit']);
     // Orders
     Route::get('/my-orders/{uuid}', [\App\Http\Controllers\Api\OrderController::class, 'show']);
     // Settings
@@ -117,6 +130,18 @@ Route::middleware('throttle:public_api')->group(function () {
     // CMS Pages
     Route::get('/home-page', [PageController::class, 'home']);
     Route::get('/pages/{slug}', [PageController::class, 'show']);
+
+    // Legal & DPDP Mandate Pages
+    Route::get('/legal-pages', function() {
+        return \App\Models\LegalPage::where('is_published', true)
+            ->select(['id', 'title', 'slug', 'is_mandatory', 'updated_at'])
+            ->get();
+    });
+    Route::get('/legal-pages/{slug}', function($slug) {
+        return \App\Models\LegalPage::where('slug', $slug)
+            ->where('is_published', true)
+            ->firstOrFail();
+    });
 
     // Coupons
     Route::get('/coupons/public', [CouponApiController::class, 'getActivePublicCoupons']);
@@ -161,6 +186,11 @@ Route::middleware('throttle:public_api')->group(function () {
     Route::post('/cart/sync', [\App\Http\Controllers\Api\CartController::class, 'sync']);
     Route::get('/cart/recommendations', [\App\Http\Controllers\Api\CartRecommendationController::class, 'index']);
 
+    // Personalized User Product Activity (Recently Viewed & Cart Abandonment)
+    Route::post('/user-activity/track', [\App\Http\Controllers\Api\UserActivityController::class, 'track']);
+    Route::post('/user-activity/sync', [\App\Http\Controllers\Api\UserActivityController::class, 'sync']);
+    Route::get('/user-activity/recommendations', [\App\Http\Controllers\Api\UserActivityController::class, 'recommendations']);
+
     Route::get('/debug-wa', function() {
         return response()->json([
             'conversations' => \App\Models\WhatsappConversation::count(),
@@ -172,6 +202,57 @@ Route::middleware('throttle:public_api')->group(function () {
 
 // Mobile App API Routes
 Route::prefix('mobile')->group(function () {
+    // Public Over-The-Air (OTA) UI Configuration
+    Route::get('/ui-config', function () {
+        $savedConfigJson = \App\Models\ThemeSetting::where('group', 'mobile_app_ui')->where('key', 'ui_config')->value('value');
+        $uiConfig = $savedConfigJson ? json_decode($savedConfigJson, true) : null;
+        $defaultConfig = \App\Http\Controllers\Admin\MobileAppController::defaultUiConfig();
+        if (!is_array($uiConfig) || empty($uiConfig)) {
+            $uiConfig = $defaultConfig;
+        } else {
+            if (!isset($uiConfig['header'])) {
+                $uiConfig['header'] = $defaultConfig['header'];
+            }
+            if (!isset($uiConfig['home_sections'])) {
+                $uiConfig['home_sections'] = $defaultConfig['home_sections'];
+            }
+            if (!isset($uiConfig['explore_menu'])) {
+                $uiConfig['explore_menu'] = $defaultConfig['explore_menu'];
+            }
+        }
+
+        // Dynamically inject live store navbar menu if sync is enabled or items empty
+        $syncWithNavbar = $uiConfig['explore_menu']['sync_with_store_navbar'] ?? true;
+        if ($syncWithNavbar || empty($uiConfig['explore_menu']['items'])) {
+            $uiConfig['explore_menu']['items'] = \App\Http\Controllers\Admin\MobileAppController::getFormattedExploreMenu();
+        }
+
+        $uiVersion = \App\Models\ThemeSetting::where('group', 'mobile_app_ui')->where('key', 'ui_version')->value('value') ?? '1000';
+        $lastPublishedAt = \App\Models\ThemeSetting::where('group', 'mobile_app_ui')->where('key', 'last_published_at')->value('value');
+        $isAlgoliaEnabled = \App\Models\ThemeSetting::where('group', 'integration.algolia')->where('key', 'enabled')->value('value') === '1';
+        $mainLogoVal = \App\Models\ThemeSetting::where('group', 'logos')->where('key', 'main_logo')->value('value');
+        $mainLogoUrl = $mainLogoVal ? asset(ltrim($mainLogoVal, '/')) : null;
+
+        return response()->json([
+            'success' => true,
+            'ui_version' => (int)$uiVersion,
+            'last_published_at' => $lastPublishedAt,
+            'algolia_available' => $isAlgoliaEnabled,
+            'main_logo_url' => $mainLogoUrl,
+            'config' => $uiConfig,
+        ]);
+    });
+
+    Route::get('/ui-config/version', function () {
+        $uiVersion = \App\Models\ThemeSetting::where('group', 'mobile_app_ui')->where('key', 'ui_version')->value('value') ?? '1000';
+        $lastPublishedAt = \App\Models\ThemeSetting::where('group', 'mobile_app_ui')->where('key', 'last_published_at')->value('value');
+
+        return response()->json([
+            'ui_version' => (int)$uiVersion,
+            'last_published_at' => $lastPublishedAt,
+        ]);
+    });
+
     Route::post('/login', [\App\Http\Controllers\Api\Mobile\AuthController::class, 'login']);
     
     Route::middleware('auth:sanctum')->group(function () {
@@ -181,6 +262,18 @@ Route::prefix('mobile')->group(function () {
         Route::get('/orders', [\App\Http\Controllers\Api\Mobile\OrderController::class, 'index']);
         Route::get('/orders/{id}', [\App\Http\Controllers\Api\Mobile\OrderController::class, 'show']);
         Route::post('/fcm-token', [\App\Http\Controllers\Api\DeviceTokenController::class, 'store']);
+
+        // Mobile WhatsApp Chat
+        Route::prefix('whatsapp')->group(function () {
+            Route::get('/conversations', [\App\Http\Controllers\Api\Mobile\WhatsAppController::class, 'conversations']);
+            Route::get('/unread-count', [\App\Http\Controllers\Api\Mobile\WhatsAppController::class, 'unreadCount']);
+            Route::get('/templates', [\App\Http\Controllers\Api\Mobile\WhatsAppController::class, 'templates']);
+            Route::get('/customers', [\App\Http\Controllers\Api\Mobile\WhatsAppController::class, 'searchCustomers']);
+            Route::post('/conversations/start', [\App\Http\Controllers\Api\Mobile\WhatsAppController::class, 'startConversation']);
+            Route::get('/conversations/{conversation}/messages', [\App\Http\Controllers\Api\Mobile\WhatsAppController::class, 'messages']);
+            Route::post('/conversations/{conversation}/send', [\App\Http\Controllers\Api\Mobile\WhatsAppController::class, 'sendMessage']);
+            Route::post('/conversations/{conversation}/send-template', [\App\Http\Controllers\Api\Mobile\WhatsAppController::class, 'sendTemplate']);
+        });
     });
 });
 

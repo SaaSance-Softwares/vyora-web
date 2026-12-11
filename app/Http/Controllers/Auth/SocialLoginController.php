@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 
 class SocialLoginController extends Controller
 {
@@ -44,8 +45,8 @@ class SocialLoginController extends Controller
 
         $user = User::where('email', $socialUser->getEmail())->first();
 
-        // If user doesn't exist, OR user exists but hasn't consented yet
-        if (!$user || !$user->has_consented_to_terms) {
+        // If user doesn't exist, OR user exists but hasn't consented or has no phone number yet
+        if (!$user || !$user->has_consented_to_terms || empty($user->phone)) {
             $pending = [
                 'id' => $user ? $user->id : null,
                 'name' => $socialUser->getName() ?? $socialUser->getNickname() ?? 'User',
@@ -79,15 +80,112 @@ class SocialLoginController extends Controller
             return redirect('/login');
         }
 
-        return view('auth.social-consent', ['payload' => $request->payload]);
+        $existingUser = !empty($pending['id']) ? User::find($pending['id']) : null;
+        $existingCountryCode = '+91';
+        $existingLocalPhone = '';
+
+        if (!empty($existingUser?->phone)) {
+            $rawPhone = trim($existingUser->phone);
+            $knownCodes = ['+971', '+966', '+91', '+44', '+61', '+65', '+49', '+33', '+81', '+1'];
+            $matchedCode = null;
+            foreach ($knownCodes as $code) {
+                if (str_starts_with($rawPhone, $code)) {
+                    $matchedCode = $code;
+                    break;
+                }
+            }
+
+            if ($matchedCode !== null) {
+                $existingCountryCode = $matchedCode;
+                $existingLocalPhone = preg_replace('/\D/', '', substr($rawPhone, strlen($matchedCode)));
+            } elseif (preg_match('/^(\+\d{1,4})\s+(.+)$/', $rawPhone, $m)) {
+                $existingCountryCode = $m[1];
+                $existingLocalPhone = preg_replace('/\D/', '', $m[2]);
+            } else {
+                $existingLocalPhone = preg_replace('/\D/', '', $rawPhone);
+            }
+        }
+
+        return view('auth.social-consent', [
+            'payload' => $request->payload,
+            'existingCountryCode' => $existingCountryCode,
+            'existingPhone' => $existingLocalPhone,
+            'alreadyConsentedTerms' => (bool) ($existingUser?->has_consented_to_terms ?? false),
+            'whatsappOtpEnabled' => app(\App\Services\WhatsAppService::class)->isWhatsAppOtpEnabled(),
+        ]);
+    }
+
+    public function sendConsentOtp(\Illuminate\Http\Request $request)
+    {
+        $request->validate([
+            'payload' => 'required|string',
+        ]);
+
+        try {
+            $pending = json_decode(Crypt::decryptString($request->payload), true);
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Invalid session. Please log in again.'], 422);
+        }
+
+        if (! app(\App\Services\WhatsAppService::class)->isWhatsAppOtpEnabled()) {
+            return response()->json(['requires_otp' => false]);
+        }
+
+        $countryCode = trim((string) $request->input('country_code', '+91'));
+        $localDigits = preg_replace('/\D/', '', (string) $request->input('phone_number', ''));
+        $fullPhone = $countryCode . $localDigits;
+
+        $request->merge([
+            'country_code' => $countryCode,
+            'phone_number' => $localDigits,
+            'phone' => $fullPhone,
+        ]);
+
+        $request->validate([
+            'country_code' => ['required', 'string', 'regex:/^\+\d{1,4}$/'],
+            'phone_number' => ['required', 'digits_between:7,15'],
+            'phone' => [
+                'required',
+                'string',
+                'max:20',
+                Rule::unique('users', 'phone')->ignore($pending['id'] ?? null),
+            ],
+            'has_consented_to_terms' => 'required|accepted',
+        ], [
+            'phone_number.digits_between' => 'Please enter a valid phone number (7 to 15 digits).',
+            'phone.unique' => 'This phone number is already registered with another account.',
+        ]);
+
+        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $cacheKey = 'social_consent_otp_' . preg_replace('/[^0-9]/', '', $fullPhone);
+
+        \Illuminate\Support\Facades\Cache::put($cacheKey, [
+            'otp' => $otp,
+            'attempts' => 0,
+        ], now()->addMinutes(10));
+
+        try {
+            $sent = app(\App\Services\WhatsAppService::class)->sendOtpWhatsApp($fullPhone, $otp);
+            if (! $sent) {
+                return response()->json(['error' => 'Failed to send OTP via WhatsApp. Please try again.'], 500);
+            }
+        } catch (\Exception $e) {
+            \Log::error('Social Consent WhatsApp OTP Error: ' . $e->getMessage());
+
+            return response()->json(['error' => 'Failed to send OTP. Please try again later.'], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'requires_otp' => true,
+            'message' => 'OTP sent to your WhatsApp number.',
+        ]);
     }
 
     public function processConsent(\Illuminate\Http\Request $request)
     {
         $request->validate([
             'payload' => 'required|string',
-            'has_consented_to_terms' => 'required|accepted',
-            'has_consented_to_marketing' => 'nullable|boolean',
         ]);
 
         try {
@@ -95,14 +193,75 @@ class SocialLoginController extends Controller
         } catch (\Exception $e) {
             return redirect('/login');
         }
-        
-        if ($pending['id']) {
-            $user = User::find($pending['id']);
+
+        $countryCode = trim((string) $request->input('country_code', '+91'));
+        $localDigits = preg_replace('/\D/', '', (string) $request->input('phone_number', ''));
+        $fullPhone = $countryCode . $localDigits;
+
+        $request->merge([
+            'country_code' => $countryCode,
+            'phone_number' => $localDigits,
+            'phone' => $fullPhone,
+        ]);
+
+        $request->validate([
+            'country_code' => ['required', 'string', 'regex:/^\+\d{1,4}$/'],
+            'phone_number' => ['required', 'digits_between:7,15'],
+            'phone' => [
+                'required',
+                'string',
+                'max:20',
+                Rule::unique('users', 'phone')->ignore($pending['id'] ?? null),
+            ],
+            'has_consented_to_terms' => 'required|accepted',
+            'has_consented_to_marketing' => 'nullable|boolean',
+        ], [
+            'phone_number.digits_between' => 'Please enter a valid phone number (7 to 15 digits).',
+            'phone.unique' => 'This phone number is already registered with another account.',
+        ]);
+
+        if (app(\App\Services\WhatsAppService::class)->isWhatsAppOtpEnabled()) {
+            $request->validate([
+                'otp' => ['required', 'string', 'size:6'],
+            ], [
+                'otp.required' => 'Please enter the 6-digit WhatsApp OTP.',
+                'otp.size' => 'OTP must be 6 digits.',
+            ]);
+
+            $cacheKey = 'social_consent_otp_' . preg_replace('/[^0-9]/', '', $fullPhone);
+            $cached = \Illuminate\Support\Facades\Cache::get($cacheKey);
+
+            if (! $cached || (string) $cached['otp'] !== (string) $request->input('otp')) {
+                if ($cached) {
+                    $attempts = ($cached['attempts'] ?? 0) + 1;
+                    if ($attempts >= 3) {
+                        \Illuminate\Support\Facades\Cache::forget($cacheKey);
+
+                        return back()->withInput()->withErrors(['otp' => 'Maximum OTP attempts reached. Please request a new OTP.']);
+                    }
+                    $cached['attempts'] = $attempts;
+                    \Illuminate\Support\Facades\Cache::put($cacheKey, $cached, now()->addMinutes(10));
+                }
+
+                return back()->withInput()->withErrors(['otp' => 'Invalid or expired WhatsApp OTP.']);
+            }
+
+            \Illuminate\Support\Facades\Cache::forget($cacheKey);
+        }
+
+        $marketingConsented = $request->boolean('has_consented_to_marketing');
+
+        if (!empty($pending['id'])) {
+            $user = User::findOrFail($pending['id']);
             $user->update([
+                'phone' => $fullPhone,
                 'has_consented_to_terms' => 1,
-                'has_consented_to_marketing' => $request->has('has_consented_to_marketing') ? 1 : 0,
-                'consent_timestamp' => now(),
-                'consent_ip_address' => $request->ip(),
+                'has_consented_to_marketing' => $marketingConsented ? 1 : 0,
+                'marketing_preferences' => $marketingConsented ? ['whatsapp' => true, 'email' => true] : [],
+                'marketing_consent_timestamp' => $marketingConsented ? now() : $user->marketing_consent_timestamp,
+                'marketing_consent_ip_address' => $marketingConsented ? $request->ip() : $user->marketing_consent_ip_address,
+                'consent_timestamp' => $user->consent_timestamp ?? now(),
+                'consent_ip_address' => $user->consent_ip_address ?? $request->ip(),
                 'provider' => $pending['provider'] ?? null,
                 'provider_id' => $pending['provider_id'] ?? null,
             ]);
@@ -110,10 +269,14 @@ class SocialLoginController extends Controller
             $user = User::create([
                 'name' => $pending['name'],
                 'email' => $pending['email'],
+                'phone' => $fullPhone,
                 'password' => Hash::make(Str::random(24)),
                 'email_verified_at' => now(),
                 'has_consented_to_terms' => 1,
-                'has_consented_to_marketing' => $request->has('has_consented_to_marketing') ? 1 : 0,
+                'has_consented_to_marketing' => $marketingConsented ? 1 : 0,
+                'marketing_preferences' => $marketingConsented ? ['whatsapp' => true, 'email' => true] : [],
+                'marketing_consent_timestamp' => $marketingConsented ? now() : null,
+                'marketing_consent_ip_address' => $marketingConsented ? $request->ip() : null,
                 'consent_timestamp' => now(),
                 'consent_ip_address' => $request->ip(),
                 'registration_ip' => $request->ip(),

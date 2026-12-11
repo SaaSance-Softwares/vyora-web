@@ -42,6 +42,7 @@ interface MilestoneTimelineProps {
     applying?: boolean;
     showContinueShoppingLink?: boolean;
     customSettings?: MilestoneSettings;
+    compact?: boolean;
 }
 
 export function MilestoneTimeline({
@@ -52,6 +53,7 @@ export function MilestoneTimeline({
     applying = false,
     showContinueShoppingLink = false,
     customSettings,
+    compact = false,
 }: MilestoneTimelineProps) {
     let pageProps: any = null;
     try {
@@ -166,6 +168,108 @@ export function MilestoneTimeline({
     const isApplied = (code: string) => {
         return appliedCoupon?.code?.toUpperCase() === code?.toUpperCase();
     };
+
+    if (compact) {
+        return (
+            <div
+                className="rounded-xl border px-3.5 py-2.5 shadow-2xs"
+                style={{
+                    background: containerBackground,
+                    borderColor: borderColor,
+                }}
+            >
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gray-900 text-white">
+                            <Sparkles size={9} />
+                        </span>
+                        <span className="text-[11px] font-bold text-gray-800 truncate">
+                            {nextMilestone
+                                ? `Add ₹${diffToNext.toLocaleString('en-IN')} for ${formatDiscount(nextMilestone)}`
+                                : bestUnlocked
+                                    ? `${formatDiscount(bestUnlocked)} unlocked!`
+                                    : title}
+                        </span>
+                    </div>
+                    {bestUnlocked && isApplied(bestUnlocked.code) && (
+                        <span
+                            className="shrink-0 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border"
+                            style={{
+                                backgroundColor: badgeBg,
+                                color: badgeTextColor,
+                                borderColor: badgeBorderColor,
+                            }}
+                        >
+                            Applied ✓
+                        </span>
+                    )}
+                </div>
+                <div className="relative pt-1 pb-0.5">
+                    <div className="relative h-4 flex items-center">
+                        <div
+                            className="relative h-1.5 w-full rounded-full overflow-hidden"
+                            style={{ backgroundColor: trackColor }}
+                        >
+                            <div
+                                className="h-full rounded-full transition-all duration-500"
+                                style={{
+                                    width: `${Math.min(100, Math.max(0, progressPercent))}%`,
+                                    backgroundColor: progressColor,
+                                }}
+                            />
+                        </div>
+
+                        {validMilestones.map((m, idx) => {
+                            const pos = getNodePosition(idx);
+                            const isUnlocked = subtotal >= Number(m.min_cart_value);
+                            return (
+                                <div
+                                    key={m.id}
+                                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-10"
+                                    style={{ left: `${pos}%` }}
+                                >
+                                    <div
+                                        className="w-4 h-4 rounded-full flex items-center justify-center border shadow-2xs"
+                                        style={{
+                                            backgroundColor: isUnlocked ? unlockedCircleColor : targetCircleBg,
+                                            borderColor: isUnlocked ? unlockedCircleColor : targetCircleColor,
+                                            color: isUnlocked ? unlockedIconColor : targetCircleColor,
+                                        }}
+                                    >
+                                        {isUnlocked ? <Check size={9} strokeWidth={3} /> : <Lock size={8} />}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div className="relative h-7 mt-1">
+                        {validMilestones.map((m, idx) => {
+                            const pos = getNodePosition(idx);
+                            const isUnlocked = subtotal >= Number(m.min_cart_value);
+                            return (
+                                <div
+                                    key={m.id}
+                                    className="absolute top-0 -translate-x-1/2 flex flex-col items-center text-center leading-tight whitespace-nowrap"
+                                    style={{ left: `${pos}%` }}
+                                >
+                                    <span
+                                        className="text-[9px] font-black uppercase tracking-tight"
+                                        style={{ color: isUnlocked ? badgeTextColor : targetBadgeText }}
+                                    >
+                                        {formatDiscount(m)}
+                                    </span>
+                                    <span className="text-[9px] font-semibold text-gray-500">
+                                        ₹{Number(m.min_cart_value).toLocaleString('en-IN')}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     const containerRef = useRef<HTMLDivElement>(null);
     const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
@@ -468,27 +572,15 @@ export function MilestoneTimeline({
             {bestUnlocked && (
                 <div className="mt-6 pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
                     {appliedCoupon?.code?.toUpperCase() === bestUnlocked.code.toUpperCase() ? (
-                        <>
-                            <div className="flex items-center gap-2 text-gray-600">
-                                <span
-                                    className="flex h-1.5 w-1.5 rounded-full"
-                                    style={{ backgroundColor: progressColor }}
-                                />
-                                <span>
-                                    Code <span className="font-mono font-semibold text-gray-900">{bestUnlocked.code}</span> applied
-                                </span>
-                            </div>
+                        <div className="flex items-center gap-2 text-gray-600">
                             <span
-                                style={{
-                                    backgroundColor: badgeBg,
-                                    color: badgeTextColor,
-                                    borderColor: badgeBorderColor,
-                                }}
-                                className="text-[11px] font-bold px-2 py-0.5 rounded-full border"
-                            >
-                                {formatDiscount(bestUnlocked)}
+                                className="flex h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: progressColor }}
+                            />
+                            <span>
+                                Code <span className="font-mono font-semibold text-gray-900">{bestUnlocked.code}</span> applied
                             </span>
-                        </>
+                        </div>
                     ) : (
                         <>
                             <div className="flex items-center gap-2 text-gray-600">

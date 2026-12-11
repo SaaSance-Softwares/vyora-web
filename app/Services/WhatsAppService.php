@@ -27,6 +27,10 @@ class WhatsAppService
 
     public function __construct()
     {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('theme_settings')) {
+            return;
+        }
+
         $this->enabled = ThemeSetting::where('group', 'integration.whatsapp')->where('key', 'enabled')->value('value') === '1';
 
         $rawToken = ThemeSetting::where('group', 'integration.whatsapp')->where('key', 'whatsapp_access_token')->value('value');
@@ -41,6 +45,18 @@ class WhatsAppService
     public function isEnabled(): bool
     {
         return $this->enabled && ! empty($this->accessToken) && ! empty($this->phoneId);
+    }
+
+    public function isWhatsAppOtpEnabled(): bool
+    {
+        if (! $this->isEnabled()) {
+            return false;
+        }
+
+        $raw = ThemeSetting::where('key', 'auth_fields')->value('value');
+        $authFields = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : []);
+
+        return ($authFields['phone']['auth_type'] ?? null) === 'whatsapp_otp';
     }
 
     /**
@@ -459,6 +475,34 @@ class WhatsAppService
             'message_id' => $messageId,
             'status' => 'delivered',
         ]);
+
+        // Notify admins via SaaSance Push Relay
+        try {
+            $admins = User::whereIn('role', ['administrator', 'admin'])->get();
+            $pushService = app(PushNotificationService::class);
+            $displayName = $conversation->customer_name ?: $customerPhone;
+            $preview = mb_substr((string) $body, 0, 140);
+
+            foreach ($admins as $admin) {
+                try {
+                    $pushService->sendToUser(
+                        $admin,
+                        "Vyora WABA • {$displayName}",
+                        $preview,
+                        [
+                            'type' => 'whatsapp_message',
+                            'conversation_id' => (string) $conversation->id,
+                            'phone' => (string) $customerPhone,
+                            'sound' => 'default',
+                        ]
+                    );
+                } catch (\Throwable $e) {
+                    Log::warning('WhatsApp push relay failed for admin ' . $admin->id . ': ' . $e->getMessage());
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::error('WhatsApp incoming push notification error: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -646,7 +690,7 @@ class WhatsAppService
     /**
      * Send a template manually from the Admin WhatsApp Chat window using the template's actual language and resolved parameters.
      */
-    public function sendConversationTemplate(WhatsappConversation $conversation, string $templateName): bool
+    public function sendConversationTemplate(WhatsappConversation $conversation, string $templateName, ?string $mediaUrl = null, ?string $mediaFilename = null): bool
     {
         if (! $this->isEnabled()) {
             return false;
@@ -725,20 +769,22 @@ class WhatsAppService
         $components = [];
         $mapping = $template->variables_mapping ?? [];
 
-        // 1. Check if template has an IMAGE header
-        $hasImageHeader = false;
+        // 1. Check if template has a media HEADER (IMAGE, VIDEO, DOCUMENT)
+        $headerFormat = null;
         if (is_array($template->components)) {
             foreach ($template->components as $c) {
-                if (($c['type'] ?? '') === 'HEADER' && ($c['format'] ?? '') === 'IMAGE') {
-                    $hasImageHeader = true;
+                if (($c['type'] ?? '') === 'HEADER' && in_array($c['format'] ?? '', ['IMAGE', 'VIDEO', 'DOCUMENT'], true)) {
+                    $headerFormat = $c['format'];
                     break;
                 }
             }
         }
 
-        if ($hasImageHeader) {
-            $imageUrl = null;
-            if ($cart && $cart->items->isNotEmpty()) {
+        $hasMediaHeader = $headerFormat !== null;
+
+        if ($headerFormat === 'IMAGE') {
+            $imageUrl = $mediaUrl;
+            if (! $imageUrl && $cart && $cart->items->isNotEmpty()) {
                 $firstItem = $cart->items->first();
                 if (! empty($firstItem->image)) {
                     $imageUrl = str_starts_with($firstItem->image, 'http') ? $firstItem->image : asset($firstItem->image);
@@ -759,11 +805,34 @@ class WhatsAppService
                     ],
                 ],
             ];
+        } elseif ($headerFormat === 'VIDEO' && $mediaUrl) {
+            $components[] = [
+                'type' => 'header',
+                'parameters' => [
+                    [
+                        'type' => 'video',
+                        'video' => ['link' => $mediaUrl],
+                    ],
+                ],
+            ];
+        } elseif ($headerFormat === 'DOCUMENT' && $mediaUrl) {
+            $components[] = [
+                'type' => 'header',
+                'parameters' => [
+                    [
+                        'type' => 'document',
+                        'document' => [
+                            'link' => $mediaUrl,
+                            'filename' => $mediaFilename ?: 'document.pdf',
+                        ],
+                    ],
+                ],
+            ];
         }
 
         // 2. Build text/button parameters from variables_mapping or component {{n}} placeholders
         if (! empty($mapping) && is_array($mapping)) {
-            if (! $hasImageHeader && ! empty($mapping['header']) && is_array($mapping['header'])) {
+            if (! $hasMediaHeader && ! empty($mapping['header']) && is_array($mapping['header'])) {
                 $params = [];
                 foreach ($mapping['header'] as $varName) {
                     $params[] = ['type' => 'text', 'text' => $resolveManualVar((string) $varName)];
@@ -926,7 +995,366 @@ class WhatsAppService
         return $this->sendTemplate($phone, $template->name, $template->language, $components);
     }
 
-    private function resolveWhatsAppImageUrl(?string $imageUrl): string
+    /**
+     * Send a promotional campaign template to a single recipient and return detailed status + Meta message_id.
+     */
+    public function sendCampaignTemplate(
+        string $to,
+        string $customerName,
+        \App\Models\WhatsappTemplate $template,
+        ?string $headerImagePath = null,
+        array $customVariableValues = []
+    ): array {
+        if (! $this->isEnabled()) {
+            return ['success' => false, 'error' => 'WhatsApp integration is disabled or not configured.'];
+        }
+
+        $formattedPhone = $this->formatPhoneNumber($to);
+        if (strlen($formattedPhone) === 10) {
+            $formattedPhone = '91' . $formattedPhone;
+        }
+
+        if (empty($formattedPhone)) {
+            return ['success' => false, 'error' => 'Invalid phone number.'];
+        }
+
+        $language = ! empty($template->language) ? $template->language : 'en_US';
+        $mapping = $template->variables_mapping ?? [];
+        $components = [];
+
+        $hasImageHeader = false;
+        if (is_array($template->components)) {
+            foreach ($template->components as $c) {
+                if (($c['type'] ?? '') === 'HEADER' && ($c['format'] ?? '') === 'IMAGE') {
+                    $hasImageHeader = true;
+                    break;
+                }
+            }
+        }
+
+        if ($hasImageHeader) {
+            $imageUrl = null;
+            if (! empty($headerImagePath)) {
+                $imageUrl = str_starts_with($headerImagePath, 'http') ? $headerImagePath : asset($headerImagePath);
+            }
+
+            $components[] = [
+                'type' => 'header',
+                'parameters' => [
+                    [
+                        'type' => 'image',
+                        'image' => [
+                            'link' => $this->resolveWhatsAppImageUrl($imageUrl),
+                        ],
+                    ],
+                ],
+            ];
+        }
+
+        $resolveCampaignVar = function (string $varName, ?string $customOverride = null) use ($customerName, $formattedPhone): string {
+            if ($customOverride !== null && trim($customOverride) !== '') {
+                return str_replace(
+                    ['{customer_name}', '{customer_phone}'],
+                    [$customerName ?: 'Customer', $formattedPhone],
+                    trim($customOverride)
+                );
+            }
+
+            return match ($varName) {
+                'customer_name' => $customerName ?: 'Customer',
+                'customer_phone' => $formattedPhone,
+                'product_name', 'product_names' => 'our latest collection',
+                'order_number' => 'N/A',
+                'order_total' => '0.00',
+                default => $varName,
+            };
+        };
+
+        if (! empty($mapping) && is_array($mapping)) {
+            if (! $hasImageHeader && ! empty($mapping['header']) && is_array($mapping['header'])) {
+                $params = [];
+                foreach ($mapping['header'] as $idx => $varName) {
+                    $override = $customVariableValues['header'][$varName] ?? $customVariableValues['header'][$idx] ?? null;
+                    $params[] = ['type' => 'text', 'text' => $resolveCampaignVar((string) $varName, $override)];
+                }
+                if (! empty($params)) {
+                    $components[] = ['type' => 'header', 'parameters' => $params];
+                }
+            }
+
+            if (! empty($mapping['body']) && is_array($mapping['body'])) {
+                $params = [];
+                foreach ($mapping['body'] as $idx => $varName) {
+                    $override = $customVariableValues['body'][$varName] ?? $customVariableValues['body'][$idx] ?? null;
+                    $params[] = ['type' => 'text', 'text' => $resolveCampaignVar((string) $varName, $override)];
+                }
+                if (! empty($params)) {
+                    $components[] = ['type' => 'body', 'parameters' => $params];
+                }
+            }
+
+            if (! empty($mapping['buttons']) && is_array($mapping['buttons'])) {
+                foreach ($mapping['buttons'] as $btnIndex => $vars) {
+                    $params = [];
+                    foreach ($vars as $vIdx => $varName) {
+                        $override = $customVariableValues['buttons'][$btnIndex][$varName]
+                            ?? $customVariableValues['buttons'][$btnIndex][$vIdx]
+                            ?? $customVariableValues['buttons'][$btnIndex]
+                            ?? null;
+                        if (is_array($override)) {
+                            $override = reset($override) ?: null;
+                        }
+                        $params[] = ['type' => 'text', 'text' => $resolveCampaignVar((string) $varName, is_string($override) ? $override : null)];
+                    }
+                    if (! empty($params)) {
+                        $components[] = [
+                            'type' => 'button',
+                            'sub_type' => 'url',
+                            'index' => (string) $btnIndex,
+                            'parameters' => $params,
+                        ];
+                    }
+                }
+            }
+        } elseif (is_array($template->components)) {
+            // Inspect raw Meta components for {{1}}, {{2}} placeholders
+            foreach ($template->components as $c) {
+                $cType = strtoupper($c['type'] ?? '');
+                if (in_array($cType, ['HEADER', 'BODY'], true) && ! empty($c['text'])) {
+                    if ($cType === 'HEADER' && $hasImageHeader) {
+                        continue;
+                    }
+                    if (preg_match_all('/\{\{(\d+)\}\}/', $c['text'], $matches)) {
+                        $indices = array_unique($matches[1]);
+                        sort($indices, SORT_NUMERIC);
+                        $params = [];
+                        foreach ($indices as $num) {
+                            $secKey = strtolower($cType);
+                            $override = $customVariableValues[$secKey][$num] ?? $customVariableValues[$secKey][(string) $num] ?? null;
+                            $defaultVal = ((int) $num === 1) ? ($customerName ?: 'Customer') : 'Dope Style';
+                            $val = ($override !== null && trim((string) $override) !== '')
+                                ? str_replace(['{customer_name}', '{customer_phone}'], [$customerName ?: 'Customer', $formattedPhone], trim((string) $override))
+                                : $defaultVal;
+                            $params[] = ['type' => 'text', 'text' => $val];
+                        }
+                        $components[] = ['type' => strtolower($cType), 'parameters' => $params];
+                    }
+                } elseif ($cType === 'BUTTONS' && ! empty($c['buttons']) && is_array($c['buttons'])) {
+                    foreach ($c['buttons'] as $btnIdx => $btn) {
+                        if (($btn['type'] ?? '') === 'URL' && ! empty($btn['url']) && preg_match('/\{\{\d+\}\}/', $btn['url'])) {
+                            $override = $customVariableValues['buttons'][$btnIdx]['1']
+                                ?? $customVariableValues['buttons'][$btnIdx][0]
+                                ?? (is_string($customVariableValues['buttons'][$btnIdx] ?? null) ? $customVariableValues['buttons'][$btnIdx] : '');
+                            $components[] = [
+                                'type' => 'button',
+                                'sub_type' => 'url',
+                                'index' => (string) $btnIdx,
+                                'parameters' => [
+                                    ['type' => 'text', 'text' => trim((string) $override)],
+                                ],
+                            ];
+                        } elseif (($btn['type'] ?? '') === 'COPY_CODE') {
+                            $couponCode = $customVariableValues['buttons'][$btnIdx]['coupon_code']
+                                ?? (is_string($customVariableValues['buttons'][$btnIdx] ?? null) ? $customVariableValues['buttons'][$btnIdx] : 'DOPE10');
+                            $components[] = [
+                                'type' => 'button',
+                                'sub_type' => 'copy_code',
+                                'index' => (string) $btnIdx,
+                                'parameters' => [
+                                    ['type' => 'coupon_code', 'coupon_code' => substr(trim((string) $couponCode), 0, 15)],
+                                ],
+                            ];
+                        }
+                    }
+                }
+            }
+        }
+
+        // Process CAROUSEL component if present on the template
+        if (is_array($template->components)) {
+            foreach ($template->components as $c) {
+                if (strtoupper($c['type'] ?? '') !== 'CAROUSEL' || empty($c['cards']) || ! is_array($c['cards'])) {
+                    continue;
+                }
+
+                $carouselCards = [];
+                foreach ($c['cards'] as $cardIdx => $card) {
+                    $cardInput = $customVariableValues['carousel'][$cardIdx] ?? [];
+                    $cardComponents = [];
+
+                    foreach ($card['components'] ?? [] as $cc) {
+                        $ccType = strtoupper($cc['type'] ?? '');
+                        $ccFormat = strtoupper($cc['format'] ?? '');
+
+                        if ($ccType === 'HEADER' && $ccFormat === 'IMAGE') {
+                            $cardImg = $cardInput['header_image_url'] ?? null;
+                            $cardImgUrl = ! empty($cardImg)
+                                ? (str_starts_with($cardImg, 'http') ? $cardImg : asset($cardImg))
+                                : null;
+
+                            $cardComponents[] = [
+                                'type' => 'header',
+                                'parameters' => [
+                                    [
+                                        'type' => 'image',
+                                        'image' => [
+                                            'link' => $this->resolveWhatsAppImageUrl($cardImgUrl),
+                                        ],
+                                    ],
+                                ],
+                            ];
+                        } elseif ($ccType === 'HEADER' && $ccFormat === 'VIDEO' && ! empty($cardInput['header_image_url'])) {
+                            $vidUrl = str_starts_with($cardInput['header_image_url'], 'http')
+                                ? $cardInput['header_image_url']
+                                : asset($cardInput['header_image_url']);
+
+                            $cardComponents[] = [
+                                'type' => 'header',
+                                'parameters' => [
+                                    [
+                                        'type' => 'video',
+                                        'video' => ['link' => $vidUrl],
+                                    ],
+                                ],
+                            ];
+                        } elseif ($ccType === 'BODY' && ! empty($cc['text'])) {
+                            if (preg_match_all('/\{\{(\d+)\}\}/', $cc['text'], $matches)) {
+                                $indices = array_unique($matches[1]);
+                                sort($indices, SORT_NUMERIC);
+                                $params = [];
+                                foreach ($indices as $num) {
+                                    $override = $cardInput['body'][$num] ?? $cardInput['body'][(string) $num] ?? null;
+                                    $defaultVal = ((int) $num === 1) ? ($customerName ?: 'Customer') : 'Dope Style';
+                                    $val = ($override !== null && trim((string) $override) !== '')
+                                        ? str_replace(['{customer_name}', '{customer_phone}'], [$customerName ?: 'Customer', $formattedPhone], trim((string) $override))
+                                        : $defaultVal;
+                                    $params[] = ['type' => 'text', 'text' => $val];
+                                }
+                                $cardComponents[] = ['type' => 'body', 'parameters' => $params];
+                            }
+                        } elseif ($ccType === 'BUTTONS' && ! empty($cc['buttons']) && is_array($cc['buttons'])) {
+                            foreach ($cc['buttons'] as $btnIdx => $btn) {
+                                if (($btn['type'] ?? '') === 'URL' && ! empty($btn['url']) && preg_match('/\{\{\d+\}\}/', $btn['url'])) {
+                                    $override = $cardInput['buttons'][$btnIdx]['1']
+                                        ?? $cardInput['buttons'][$btnIdx][0]
+                                        ?? (is_string($cardInput['buttons'][$btnIdx] ?? null) ? $cardInput['buttons'][$btnIdx] : '');
+                                    $cardComponents[] = [
+                                        'type' => 'button',
+                                        'sub_type' => 'url',
+                                        'index' => (string) $btnIdx,
+                                        'parameters' => [
+                                            ['type' => 'text', 'text' => trim((string) $override)],
+                                        ],
+                                    ];
+                                } elseif (($btn['type'] ?? '') === 'COPY_CODE') {
+                                    $couponCode = $cardInput['buttons'][$btnIdx]['coupon_code']
+                                        ?? (is_string($cardInput['buttons'][$btnIdx] ?? null) ? $cardInput['buttons'][$btnIdx] : 'DOPE10');
+                                    $cardComponents[] = [
+                                        'type' => 'button',
+                                        'sub_type' => 'copy_code',
+                                        'index' => (string) $btnIdx,
+                                        'parameters' => [
+                                            ['type' => 'coupon_code', 'coupon_code' => substr(trim((string) $couponCode), 0, 15)],
+                                        ],
+                                    ];
+                                }
+                            }
+                        }
+                    }
+
+                    $carouselCards[] = [
+                        'card_index' => (int) $cardIdx,
+                        'components' => $cardComponents,
+                    ];
+                }
+
+                if (! empty($carouselCards)) {
+                    $components[] = [
+                        'type' => 'carousel',
+                        'cards' => $carouselCards,
+                    ];
+                }
+            }
+        }
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'to' => $formattedPhone,
+            'type' => 'template',
+            'template' => [
+                'name' => $template->name,
+                'language' => ['code' => $language],
+            ],
+        ];
+
+        if (! empty($components)) {
+            $payload['template']['components'] = $components;
+        }
+
+        try {
+            $response = Http::withToken($this->accessToken)
+                ->post("{$this->apiUrl}/{$this->apiVersion}/{$this->phoneId}/messages", $payload);
+
+            if ($response->successful()) {
+                $data = $response->json();
+                $messageId = $data['messages'][0]['id'] ?? null;
+
+                // Log resolved message into conversation history
+                $resolvedBody = $template->name;
+                $templateComponents = $template->components ?? [];
+                $templateText = '';
+                foreach ($templateComponents as $component) {
+                    if (in_array($component['type'] ?? '', ['HEADER', 'BODY', 'FOOTER']) && ! empty($component['text'])) {
+                        $compText = $component['text'];
+                        $compType = strtolower($component['type']);
+                        foreach ($components as $comp) {
+                            if (($comp['type'] ?? '') === $compType && ! empty($comp['parameters'])) {
+                                foreach ($comp['parameters'] as $index => $param) {
+                                    if (($param['type'] ?? '') === 'text' && isset($param['text'])) {
+                                        $placeholder = '{{' . ($index + 1) . '}}';
+                                        $compText = str_replace($placeholder, $param['text'], $compText);
+                                    }
+                                }
+                            }
+                        }
+                        $templateText .= $compText . "\n\n";
+                    }
+                }
+                if (trim($templateText)) {
+                    $resolvedBody = trim($templateText);
+                }
+
+                $this->logMessage($formattedPhone, $resolvedBody, 'template', $messageId);
+
+                return [
+                    'success' => true,
+                    'message_id' => $messageId,
+                ];
+            }
+
+            $errJson = $response->json();
+            $errMsg = $errJson['error']['error_data']['details']
+                ?? $errJson['error']['error_user_msg']
+                ?? $errJson['error']['message']
+                ?? $response->body();
+
+            Log::error('WhatsApp Campaign Send Error: ' . $response->body());
+
+            return [
+                'success' => false,
+                'error' => $errMsg,
+            ];
+        } catch (\Exception $e) {
+            Log::error('WhatsApp Campaign Exception: ' . $e->getMessage());
+
+            return [
+                'success' => false,
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+    public function resolveWhatsAppImageUrl(?string $imageUrl): string
     {
         // Fallback image if product has no image
         if (! $imageUrl) {

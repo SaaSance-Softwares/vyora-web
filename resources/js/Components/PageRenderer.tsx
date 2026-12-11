@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import HeroSlider from "./sections/HeroSlider";
 import ProductCarousel from "./sections/ProductCarousel";
 import TextBlock from "./sections/TextBlock";
@@ -15,10 +16,14 @@ import VideoBanner from "./sections/VideoBanner";
 import TestimonialsSlider from "./sections/TestimonialsSlider";
 import CountdownTimer from "./sections/CountdownTimer";
 import Spacer from "./sections/Spacer";
+import TopSellers from "./sections/TopSellers";
+import RecentlyViewedProducts from "./sections/RecentlyViewedProducts";
 
 const sectionComponents: any = {
     hero_slider: HeroSlider,
     product_carousel: ProductCarousel,
+    top_sellers: TopSellers,
+    recently_viewed: RecentlyViewedProducts,
     text_block: TextBlock,
     image_grid: ImageGrid,
     image_banner: ImageBanner,
@@ -81,6 +86,25 @@ const marginXMap: Record<string, string> = {
 };
 
 export default function PageRenderer({ content, layout = 'default', settings = {} }: { content: any[]; layout?: string; settings?: any }) {
+    useEffect(() => {
+        const handleMessage = (event: MessageEvent) => {
+            if (event.data && event.data.type === 'SCROLL_TO_SECTION' && typeof event.data.index === 'number') {
+                const el = document.getElementById(`preview-section-${event.data.index}`);
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.style.outline = '2px solid #7c3aed';
+                    el.style.outlineOffset = '-2px';
+                    setTimeout(() => {
+                        el.style.outline = '';
+                        el.style.outlineOffset = '';
+                    }, 1500);
+                }
+            }
+        };
+        window.addEventListener('message', handleMessage);
+        return () => window.removeEventListener('message', handleMessage);
+    }, []);
+
     if (!content || !Array.isArray(content)) return null;
 
     const pageOverride = layout || 'default';
@@ -141,7 +165,8 @@ export default function PageRenderer({ content, layout = 'default', settings = {
                 return (
                     <div
                         key={index}
-                        className={`${wrapperClass} empty:hidden`}
+                        id={`preview-section-${index}`}
+                        className={`${wrapperClass} empty:hidden transition-all duration-300`}
                         style={Object.keys(sectionStyle).length > 0 ? sectionStyle : undefined}
                     >
                         <Component 

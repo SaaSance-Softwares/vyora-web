@@ -190,16 +190,22 @@
                                     <div>
                                         <label class="block text-[10px] font-bold text-gray-500 mb-1">Button Type</label>
                                         <select x-model="btn.type" :name="'buttons['+index+'][type]'" class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 rounded-lg px-3 py-2 text-xs text-gray-900">
+                                            <option value="URL">Click to Visit Website / Shop (URL)</option>
+                                            <option value="PHONE_NUMBER">Click to Call (Phone Number)</option>
+                                            <option value="COPY_CODE">Copy Offer / Coupon Code</option>
                                             <option value="QUICK_REPLY">Quick Reply</option>
-                                            <option value="URL">Visit Website (URL)</option>
-                                            <option value="PHONE_NUMBER">Call Phone Number</option>
                                             <option value="OTP">Authentication (OTP - Copy Code)</option>
                                         </select>
                                     </div>
-                                    <div>
+                                    <div x-show="btn.type !== 'COPY_CODE'">
                                         <label class="block text-[10px] font-bold text-gray-500 mb-1">Button Text</label>
-                                        <input type="text" x-model="btn.text" :name="'buttons['+index+'][text]'" required
-                                            class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 rounded-lg px-3 py-2 text-xs text-gray-900" placeholder="e.g. Track Order">
+                                        <input type="text" x-model="btn.text" :name="'buttons['+index+'][text]'" :required="btn.type !== 'COPY_CODE'"
+                                            class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 rounded-lg px-3 py-2 text-xs text-gray-900" placeholder="e.g. Shop Now / Visit Website">
+                                    </div>
+                                    <div x-show="btn.type === 'COPY_CODE'" style="display: none;">
+                                        <label class="block text-[10px] font-bold text-gray-500 mb-1">Sample Coupon Code</label>
+                                        <input type="text" x-model="btn.coupon_code" :name="'buttons['+index+'][coupon_code]'" maxlength="15"
+                                            class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 rounded-lg px-3 py-2 text-xs font-mono text-gray-900" placeholder="e.g. DOPE20">
                                     </div>
                                 </div>
 

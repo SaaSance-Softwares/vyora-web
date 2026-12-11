@@ -43,6 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->trustProxies(at: '*');
+        $middleware->encryptCookies(except: ['vyora_ref']);
 
         $middleware->validateCsrfTokens(except: [
             'logout',
@@ -82,6 +83,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'pos_access' => \App\Http\Middleware\PosMiddleware::class,
             'throttle.auth.backoff' => \App\Http\Middleware\ThrottleAuthWithBackoff::class,
             'throttle.otp.backoff' => \App\Http\Middleware\ThrottleOtpWithBackoff::class,
+            'mobile.verify' => \App\Http\Middleware\VerifyMobileAppClient::class,
         ]);
 
         $middleware->redirectGuestsTo(function (Request $request) {

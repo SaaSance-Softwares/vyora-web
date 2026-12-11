@@ -30,52 +30,49 @@ class ProductResource extends JsonResource
             $magicCouponFetched = true;
         }
 
-        $couponPrice = null;
-        if ($magicCoupon && $minPrice > 0) {
-            $isEligible = true;
+        $computeCouponPrice = function (float $price, float $itemMrp) use ($magicCoupon): ?float {
+            if (! $magicCoupon || $price <= 0) {
+                return null;
+            }
 
             // Exclude sale items check
-            if ($magicCoupon->exclude_sale_items && $mrp > $minPrice) {
-                $isEligible = false;
+            if ($magicCoupon->exclude_sale_items && $itemMrp > $price) {
+                return null;
             }
 
             // Min cart value for the single item
-            if ($isEligible && $magicCoupon->min_cart_value > 0 && $minPrice < $magicCoupon->min_cart_value) {
-                $isEligible = false;
+            if ($magicCoupon->min_cart_value > 0 && $price < $magicCoupon->min_cart_value) {
+                return null;
             }
 
             // Product/Category inclusions and exclusions
-            if ($isEligible) {
-                if (! empty($magicCoupon->applicable_product_ids) && ! in_array($this->id, $magicCoupon->applicable_product_ids)) {
-                    $isEligible = false;
-                }
-                if ($isEligible && ! empty($magicCoupon->excluded_product_ids) && in_array($this->id, $magicCoupon->excluded_product_ids)) {
-                    $isEligible = false;
-                }
-                if ($isEligible && ! empty($magicCoupon->applicable_category_ids)) {
-                    $productCategoryIds = $this->categories->pluck('id')->toArray();
-                    if (empty(array_intersect($productCategoryIds, $magicCoupon->applicable_category_ids))) {
-                        $isEligible = false;
-                    }
+            if (! empty($magicCoupon->applicable_product_ids) && ! in_array($this->id, $magicCoupon->applicable_product_ids)) {
+                return null;
+            }
+            if (! empty($magicCoupon->excluded_product_ids) && in_array($this->id, $magicCoupon->excluded_product_ids)) {
+                return null;
+            }
+            if (! empty($magicCoupon->applicable_category_ids)) {
+                $productCategoryIds = $this->categories->pluck('id')->toArray();
+                if (empty(array_intersect($productCategoryIds, $magicCoupon->applicable_category_ids))) {
+                    return null;
                 }
             }
 
-            if ($isEligible) {
-                $discount = 0;
-                if ($magicCoupon->type === 'percentage') {
-                    $discount = $minPrice * ($magicCoupon->discount_amount / 100);
-                    if ($magicCoupon->max_discount_amount > 0 && $discount > $magicCoupon->max_discount_amount) {
-                        $discount = $magicCoupon->max_discount_amount;
-                    }
-                } elseif ($magicCoupon->type === 'fixed') {
-                    $discount = $magicCoupon->discount_amount;
+            $discount = 0;
+            if ($magicCoupon->type === 'percentage') {
+                $discount = $price * ($magicCoupon->discount_amount / 100);
+                if ($magicCoupon->max_discount_amount > 0 && $discount > $magicCoupon->max_discount_amount) {
+                    $discount = $magicCoupon->max_discount_amount;
                 }
-
-                if ($discount > 0) {
-                    $couponPrice = max(0, $minPrice - $discount);
-                }
+            } elseif ($magicCoupon->type === 'fixed') {
+                $discount = $magicCoupon->discount_amount;
             }
-        }
+
+            return $discount > 0 ? (float) max(0, $price - $discount) : null;
+        };
+
+        $couponPrice = $computeCouponPrice((float) $minPrice, (float) $mrp);
 
         $imageUrl = $this->image_url;
         // The product model lacks video_url accessor, we must construct it if video is just a filename
@@ -177,6 +174,7 @@ class ProductResource extends JsonResource
                 'code' => $sku->code ?? $sku->sku,
                 'price' => (float) $sku->price,
                 'mrp' => (float) $sku->mrp,
+                'coupon_price' => $computeCouponPrice((float) $sku->price, (float) $sku->mrp),
                 'stock' => $sku->stock,
                 // Attributes for this SKU (e.g. Color: Red, Size: L)
                 'attributes' => collect([

@@ -202,6 +202,17 @@ class WhatsAppTemplateController extends Controller
                         'text' => $btn['text'],
                         'phone_number' => $btn['phone_number'],
                     ];
+                } elseif ($btn['type'] === 'COPY_CODE') {
+                    $buttons[] = [
+                        'type' => 'COPY_CODE',
+                        'example' => $btn['coupon_code'] ?? 'DOPE20',
+                    ];
+                } elseif ($btn['type'] === 'OTP') {
+                    $buttons[] = [
+                        'type' => 'OTP',
+                        'otp_type' => 'COPY_CODE',
+                        'text' => $btn['text'] ?: 'Copy Code',
+                    ];
                 }
                 $btnIndex++;
             }
@@ -379,6 +390,17 @@ class WhatsAppTemplateController extends Controller
                         'type' => 'PHONE_NUMBER',
                         'text' => $btn['text'],
                         'phone_number' => $btn['phone_number'],
+                    ];
+                } elseif ($btn['type'] === 'COPY_CODE') {
+                    $buttons[] = [
+                        'type' => 'COPY_CODE',
+                        'example' => $btn['coupon_code'] ?? 'DOPE20',
+                    ];
+                } elseif ($btn['type'] === 'OTP') {
+                    $buttons[] = [
+                        'type' => 'OTP',
+                        'otp_type' => 'COPY_CODE',
+                        'text' => $btn['text'] ?: 'Copy Code',
                     ];
                 }
                 $btnIndex++;

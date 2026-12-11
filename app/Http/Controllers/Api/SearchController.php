@@ -13,52 +13,61 @@ class SearchController extends Controller
     public function index(Request $request)
     {
         $query = $request->input('q', '');
+        $requestedProvider = $request->input('provider', 'auto'); // 'auto', 'regular', 'algolia'
 
-        // Use Scout's search, which will use Algolia if configured, or Database if not
-        if (config('scout.driver') === 'database') {
+        $isAlgoliaEnabled = \App\Models\ThemeSetting::where('group', 'integration.algolia')->where('key', 'enabled')->value('value') === '1';
+
+        $useAlgolia = false;
+        if ($requestedProvider === 'algolia') {
+            $useAlgolia = $isAlgoliaEnabled;
+        } elseif ($requestedProvider === 'regular' || $requestedProvider === 'database') {
+            $useAlgolia = false;
+        } else {
+            // Auto: use Algolia if configured, else database
+            $useAlgolia = $isAlgoliaEnabled && config('scout.driver') === 'algolia';
+        }
+
+        $activeProvider = 'database';
+
+        if ($useAlgolia) {
+            try {
+                $products = Product::search($query)
+                    ->query(function ($builder) {
+                        $builder->with(['images', 'skus.color'])->where('is_active', true);
+                    })
+                    ->paginate(16);
+                $activeProvider = 'algolia';
+            } catch (\Exception $e) {
+                $useAlgolia = false;
+            }
+        }
+
+        if (!$useAlgolia) {
             $queryBuilder = Product::where('is_active', true)
                 ->where(function ($q) use ($query) {
-                    $q->where('name', 'like', "%{$query}%")
-                        ->orWhere('short_description', 'like', "%{$query}%")
-                        ->orWhere('brand_name', 'like', "%{$query}%")
-                        ->orWhere('tags', 'like', "%{$query}%")
-                        ->orWhere('seo_title', 'like', "%{$query}%")
-                        ->orWhere('seo_description', 'like', "%{$query}%")
-                        ->orWhere('seo_keywords', 'like', "%{$query}%")
-                        ->orWhere('use_case', 'like', "%{$query}%")
-                        ->orWhereHas('categories', function ($cq) use ($query) {
-                            $cq->where('name', 'like', "%{$query}%");
-                        })
-                        ->orWhereHas('collections', function ($cq) use ($query) {
-                            $cq->where('name', 'like', "%{$query}%");
-                        })
-                        ->orWhereHas('skus', function ($sq) use ($query) {
-                            $sq->where('code', 'like', "%{$query}%");
-                        })
-                        ->orWhereHas('fabric', function ($fq) use ($query) {
-                            $fq->where('name', 'like', "%{$query}%");
-                        })
-                        ->orWhereHas('fit', function ($fq) use ($query) {
-                            $fq->where('name', 'like', "%{$query}%");
-                        })
-                        ->orWhereHas('sizeChart', function ($sq) use ($query) {
-                            $sq->where('name', 'like', "%{$query}%");
-                        })
-                        ->orWhereHas('faqs', function ($fq) use ($query) {
-                            $fq->where('question', 'like', "%{$query}%")
-                               ->orWhere('answer', 'like', "%{$query}%");
-                        });
+                    if (!empty($query)) {
+                        $q->where('name', 'like', "%{$query}%")
+                            ->orWhere('short_description', 'like', "%{$query}%")
+                            ->orWhere('brand_name', 'like', "%{$query}%")
+                            ->orWhere('tags', 'like', "%{$query}%")
+                            ->orWhere('seo_title', 'like', "%{$query}%")
+                            ->orWhere('seo_description', 'like', "%{$query}%")
+                            ->orWhere('seo_keywords', 'like', "%{$query}%")
+                            ->orWhere('use_case', 'like', "%{$query}%")
+                            ->orWhereHas('categories', function ($cq) use ($query) {
+                                $cq->where('name', 'like', "%{$query}%");
+                            })
+                            ->orWhereHas('collections', function ($cq) use ($query) {
+                                $cq->where('name', 'like', "%{$query}%");
+                            })
+                            ->orWhereHas('skus', function ($sq) use ($query) {
+                                $sq->where('code', 'like', "%{$query}%");
+                            });
+                    }
                 });
 
-            $products = $queryBuilder->with(['images', 'skus.color'])->paginate(12);
-        } else {
-            $products = Product::search($query)
-                ->query(function ($builder) {
-                    // Eager load related data and apply any necessary constraints
-                    $builder->with(['images', 'skus.color'])
-                        ->where('is_active', true);
-                })
-                ->paginate(12);
+            $products = $queryBuilder->with(['images', 'skus.color'])->paginate(16);
+            $activeProvider = 'database';
         }
 
         // Record the search if there's a valid query string
@@ -86,7 +95,14 @@ class SearchController extends Controller
             }
         }
 
-        return ProductListResource::collection($products);
+        return ProductListResource::collection($products)->additional([
+            'search_meta' => [
+                'provider' => $activeProvider,
+                'algolia_configured' => $isAlgoliaEnabled,
+                'total_results' => $products->total(),
+                'query' => $query,
+            ],
+        ]);
     }
 
     private function normalizeQuery($phrase)

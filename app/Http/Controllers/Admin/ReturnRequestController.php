@@ -137,30 +137,106 @@ class ReturnRequestController extends Controller
 
     public function index(Request $request)
     {
-        $query = ReturnRequest::with(['order', 'user']);
+        $query = ReturnRequest::with([
+            'order.shippingAddress',
+            'user',
+            'items.orderItem.product.images',
+            'items.orderItem.sku',
+            'items.exchangeVariant',
+        ])->withCount('items');
 
         if ($request->filled('status') && $request->status !== 'all') {
             $query->where('status', $request->status);
         }
 
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->whereHas('order', function($q) use ($search) {
-                $q->where('order_number', 'like', "%{$search}%");
-            })->orWhere('uuid', 'like', "%{$search}%");
+        if ($request->filled('type') && in_array($request->type, ['return', 'exchange'], true)) {
+            $query->where('type', $request->type);
+        }
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('created_at', '>=', $request->date_from);
+        }
+        if ($request->filled('date_to')) {
+            $query->whereDate('created_at', '<=', $request->date_to);
+        }
+
+        if ($search = trim((string) $request->input('search'))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('uuid', 'like', "%{$search}%")
+                    ->orWhere('reason', 'like', "%{$search}%")
+                    ->orWhere('payment_id', 'like', "%{$search}%")
+                    ->orWhereHas('order', function ($oq) use ($search) {
+                        $oq->where('order_number', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('user', function ($uq) use ($search) {
+                        $uq->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($request->input('export') === 'csv') {
+            $exportRows = (clone $query)->latest()->limit(5000)->get();
+            $filename = 'returns-' . now()->format('Y-m-d-His') . '.csv';
+
+            return response()->streamDownload(function () use ($exportRows) {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, [
+                    'RMA UUID', 'Order Number', 'Type', 'Status', 'Customer Name', 'Email',
+                    'Items Count', 'Reason', 'Fee Deducted', 'Refund Amount', 'Fee Payment Status',
+                    'Requested At', 'Approved At', 'Received At', 'Completed At',
+                ]);
+                foreach ($exportRows as $r) {
+                    fputcsv($out, [
+                        $r->uuid,
+                        $r->order?->order_number ?? 'N/A',
+                        strtoupper($r->type),
+                        $r->status,
+                        $r->user?->name ?? $r->order?->shippingAddress?->name ?? 'Guest',
+                        $r->user?->email ?? $r->order?->shippingAddress?->email ?? '',
+                        $r->items_count,
+                        $r->reason,
+                        $r->fee_deducted,
+                        $r->refund_amount,
+                        $r->payment_status,
+                        $r->created_at?->format('Y-m-d H:i:s'),
+                        $r->approved_at?->format('Y-m-d H:i:s'),
+                        $r->received_at?->format('Y-m-d H:i:s'),
+                        $r->completed_at?->format('Y-m-d H:i:s'),
+                    ]);
+                }
+                fclose($out);
+            }, $filename, ['Content-Type' => 'text/csv']);
         }
 
         $returns = $query->latest()->paginate(20)->withQueryString();
 
+        $statusCounts = ReturnRequest::selectRaw('status, COUNT(*) as count')
+            ->groupBy('status')
+            ->pluck('count', 'status')
+            ->toArray();
+
         $stats = [
-            'all' => ReturnRequest::count(),
-            'pending' => ReturnRequest::where('status', 'pending')->count(),
-            'approved' => ReturnRequest::where('status', 'approved')->count(),
-            'received' => ReturnRequest::where('status', 'received')->count(),
-            'completed' => ReturnRequest::where('status', 'completed')->count(),
+            'all' => array_sum($statusCounts),
+            'pending' => $statusCounts['pending'] ?? 0,
+            'approved' => $statusCounts['approved'] ?? 0,
+            'received' => $statusCounts['received'] ?? 0,
+            'completed' => $statusCounts['completed'] ?? 0,
+            'rejected' => $statusCounts['rejected'] ?? 0,
         ];
 
-        return view('admin.returns.index', compact('returns', 'stats'));
+        $kpis = [
+            'total_requests' => $stats['all'],
+            'today_requests' => ReturnRequest::whereDate('created_at', today())->count(),
+            'action_required' => $stats['pending'] + $stats['approved'],
+            'return_count' => ReturnRequest::where('type', 'return')->count(),
+            'exchange_count' => ReturnRequest::where('type', 'exchange')->count(),
+            'total_refunded' => (float) ReturnRequest::where('status', 'completed')->sum('refund_amount'),
+            'total_fees' => (float) ReturnRequest::sum('fee_deducted'),
+        ];
+
+        return view('admin.returns.index', compact('returns', 'stats', 'kpis'));
     }
 
     public function show($id)

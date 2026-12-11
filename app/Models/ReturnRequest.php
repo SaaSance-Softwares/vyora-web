@@ -27,6 +27,16 @@ class ReturnRequest extends Model
                 $model->uuid = (string) Str::uuid();
             }
         });
+
+        static::saved(function ($model) {
+            if ($model->wasChanged('status') || $model->wasRecentlyCreated) {
+                try {
+                    app(\App\Services\ReferralService::class)->handleReturnRequestChange($model);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Referral return hook failed: '.$e->getMessage());
+                }
+            }
+        });
     }
 
     public function order()

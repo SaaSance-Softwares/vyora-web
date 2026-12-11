@@ -1,21 +1,18 @@
 import { ProductDetail, Variant } from "@/types";
 import { formatPrice, cn } from "@/lib/utils";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
 
-import { trackViewContent, trackAddToCart, trackAddToWishlist } from "@/lib/tracking";
+import { trackViewContent, trackAddToCart, trackAddToWishlist, hasMetaConsent } from "@/lib/tracking";
 import axios from "axios";
 import { useCartStore } from "@/store/cart";
 import { useWishlistStore } from "@/store/wishlist";
 import { useUIStore } from "@/store/ui";
 import { useCartDrawerStore } from "@/store/cartDrawer";
+import { useUserActivityStore } from "@/store/userActivity";
 import { usePage, router, useForm } from '@inertiajs/react';
-import { Star, StarHalf, Heart, ShoppingBag, Truck, ShieldCheck, ChevronDown, ChevronUp, X, Ruler, Zap, Camera, Share2, BarChart2 } from "lucide-react";
-import PriceHistoryModal from "./PriceHistoryModal";
-import { Swiper, SwiperSlide } from 'swiper/react';
-import { Pagination, Navigation } from 'swiper/modules';
-import 'swiper/css';
-import 'swiper/css/pagination';
-import 'swiper/css/navigation';
+import { Star, StarHalf, Heart, ShoppingBag, Truck, ShieldCheck, ChevronDown, ChevronUp, X, Ruler, Zap, Camera, Share2, BarChart2, Check, RotateCcw, RefreshCw } from "lucide-react";
+const PriceHistoryModal = lazy(() => import("./PriceHistoryModal"));
+const ProductImageLightbox = lazy(() => import("./ProductImageLightbox"));
 
 // ── Coupon chip with copy feedback ──────────────────────────────────────────
 function CouponChip({ code, parentTextColor, parentSubtextColor }: { code: string; parentTextColor?: string; parentSubtextColor?: string }) {
@@ -41,7 +38,7 @@ function CouponChip({ code, parentTextColor, parentSubtextColor }: { code: strin
 }
 
 
-export default function ProductDetailClient({ product, policies = {}, coupons = [] }: { product: ProductDetail; policies?: Record<string, string>; coupons?: any[] }) {
+export default function ProductDetailClient({ product, policies = {}, coupons = [], initialColor = null }: { product: ProductDetail; policies?: Record<string, string>; coupons?: any[]; initialColor?: string | null }) {
     const { openAuthModal, openQuickView } = useUIStore();
     const { auth, settings } = usePage<any>().props;
     
@@ -52,10 +49,13 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
     const megaDealSubtextColor = settings?.mega_deal_subtext_color || '#9ca3af';
     const megaDealIcon = settings?.mega_deal_icon || '⚡';
     const megaDealBadge = settings?.mega_deal_badge || 'Get at';
+    const megaDealSubtext = settings?.mega_deal_subtext || 'With Pre-Applied Coupon';
     
     const wishlist = useWishlistStore();
     const wishlisted = wishlist.isInWishlist(product.id);
     const [isPriceHistoryOpen, setIsPriceHistoryOpen] = useState(false);
+    const [activeMobileSlide, setActiveMobileSlide] = useState(0);
+    const [zoomIndex, setZoomIndex] = useState<number | null>(null);
 
     // 1. Sanitize image URLs → always resolve to a local /storage/... path served by Next.js public/
     //    Gallery images come back as bare relative paths (e.g. "storage/products/...")
@@ -156,10 +156,94 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
             }
         }
         setSelectedSize(size);
+        setSelectionError(null);
     };
 
-    const [selectedColor, setSelectedColor] = useState<string | null>(null);
+    const availableColors = useMemo(() => {
+        return colors
+            .filter((c: any) =>
+                product.variants.some(
+                    v => v.stock > 0 && v.attributes.find(a => a.name === 'Color')?.value === c.value
+                )
+            )
+            .map((c: any) => c.value as string);
+    }, [colors, product.variants]);
+
+    const formattedAvailableColors = useMemo(() => {
+        if (availableColors.length === 0) return '';
+        if (availableColors.length === 1) return availableColors[0];
+        if (availableColors.length === 2) return `${availableColors[0]} and ${availableColors[1]}`;
+        return `${availableColors.slice(0, -1).join(', ')} and ${availableColors[availableColors.length - 1]}`;
+    }, [availableColors]);
+
+    const colorNameById = useMemo(() => {
+        const map = new Map<string, string>();
+        colors.forEach((c: any) => {
+            if (c.id != null) {
+                map.set(c.id.toString(), c.value);
+            }
+        });
+        return map;
+    }, [colors]);
+
+    const getImageAlt = (img: any, idx: number): string => {
+        const mappedColor = img?.color_id != null ? colorNameById.get(img.color_id.toString()) : undefined;
+        const viewLabel = idx === 0 ? 'Front View' : `View ${idx + 1}`;
+        if (mappedColor) {
+            return `${product.name} in ${mappedColor} – ${viewLabel}`;
+        }
+        return `${product.name} – ${viewLabel}`;
+    };
+
+    const resolveInitialColor = (): string | null => {
+        if (initialColor && colors.some((c: any) => c.value === initialColor)) {
+            return initialColor;
+        }
+        if (typeof window !== 'undefined') {
+            const param = new URLSearchParams(window.location.search).get('color');
+            if (param) {
+                const slugify = (val: string) => val.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+                const needle = slugify(param);
+                const matched = colors.find((c: any) =>
+                    slugify(c.value) === needle || c.value.trim().toLowerCase() === param.trim().toLowerCase()
+                );
+                if (matched) return matched.value;
+            }
+        }
+        return null;
+    };
+
+    const [selectedColor, setSelectedColor] = useState<string | null>(resolveInitialColor);
     const [selectedSize, setSelectedSize] = useState<string | null>(null);
+    const [selectionError, setSelectionError] = useState<string | null>(null);
+    const colorScrollRef = useRef<HTMLDivElement | null>(null);
+    const [hasMoreColors, setHasMoreColors] = useState(false);
+
+    useEffect(() => {
+        const checkOverflow = () => {
+            const el = colorScrollRef.current;
+            setHasMoreColors(!!el && el.scrollWidth > el.clientWidth + 4);
+        };
+        checkOverflow();
+        window.addEventListener('resize', checkOverflow);
+        return () => window.removeEventListener('resize', checkOverflow);
+    }, [colors.length]);
+
+    const handleColorSelect = (colorValue: string) => {
+        const nextColor = selectedColor === colorValue ? null : colorValue;
+        setSelectedColor(nextColor);
+        setSelectionError(null);
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            if (nextColor) {
+                const slug = nextColor.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+                url.searchParams.set('color', slug);
+            } else {
+                url.searchParams.delete('color');
+            }
+            window.history.replaceState({}, '', url.toString());
+        }
+    };
     const [pincode, setPincode] = useState(auth?.user?.default_pincode || '');
     const [pincodeResult, setPincodeResult] = useState<{available: boolean, message: string} | null>(null);
     const [isCheckingPincode, setIsCheckingPincode] = useState(false);
@@ -209,8 +293,8 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
         return filtered.length > 0 ? filtered : uniqueImages;
     }, [uniqueImages, selectedColor, colors]);
 
-    // Accordion & drawer states
-    const [openAccordion, setOpenAccordion] = useState<string | null>('description');
+    // Accordion & drawer states (all closed by default)
+    const [openAccordion, setOpenAccordion] = useState<string | null>(null);
     const [showSizeChart, setShowSizeChart] = useState(false);
     const [sizeChartTab, setSizeChartTab] = useState<'chart' | 'measure'>('chart');
     const [showReviewModal, setShowReviewModal] = useState(false);
@@ -240,17 +324,43 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
     }, [product.size_chart]);
 
     const currentVariant = useMemo(() => {
-        if (!selectedColor || !selectedSize) return null;
-        return product.variants.find(v =>
-            v.attributes.find(a => a.name === 'Color')?.value === selectedColor &&
-            v.attributes.find(a => a.name === 'Size')?.value === selectedSize
-        );
-    }, [selectedColor, selectedSize, product.variants]);
+        if (colors.length > 0 && !selectedColor) return null;
+        if (sizes.length > 0 && !selectedSize) return null;
+        if (product.variants.length === 0) return null;
+        return product.variants.find(v => {
+            const colorMatch = colors.length === 0 || v.attributes.find(a => a.name === 'Color')?.value === selectedColor;
+            const sizeMatch = sizes.length === 0 || v.attributes.find(a => a.name === 'Size')?.value === selectedSize;
+            return colorMatch && sizeMatch;
+        }) || null;
+    }, [selectedColor, selectedSize, product.variants, colors.length, sizes.length]);
 
-    // Track ViewContent on mount or variant change
+    // Track ViewContent on mount, variant change, or when user accepts consent banner
     useEffect(() => {
         const variantCode = currentVariant?.code || product.variants?.[0]?.code;
-        trackViewContent(product, variantCode);
+        let sentWithConsent = false;
+
+        const fireViewContent = () => {
+            if (sentWithConsent) return;
+            if (hasMetaConsent()) {
+                sentWithConsent = true;
+            }
+            trackViewContent(product, variantCode);
+        };
+
+        fireViewContent();
+        window.addEventListener('cookie_consent_updated', fireViewContent);
+
+        if (product?.id) {
+            useUserActivityStore.getState().trackView(product.id, currentVariant?.id, {
+                name: product.name,
+                slug: product.slug,
+                price: product.price,
+            });
+        }
+
+        return () => {
+            window.removeEventListener('cookie_consent_updated', fireViewContent);
+        };
     }, [product.id, currentVariant?.code]);
 
     const cart = useCartStore();
@@ -278,20 +388,52 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
         }
     };
 
+    const showSelectionWarning = () => {
+        const needColor = colors.length > 0 && !selectedColor;
+        const needSize = sizes.length > 0 && !selectedSize;
+        if (needColor && needSize) {
+            setSelectionError('Please select a color and size');
+        } else if (needColor) {
+            setSelectionError('Please select a color');
+        } else if (needSize) {
+            setSelectionError('Please select a size');
+        } else {
+            setSelectionError('Selected variant is currently unavailable');
+        }
+        (document.getElementById('pdp-variant-selector') || document.getElementById('actions-container'))
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    const resolveCartVariant = () => {
+        if (currentVariant) return currentVariant;
+        if (product.variants.length === 0) {
+            return {
+                id: product.id,
+                code: (product as any).sku || undefined,
+                price: product.price,
+                mrp: product.mrp,
+                stock: (product as any).stock ?? 1,
+            };
+        }
+        return null;
+    };
+
     function addToCart() {
-        if (!currentVariant) return openQuickView(product, 'cart');
+        const activeVariant = resolveCartVariant();
+        if (!activeVariant) return showSelectionWarning();
         const colorObj = colors.find(c => c.value === selectedColor);
         const colorImg = colorObj ? product.images?.find((img: any) => img.color_id?.toString() === colorObj.id?.toString()) : null;
+        const variantLabel = [selectedColor, selectedSize].filter(Boolean).join(' - ');
         
         cart.addItem({
-            skuId: currentVariant.id,
-            skuCode: currentVariant.code || undefined,
+            skuId: activeVariant.id,
+            skuCode: activeVariant.code || undefined,
             productId: product.id,
             name: product.name,
             slug: product.slug,
-            variant: `${selectedColor} - ${selectedSize}`,
-            price: currentVariant.price,
-            mrp: Math.max(Number(currentVariant.mrp) || 0, Number(product.mrp) || 0, Number(currentVariant.price)),
+            variant: variantLabel,
+            price: activeVariant.price,
+            mrp: Math.max(Number(activeVariant.mrp) || 0, Number(product.mrp) || 0, Number(activeVariant.price)),
             image: colorImg?.url || cleanMasterImage || '',
             quantity: 1,
             tax_class: product.tax_class,
@@ -303,7 +445,7 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
             exchangeDays: product.is_exchangeable ? product.exchange_days : null,
             returnDays: product.is_returnable ? product.return_days : null,
         });
-        trackAddToCart(product, 1, currentVariant.code);
+        trackAddToCart(product, 1, activeVariant.code);
         if (settings?.cart_drawer_enabled !== '0') {
             useCartDrawerStore.getState().openCartDrawer();
         }
@@ -346,19 +488,21 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
     }
 
     function buyNow() {
-        if (!currentVariant) return openQuickView(product, 'buy');
+        const activeVariant = resolveCartVariant();
+        if (!activeVariant) return showSelectionWarning();
         const colorObj = colors.find(c => c.value === selectedColor);
         const colorImg = colorObj ? product.images?.find((img: any) => img.color_id?.toString() === colorObj.id?.toString()) : null;
+        const variantLabel = [selectedColor, selectedSize].filter(Boolean).join(' - ');
 
         cart.addItem({
-            skuId: currentVariant.id,
-            skuCode: currentVariant.code || undefined,
+            skuId: activeVariant.id,
+            skuCode: activeVariant.code || undefined,
             productId: product.id,
             name: product.name,
             slug: product.slug,
-            variant: `${selectedColor} - ${selectedSize}`,
-            price: currentVariant.price,
-            mrp: Math.max(Number(currentVariant.mrp) || 0, Number(product.mrp) || 0, Number(currentVariant.price)),
+            variant: variantLabel,
+            price: activeVariant.price,
+            mrp: Math.max(Number(activeVariant.mrp) || 0, Number(product.mrp) || 0, Number(activeVariant.price)),
             image: colorImg?.url || cleanMasterImage || '',
             quantity: 1,
             tax_class: product.tax_class,
@@ -370,32 +514,54 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
             exchangeDays: product.is_exchangeable ? product.exchange_days : null,
             returnDays: product.is_returnable ? product.return_days : null,
         });
-        trackAddToCart(product, 1, currentVariant.code);
+        trackAddToCart(product, 1, activeVariant.code);
         router.visit('/checkout');
     }
+
+    const activeCouponPrice = currentVariant ? currentVariant.coupon_price : product.coupon_price;
+    const floatingBuyPrice = activeCouponPrice ?? (currentVariant ? currentVariant.price : product.price);
+    const [couponHint, setCouponHint] = useState(false);
+
+    const handleCouponBadgeClick = () => {
+        if (currentVariant) {
+            buyNow();
+            return;
+        }
+        setCouponHint(true);
+        document.getElementById('pdp-variant-selector')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => setCouponHint(false), 3500);
+    };
 
     return (
         <>
             {/* Floating Mobile Action Bar */}
             <div 
                 className={cn(
-                    "fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 bg-white/90 backdrop-blur-md border-t border-gray-200 p-3 sm:hidden transition-transform duration-300 ease-in-out",
+                    "fixed left-0 right-0 z-40 bg-white/90 backdrop-blur-md border-t border-gray-200 p-3 sm:hidden transition-transform duration-300 ease-in-out",
+                    settings?.mobile_nav_position === 'top'
+                        ? "bottom-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+                        : "bottom-[calc(3.5rem+env(safe-area-inset-bottom))]",
                     actionsInView ? "translate-y-full opacity-0 pointer-events-none" : "translate-y-0 opacity-100"
                 )}
             >
                 <div className="flex gap-2">
                     <button
                         onClick={buyNow}
-                        className="flex-1 bg-black text-white py-3 px-2 rounded-xl font-bold uppercase tracking-widest text-xs hover:bg-gray-900 transition-colors shadow-lg shadow-black/20 active:scale-95"
+                        className="flex-1 bg-black text-white py-3 px-4 rounded-xl font-bold uppercase tracking-widest text-xs hover:bg-gray-900 transition-colors shadow-lg shadow-black/20 active:scale-95 flex items-center justify-center gap-1.5"
                     >
-                        Buy Now
+                        <span>Buy Now @</span>
+                        <span className="text-sm font-black tracking-normal">
+                            {formatPrice(floatingBuyPrice)}
+                        </span>
                     </button>
                     <button
                         onClick={addToCart}
                         disabled={currentVariant && currentVariant.stock <= 0}
-                        className="flex-1 bg-white border-2 border-black text-black py-3 px-2 rounded-xl font-bold uppercase tracking-widest text-xs hover:bg-gray-50 transition-colors active:scale-95 disabled:opacity-50"
+                        aria-label={currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart"}
+                        title={currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart"}
+                        className="w-12 shrink-0 flex items-center justify-center bg-white border-2 border-black text-black py-3 rounded-xl hover:bg-gray-50 transition-colors active:scale-95 disabled:opacity-50"
                     >
-                        {currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart"}
+                        <ShoppingBag className="w-5 h-5" />
                     </button>
                 </div>
             </div>
@@ -422,33 +588,64 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                                 ) : (
                                     <img
                                         src={img.url}
-                                        alt={`${product.name} view ${idx + 1}`}
-                                        className={cn(idx === 0 && !selectedColor ? "object-contain bg-gray-100/50" : "object-cover", "object-center w-full h-full absolute inset-0")}
+                                        alt={getImageAlt(img, idx)}
+                                        width={800}
+                                        height={1067}
+                                        loading={idx === 0 ? "eager" : "lazy"}
+                                        decoding={idx === 0 ? "sync" : "async"}
+                                        {...(idx === 0 ? { fetchPriority: "high" } : {})}
+                                        onClick={() => setZoomIndex(idx)}
+                                        className={cn(idx === 0 && !selectedColor ? "object-contain bg-gray-100/50" : "object-cover", "object-center w-full h-full absolute inset-0 cursor-zoom-in")}
                                     />
                                 )}
                             </div>
                         ))}
                     </div>
 
-                    {/* Mobile Slider (Hidden on Desktop) */}
-                    <div className="md:hidden block">
-                        <Swiper
-                            modules={[Pagination]}
-                            pagination={{ clickable: true }}
-                            spaceBetween={0}
-                            slidesPerView={1}
-                            className="w-full aspect-[4/5] sm:rounded-xl overflow-hidden shadow-sm"
+                    {/* Mobile Slider (Native CSS Scroll Snap — zero Swiper JS upfront) */}
+                    <div className="md:hidden block relative">
+                        <div
+                            onScroll={(e) => {
+                                const el = e.currentTarget;
+                                if (el.clientWidth > 0) {
+                                    setActiveMobileSlide(Math.round(el.scrollLeft / el.clientWidth));
+                                }
+                            }}
+                            className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth w-full aspect-[4/5] sm:rounded-xl shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                         >
                             {displayedImages.map((img, idx) => (
-                                <SwiperSlide key={img.id || idx} className="relative w-full h-full bg-gray-50">
+                                <div key={img.id || idx} className="relative w-full h-full shrink-0 snap-center bg-gray-50">
                                     {img.url.match(/\.(mp4|webm|mov|qt)$/i) ? (
                                         <video src={img.url} className="w-full h-full object-contain bg-gray-100/50 object-center absolute inset-0" autoPlay loop muted playsInline />
                                     ) : (
-                                        <img src={img.url} alt={`${product.name} view ${idx + 1}`} className="w-full h-full absolute inset-0 object-contain bg-gray-100/50 object-center" />
+                                        <img
+                                            src={img.url}
+                                            alt={getImageAlt(img, idx)}
+                                            width={800}
+                                            height={1000}
+                                            loading={idx === 0 ? "eager" : "lazy"}
+                                            decoding={idx === 0 ? "sync" : "async"}
+                                            {...(idx === 0 ? { fetchPriority: "high" } : {})}
+                                            onClick={() => setZoomIndex(idx)}
+                                            className="w-full h-full absolute inset-0 object-contain bg-gray-100/50 object-center cursor-zoom-in"
+                                        />
                                     )}
-                                </SwiperSlide>
+                                </div>
                             ))}
-                        </Swiper>
+                        </div>
+                        {displayedImages.length > 1 && (
+                            <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
+                                {displayedImages.map((_, idx) => (
+                                    <span
+                                        key={idx}
+                                        className={cn(
+                                            "h-1.5 rounded-full transition-all",
+                                            activeMobileSlide === idx ? "w-4 bg-black" : "w-1.5 bg-black/30"
+                                        )}
+                                    />
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -462,7 +659,7 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                                     {product.brand && (
                                         <h2 className="text-xs font-bold tracking-widest text-gray-500 uppercase mb-2">{product.brand}</h2>
                                     )}
-                                    <h1 className="text-2xl sm:text-3xl font-heading font-medium text-gray-900 mb-3 leading-tight">{product.name}</h1>
+                                    <h1 className="text-lg font-normal sm:text-3xl sm:font-medium font-heading text-gray-900 mb-3 leading-tight">{product.name}</h1>
                                 </div>
                                 <button onClick={handleShare} className="p-2 sm:p-2.5 mt-1 sm:mt-0 shrink-0 border border-gray-200 rounded-full hover:bg-gray-50 hover:border-gray-300 transition-colors" title="Share this product">
                                     <Share2 className="w-4 h-4 sm:w-5 sm:h-5 text-gray-700" />
@@ -495,22 +692,7 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                             )}
                         </div>
 
-                        {/* 6. Delivery Timeline */}
-                        {product.delivery_timeline && (
-                            <div className="order-6 md:order-7 flex items-start gap-2 bg-gray-50/50 p-2.5 rounded-lg border border-gray-100">
-                                <Truck className="w-5 h-5 text-gray-700 shrink-0 mt-0.5" />
-                                <div>
-                                    <p className="text-sm text-gray-900 font-medium">
-                                        Delivered by <span className="font-bold">{product.delivery_timeline.formatted_date}</span>
-                                    </p>
-                                    {product.delivery_timeline.show_to_user && (
-                                        <p className="text-[11px] text-gray-500 mt-0.5">{product.delivery_timeline.show_to_user}</p>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* 7. Fit & Fabric */}
+                        {/* 6. Fit & Fabric */}
                         {(product.fit || product.fabric) && (
                             <div className="order-7 md:order-2 flex flex-wrap gap-2 -mt-2 md:-mt-5">
                                 {product.fit && (
@@ -534,12 +716,12 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                         {/* 4-5. Pricing Grid */}
                         <div className="order-2 md:order-3 pt-2 md:pt-0 border-t border-gray-200 md:border-none">
                             <div className="flex items-end gap-3">
-                                <span className="text-3xl font-heading font-extrabold text-gray-900 leading-none">
+                                <span className="text-2xl sm:text-3xl font-heading font-extrabold text-gray-900 leading-none">
                                     {formatPrice(currentVariant ? currentVariant.price : product.price)}
                                 </span>
                                 {((currentVariant?.mrp || product.mrp) > (currentVariant?.price || product.price)) && (
                                     <div className="flex items-center gap-3 pb-0.5">
-                                        <span className="text-lg font-medium text-gray-400 line-through leading-none">
+                                        <span className="text-base sm:text-lg font-medium text-gray-400 line-through leading-none">
                                             {formatPrice(currentVariant ? currentVariant.mrp : product.mrp)}
                                         </span>
                                         <span className="text-xs font-black bg-red-50 text-red-600 px-2 py-1 rounded-md tracking-wide">
@@ -551,27 +733,62 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                                     type="button"
                                     onClick={() => setIsPriceHistoryOpen(true)}
                                     title="View Price History"
-                                    className="pb-1 text-zinc-400 hover:text-black transition-colors"
+                                    aria-label="View Price History"
+                                    className="min-w-[44px] min-h-[44px] -my-2 flex items-center justify-center text-zinc-400 hover:text-black transition-colors cursor-pointer"
                                 >
                                     <BarChart2 className="w-5 h-5" />
                                 </button>
                             </div>
-                            <p className="text-xs text-gray-500 mt-3 font-semibold tracking-wide uppercase">Inclusive of all taxes and shipping</p>
+                            {(() => {
+                                const prepaidRule = settings?.shipping_rules?.prepaid;
+                                const isShippingIncluded = prepaidRule
+                                    ? (prepaidRule.type === 'included' ||
+                                       prepaidRule.type === 'free' ||
+                                       (prepaidRule.type === 'flat' && parseFloat(prepaidRule.fee) === 0))
+                                    : false;
+                                const hasAutoDiscount = Boolean(activeCouponPrice || coupons.length > 0);
+                                const lineText = hasAutoDiscount
+                                    ? (isShippingIncluded
+                                        ? 'Shipping included · Extra discount auto-applied at checkout'
+                                        : 'Extra discount auto-applied at checkout')
+                                    : (isShippingIncluded
+                                        ? 'Inclusive of all taxes and shipping'
+                                        : 'Inclusive of all taxes');
+
+                                return (
+                                    <p className="text-xs text-gray-600 mt-2.5 sm:mt-3 font-semibold">
+                                        {lineText}
+                                    </p>
+                                );
+                            })()}
+                            {product.delivery_timeline && (
+                                <p className="text-xs text-gray-600 mt-1.5 flex items-center gap-1.5 font-medium">
+                                    <Truck className="w-3.5 h-3.5 text-gray-700 shrink-0" />
+                                    <span>
+                                        Delivered by <strong className="text-gray-900">{product.delivery_timeline.formatted_date}</strong>
+                                    </span>
+                                </p>
+                            )}
                             
-                            <div className="flex flex-wrap items-center gap-3 mt-3">
-                                {product.delivery_timeline && (
-                                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-gray-50 border border-gray-100">
-                                        <Truck className="w-3.5 h-3.5 text-gray-600" />
-                                        <span className="text-[11px] font-bold text-gray-800 tracking-wide uppercase">
-                                            Delivered by {product.delivery_timeline.formatted_date}
-                                        </span>
-                                    </div>
-                                )}
-                                
+                            <div className="hidden sm:flex flex-wrap items-center gap-3 mt-3">
                                 {/* Inline Coupon Badge for Product Detail */}
-                                {product.coupon_price && (
-                                    <div className="inline-block text-[11px] text-gray-500 font-medium bg-green-50/50 px-2.5 py-1.5 rounded-md border border-green-100/50">
-                                        Best Price <span className="text-green-700 font-bold">{formatPrice(product.coupon_price)}</span> with coupon
+                                {activeCouponPrice && (
+                                    <div className="space-y-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={handleCouponBadgeClick}
+                                            className="inline-flex items-center gap-1.5 text-[11px] text-gray-600 font-medium bg-green-50/70 hover:bg-green-100/70 px-2.5 py-1.5 rounded-md border border-green-200/70 transition-colors cursor-pointer text-left"
+                                        >
+                                            <Check size={12} className="text-green-700 shrink-0" strokeWidth={3} />
+                                            <span>
+                                                Best Price <span className="text-green-700 font-bold">{formatPrice(activeCouponPrice)}</span><span className="hidden sm:inline"> · Auto-applied at checkout</span>
+                                            </span>
+                                        </button>
+                                        {couponHint && (
+                                            <p className="text-[11px] font-semibold text-green-700">
+                                                ✓ No code needed — select your color & size below and tap Buy Now.
+                                            </p>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -580,7 +797,7 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                         {/* MEGA DEAL CARD */}
                         {coupons.length > 0 && (
                             <div 
-                                className="order-3 md:order-4 rounded-2xl p-4 flex flex-col gap-4 shadow-xl border border-gray-700/50"
+                                className="order-5 md:order-4 rounded-2xl p-4 flex flex-col gap-4 shadow-xl border border-gray-700/50"
                                 style={{ background: `linear-gradient(to right, ${megaDealBgFrom}, ${megaDealBgTo})` }}
                             >
                                 {[...coupons].sort((a, b) => {
@@ -620,44 +837,36 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                                     }
 
                                     return (
-                                        <div key={coupon.id} className="flex flex-col gap-3 group">
-                                            <div className="flex items-center justify-between gap-3">
-                                                <div className="flex items-center gap-2.5 min-w-0">
-                                                    <span className="text-xl leading-none shrink-0 flex items-center justify-center">
-                                                        {megaDealIcon.startsWith('http') ? (
-                                                            <img src={megaDealIcon} alt="deal" className="h-6 w-auto object-contain" />
-                                                        ) : (
-                                                            megaDealIcon
-                                                        )}
+                                        <div key={coupon.id} className="flex flex-col gap-2.5 group">
+                                            <div className="flex items-center justify-center gap-2.5 min-w-0">
+                                                <span className="text-xl leading-none shrink-0 flex items-center justify-center" style={{ color: megaDealTextColor }}>
+                                                    {megaDealIcon.startsWith('http') ? (
+                                                        <img src={megaDealIcon} alt="deal" className="h-6 w-auto object-contain" />
+                                                    ) : (
+                                                        megaDealIcon
+                                                    )}
+                                                </span>
+                                                <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 min-w-0 relative group-hover:scale-105 transition-transform duration-300">
+                                                    <span 
+                                                        className="text-lg font-bold"
+                                                        style={{ color: megaDealTextColor }}
+                                                    >
+                                                        {megaDealBadge}
                                                     </span>
-                                                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 relative group-hover:scale-105 transition-transform duration-300">
+                                                    {discountedPrice !== null && (
                                                         <span 
-                                                            className="text-lg font-bold"
+                                                            className="text-[22px] font-black tracking-tight relative pb-1"
                                                             style={{ color: megaDealTextColor }}
                                                         >
-                                                            {megaDealBadge}
+                                                            <span className="relative z-10">{formatPrice(discountedPrice)}</span>
+                                                            <svg className="absolute bottom-0 left-0 w-full h-1.5 text-yellow-400" preserveAspectRatio="none" viewBox="0 0 100 100"><path d="M0,80 Q50,90 100,70" stroke="currentColor" strokeWidth="15" fill="none" strokeLinecap="round"/></svg>
                                                         </span>
-                                                        {discountedPrice !== null && (
-                                                            <span 
-                                                                className="text-[22px] font-black tracking-tight truncate relative"
-                                                                style={{ color: megaDealTextColor }}
-                                                            >
-                                                                <span className="relative z-10">{formatPrice(discountedPrice)}</span>
-                                                                <svg className="absolute -bottom-1 left-0 w-full h-1.5 text-yellow-400" preserveAspectRatio="none" viewBox="0 0 100 100"><path d="M0,80 Q50,90 100,70" stroke="currentColor" strokeWidth="15" fill="none" strokeLinecap="round"/></svg>
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                {/* Right: Extra xxx Off Pill */}
-                                                <div className="shrink-0">
-                                                    <span className="inline-block px-3 py-1.5 rounded-lg text-white text-xs font-bold whitespace-nowrap bg-[#2ecc71] shadow-sm">
-                                                        Extra {formatPrice(savingsValue)} Off
-                                                    </span>
+                                                    )}
                                                 </div>
                                             </div>
-                                            <div className="flex items-center justify-center w-full pt-1">
-                                                <span className="text-xs font-medium tracking-wide uppercase" style={{ color: megaDealTextColor, opacity: 0.8 }}>
-                                                    With Pre-Applied Coupon
+                                            <div className="flex items-center justify-center w-full text-center">
+                                                <span className="text-xs font-medium tracking-wide uppercase" style={{ color: megaDealTextColor, opacity: 0.85 }}>
+                                                    {savingsValue > 0 ? `Extra ${formatPrice(savingsValue)} Off · ${megaDealSubtext}` : megaDealSubtext}
                                                 </span>
                                             </div>
                                         </div>
@@ -666,30 +875,43 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                             </div>
                         )}
 
-                        <div className="order-4 md:order-5 flex flex-col gap-y-6 pt-4 md:pt-0 border-t border-gray-200 md:border-none">
+                        <div id="pdp-variant-selector" className="order-3 md:order-5 flex flex-col gap-y-5 pt-2 md:pt-0 border-t border-gray-200 md:border-none">
                         {/* 6. Color Selection Swatches */}
                         {colors.length > 0 && (
                             <div>
-                                <div className="flex justify-between items-center mb-3">
+                                <div className="flex justify-between items-center mb-3 gap-2">
                                     <h3 className="text-sm font-semibold text-gray-900">Color Variant: <span className="text-gray-500 font-normal">{selectedColor}</span></h3>
+                                    {hasMoreColors && (
+                                        <span className="text-xs font-medium text-gray-500 shrink-0">More colors →</span>
+                                    )}
                                 </div>
-                                <div className="flex flex-wrap gap-3">
+                                <div
+                                    ref={colorScrollRef}
+                                    className="flex flex-nowrap gap-2.5 overflow-x-auto pb-1 pr-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                                >
                                     {colors.map((color: any) => {
                                         // Map color id dynamically back to first matching image uploaded against it via native mapping!
-                                        const matchingImg = uniqueImages.find(img => img.color_id && img.color_id.toString() === color.id?.toString()) || uniqueImages[0];
+                                        const colorSpecificImg = uniqueImages.find(img => img.color_id && img.color_id.toString() === color.id?.toString());
+                                        const matchingImg = colorSpecificImg || uniqueImages[0];
+                                        const swatchAlt = colorSpecificImg
+                                            ? `${product.name} in ${color.value} – Swatch`
+                                            : product.name;
                                         return (
                                             <button
                                                 key={color.value}
-                                                onClick={() => setSelectedColor(selectedColor === color.value ? null : color.value)}
+                                                type="button"
+                                                aria-label={`Select ${product.name} in ${color.value}`}
+                                                aria-pressed={selectedColor === color.value}
+                                                onClick={() => handleColorSelect(color.value)}
                                                 className={cn(
-                                                    "relative w-[4.5rem] h-[5.5rem] rounded-xl overflow-hidden transition-all group outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black cursor-pointer",
-                                                    selectedColor === color.value ? "ring-2 ring-offset-2 ring-black shadow-lg scale-105" : "border-2 border-transparent hover:border-gray-300 opacity-80 hover:opacity-100"
+                                                    "relative shrink-0 w-[4.25rem] sm:w-[4.5rem] h-[5.25rem] sm:h-[5.5rem] rounded-xl overflow-hidden transition-all group outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black cursor-pointer",
+                                                    selectedColor === color.value ? "ring-2 ring-offset-2 ring-black shadow-lg scale-[1.03]" : "border-2 border-transparent hover:border-gray-300 opacity-85 hover:opacity-100"
                                                 )}
                                             >
                                                 {matchingImg.url.match(/\.(mp4|webm|mov|qt)$/i) ? (
                                                     <video src={matchingImg.url} className="w-full h-full object-cover absolute inset-0" autoPlay loop muted playsInline />
                                                 ) : (
-                                                    <img src={matchingImg.url} alt={color.value} className="w-full h-full absolute inset-0 object-cover" />
+                                                    <img src={matchingImg.url} alt={swatchAlt} className="w-full h-full absolute inset-0 object-cover" />
                                                 )}
                                                 {/* Hover Tooltip Overlay mapped over visually */}
                                                 <span className={cn(
@@ -702,6 +924,12 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                                         );
                                     })}
                                 </div>
+                                {formattedAvailableColors && (
+                                    <p className="mt-3 text-xs text-gray-600">
+                                        <span className="font-semibold text-gray-800">Available Colours:</span>{' '}
+                                        {formattedAvailableColors}.
+                                    </p>
+                                )}
                             </div>
                         )}
 
@@ -711,7 +939,7 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                                 <div className="flex justify-between items-center mb-3">
                                     <h3 className="text-sm font-semibold text-gray-900">Select Size</h3>
                                     {product.size_chart && (
-                                        <button onClick={() => setShowSizeChart(true)} className="text-xs font-bold text-gray-500 underline uppercase tracking-wider hover:text-black transition-colors underline-offset-4 flex items-center gap-1 cursor-pointer"><Ruler className="w-3 h-3" /> Size Chart</button>
+                                        <button onClick={() => setShowSizeChart(true)} className="min-h-[44px] py-2 px-1 text-xs font-bold text-gray-500 underline uppercase tracking-wider hover:text-black transition-colors underline-offset-4 flex items-center gap-1 cursor-pointer"><Ruler className="w-3 h-3" /> Size Chart</button>
                                     )}
                                 </div>
                                 <div className="flex flex-wrap gap-2.5">
@@ -749,29 +977,67 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                         </div> {/* End Options Wrapper */}
 
                         {/* 9. Commerce Actions */}
-                        <div className="order-5 md:order-6 flex flex-col sm:flex-row gap-3 -mt-2 md:-mt-4" id="actions-container">
-                            <button
-                                onClick={buyNow}
-                                className="flex-1 bg-black text-white py-4 px-2 rounded-xl font-bold uppercase tracking-widest text-sm hover:bg-gray-900 transition-colors shadow-xl shadow-black/20 active:scale-[0.98] outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black"
-                            >
-                                Buy It Now
-                            </button>
-                            <div className="flex gap-3 flex-1">
+                        <div className="order-4 md:order-6 space-y-3 -mt-1 md:-mt-4" id="actions-container">
+                            {selectionError && (
+                                <div role="alert" className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-semibold">
+                                    {selectionError}
+                                </div>
+                            )}
+                            <div className="flex flex-col sm:flex-row gap-3">
                                 <button
-                                    onClick={addToCart}
-                                    disabled={currentVariant && currentVariant.stock <= 0}
-                                    className="flex-1 bg-white border-2 border-black text-black py-4 px-2 rounded-xl font-bold uppercase tracking-widest text-sm hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:border-gray-300 disabled:text-gray-400 disabled:cursor-not-allowed active:scale-[0.98] outline-none"
+                                    onClick={buyNow}
+                                    className="flex-1 bg-black text-white py-4 px-2 rounded-xl font-bold uppercase tracking-widest text-sm hover:bg-gray-900 transition-colors shadow-xl shadow-black/20 active:scale-[0.98] outline-none focus:ring-2 focus:ring-offset-2 focus:ring-black"
                                 >
-                                    {currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart"}
+                                    Buy It Now
                                 </button>
-                                <button 
-                                    onClick={handleWishlistToggle} 
-                                    className={`w-14 sm:w-16 shrink-0 flex items-center justify-center border-2 rounded-xl transition-all active:scale-95 outline-none ${wishlisted ? 'border-red-200 bg-red-50 text-red-500' : 'border-gray-200 text-gray-500 hover:text-red-500 hover:border-red-200 hover:bg-red-50'}`}
-                                >
-                                    <Heart className={`w-5 h-5 sm:w-6 sm:h-6 ${wishlisted ? 'fill-red-500' : ''}`} />
-                                </button>
+                                <div className="flex gap-3 flex-1">
+                                    <button
+                                        onClick={addToCart}
+                                        disabled={currentVariant && currentVariant.stock <= 0}
+                                        className="flex-1 bg-white border-2 border-black text-black py-4 px-2 rounded-xl font-bold uppercase tracking-widest text-sm hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:border-gray-300 disabled:text-gray-400 disabled:cursor-not-allowed active:scale-[0.98] outline-none"
+                                    >
+                                        {currentVariant && currentVariant.stock <= 0 ? "Out of Stock" : "Add to Cart"}
+                                    </button>
+                                    <button 
+                                        onClick={handleWishlistToggle} 
+                                        aria-label={wishlisted ? "Remove from Wishlist" : "Add to Wishlist"}
+                                        className={`w-14 sm:w-16 shrink-0 flex items-center justify-center border-2 rounded-xl transition-all active:scale-95 outline-none ${wishlisted ? 'border-red-200 bg-red-50 text-red-500' : 'border-gray-200 text-gray-500 hover:text-red-500 hover:border-red-200 hover:bg-red-50'}`}
+                                    >
+                                        <Heart className={`w-5 h-5 sm:w-6 sm:h-6 ${wishlisted ? 'fill-red-500' : ''}`} />
+                                    </button>
+                                </div>
                             </div>
                         </div>
+
+                        {/* Trust Badges (Delivery, Exchange, Return) */}
+                        {(product.delivery_timeline || product.is_exchangeable || product.is_returnable) && (
+                            <div className="order-5 md:order-7 grid grid-flow-col auto-cols-fr gap-2 pt-1">
+                                {product.delivery_timeline && (
+                                    <div className="flex flex-col items-center text-center bg-gray-50 border border-gray-100 rounded-xl px-2 py-3 gap-1.5">
+                                        <Truck className="w-6 h-6 sm:w-7 sm:h-7 text-gray-900 shrink-0" strokeWidth={1.75} />
+                                        <span className="text-[11px] sm:text-xs font-semibold text-gray-800 leading-tight">
+                                            Delivered by {product.delivery_timeline.formatted_date}
+                                        </span>
+                                    </div>
+                                )}
+                                {product.is_exchangeable && (
+                                    <div className="flex flex-col items-center text-center bg-gray-50 border border-gray-100 rounded-xl px-2 py-3 gap-1.5">
+                                        <RefreshCw className="w-6 h-6 sm:w-7 sm:h-7 text-gray-900 shrink-0" strokeWidth={1.75} />
+                                        <span className="text-[11px] sm:text-xs font-semibold text-gray-800 leading-tight">
+                                            {product.exchange_days} Days Easy Exchange
+                                        </span>
+                                    </div>
+                                )}
+                                {product.is_returnable && (
+                                    <div className="flex flex-col items-center text-center bg-gray-50 border border-gray-100 rounded-xl px-2 py-3 gap-1.5">
+                                        <RotateCcw className="w-6 h-6 sm:w-7 sm:h-7 text-gray-900 shrink-0" strokeWidth={1.75} />
+                                        <span className="text-[11px] sm:text-xs font-semibold text-gray-800 leading-tight">
+                                            {product.return_days} Days Easy Return
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         {/* 10. Delivery Pincode */}
                         <div className="order-8 md:order-8 bg-gray-50 p-5 rounded-xl border border-gray-100 space-y-3 mt-4 md:mt-8">
@@ -813,7 +1079,7 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                         </div>
 
                         {/* 11-14. Accordions */}
-                        <div className="order-10 md:order-10 border-t border-gray-200 mt-4 md:mt-10 divide-y divide-gray-100">
+                        <div className="order-10 md:order-10 border-t border-gray-200 mt-0 md:mt-4 divide-y divide-gray-100">
                             {/* Description */}
                             <div className="py-2">
                                 <button onClick={() => setOpenAccordion(openAccordion === 'description' ? null : 'description')} className="flex w-full items-center justify-between py-4 font-bold text-gray-900 group outline-none cursor-pointer">
@@ -1093,7 +1359,7 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                             {activeColorImage.url.match(/\.(mp4|webm|mov|qt)$/i) ? (
                                 <video src={activeColorImage.url} className="w-full h-full object-cover absolute inset-0" autoPlay loop muted playsInline />
                             ) : (
-                                <img src={activeColorImage.url} alt={product.name} className="w-full h-full absolute inset-0 object-cover" />
+                                <img src={activeColorImage.url} alt={getImageAlt(activeColorImage, 0)} className="w-full h-full absolute inset-0 object-cover" />
                             )}
                         </div>
                     )}
@@ -1195,7 +1461,10 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                                     {colors.map((color: any) => (
                                         <div key={color.value} className="relative group">
                                             <button
-                                                onClick={() => setSelectedColor(color.value)}
+                                                type="button"
+                                                aria-label={`Select ${product.name} in ${color.value}`}
+                                                aria-pressed={selectedColor === color.value}
+                                                onClick={() => handleColorSelect(color.value)}
                                                 className={cn(
                                                     "w-10 h-10 rounded-full border-2 transition-all p-0.5",
                                                     selectedColor === color.value ? "border-black scale-110 shadow-md" : "border-transparent hover:border-gray-200"
@@ -1257,12 +1526,27 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                 </div>
             </div>
             {/* ──────────────────────────────────────────────────────────── */}
-            <PriceHistoryModal
-                isOpen={isPriceHistoryOpen}
-                onClose={() => setIsPriceHistoryOpen(false)}
-                skuId={currentVariant?.id || product.variants?.[0]?.id}
-                skuName={product.name}
-            />
+            {zoomIndex !== null && (
+                <Suspense fallback={null}>
+                    <ProductImageLightbox
+                        images={displayedImages}
+                        initialIndex={zoomIndex}
+                        onClose={() => setZoomIndex(null)}
+                        getImageAlt={getImageAlt}
+                    />
+                </Suspense>
+            )}
+
+            {isPriceHistoryOpen && (
+                <Suspense fallback={null}>
+                    <PriceHistoryModal
+                        isOpen={isPriceHistoryOpen}
+                        onClose={() => setIsPriceHistoryOpen(false)}
+                        skuId={currentVariant?.id || product.variants?.[0]?.id}
+                        skuName={product.name}
+                    />
+                </Suspense>
+            )}
             
             <ReviewFormModal
                 isOpen={showReviewModal}

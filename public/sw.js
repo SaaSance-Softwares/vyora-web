@@ -12,5 +12,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
     // Basic pass-through fetch to satisfy the PWA installability requirement.
     // Since this is an admin panel, we don't want to aggressively cache API or Views.
-    event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+    event.respondWith(
+        fetch(event.request).catch(async () => {
+            const cached = await caches.match(event.request);
+            return cached || Response.error();
+        })
+    );
 });

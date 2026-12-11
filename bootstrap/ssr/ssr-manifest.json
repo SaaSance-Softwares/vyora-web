@@ -2,24 +2,40 @@
   "node_modules/swiper/modules/navigation.css": [],
   "node_modules/swiper/modules/pagination.css": [],
   "node_modules/swiper/swiper.css": [],
-  "resources/js/Components/CookieConsent.tsx": [],
-  "resources/js/Components/Footer.tsx": [],
+  "resources/js/Components/Account/ReferEarnSection.tsx": [],
+  "resources/js/Components/CookieConsent.tsx": [
+    "/build/assets/CookieConsent-CR8umHqB.js"
+  ],
+  "resources/js/Components/Footer.tsx": [
+    "/build/assets/Footer-DZg55pWL.js"
+  ],
   "resources/js/Components/Layout.tsx": [],
   "resources/js/Components/Navbar.tsx": [],
   "resources/js/Components/PageRenderer.tsx": [],
   "resources/js/Components/Pos/CameraScanner.tsx": [],
-  "resources/js/Components/auth/AuthModal.tsx": [],
+  "resources/js/Components/auth/AuthModal.tsx": [
+    "/build/assets/AuthModal-tDoaeaBE.js"
+  ],
   "resources/js/Components/auth/CountryCodePicker.tsx": [],
   "resources/js/Components/auth/LoginForm.tsx": [],
   "resources/js/Components/auth/RegisterForm.tsx": [],
-  "resources/js/Components/cart/CartDrawer.tsx": [],
+  "resources/js/Components/cart/CartDrawer.tsx": [
+    "/build/assets/CartDrawer-DV0t6nWO.js"
+  ],
   "resources/js/Components/checkout/CheckoutAddress.tsx": [],
   "resources/js/Components/checkout/MilestoneTimeline.tsx": [],
-  "resources/js/Components/product/PriceHistoryModal.tsx": [],
+  "resources/js/Components/product/PriceHistoryModal.tsx": [
+    "/build/assets/PriceHistoryModal-C-S4rUXg.js"
+  ],
   "resources/js/Components/product/ProductCard.tsx": [],
   "resources/js/Components/product/ProductDetailClient.tsx": [],
+  "resources/js/Components/product/ProductImageLightbox.tsx": [
+    "/build/assets/ProductImageLightbox-D7hu-tQl.js"
+  ],
   "resources/js/Components/product/ProductListing.tsx": [],
-  "resources/js/Components/product/QuickViewModal.tsx": [],
+  "resources/js/Components/product/QuickViewModal.tsx": [
+    "/build/assets/QuickViewModal-CkHQddX3.js"
+  ],
   "resources/js/Components/sections/AnnouncementMarquee.tsx": [],
   "resources/js/Components/sections/CategoryGrid.tsx": [],
   "resources/js/Components/sections/CountdownTimer.tsx": [],
@@ -33,10 +49,12 @@
   "resources/js/Components/sections/NewsletterSignup.tsx": [],
   "resources/js/Components/sections/ProductCarousel.tsx": [],
   "resources/js/Components/sections/ProductHorizontalScroll.tsx": [],
+  "resources/js/Components/sections/RecentlyViewedProducts.tsx": [],
   "resources/js/Components/sections/Spacer.tsx": [],
   "resources/js/Components/sections/SplitBanner.tsx": [],
   "resources/js/Components/sections/TestimonialsSlider.tsx": [],
   "resources/js/Components/sections/TextBlock.tsx": [],
+  "resources/js/Components/sections/TopSellers.tsx": [],
   "resources/js/Components/sections/VideoBanner.tsx": [],
   "resources/js/Pages/Account/Index.tsx": [],
   "resources/js/Pages/Account/OrderDetails.tsx": [],
@@ -61,12 +79,14 @@
   "resources/js/Pages/Pos/ReceiptBuilder.tsx": [],
   "resources/js/Pages/Pos/Returns.tsx": [],
   "resources/js/Pages/Product/Show.tsx": [],
+  "resources/js/Pages/Referral/MiniStore.tsx": [],
   "resources/js/Pages/Shop/Index.tsx": [],
   "resources/js/Pages/Shop/Search.tsx": [],
   "resources/js/Pages/Shop/SearchInput.tsx": [],
   "resources/js/Pages/StoreLocator/Index.tsx": [],
   "resources/js/Pages/Wishlist.tsx": [],
   "resources/js/lib/api.ts": [],
+  "resources/js/lib/referral.ts": [],
   "resources/js/lib/tracking.ts": [],
   "resources/js/lib/utils.ts": [],
   "resources/js/ssr.jsx": [],
@@ -74,5 +94,6 @@
   "resources/js/store/cart.ts": [],
   "resources/js/store/cartDrawer.ts": [],
   "resources/js/store/ui.ts": [],
+  "resources/js/store/userActivity.ts": [],
   "resources/js/store/wishlist.ts": []
 }

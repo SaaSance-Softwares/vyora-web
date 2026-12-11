@@ -44,6 +44,14 @@ class Order extends Model
                     $notifier->fireOrderStatusNotifications($order, $expectedStatus);
                 }
             }
+
+            if ($order->wasChanged(['status', 'delivered_at'])) {
+                try {
+                    app(\App\Services\ReferralService::class)->handleOrderStateChange($order);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Referral order hook failed: '.$e->getMessage());
+                }
+            }
         });
     }
 

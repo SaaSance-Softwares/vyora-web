@@ -21,17 +21,33 @@ class OrderController extends Controller
 
     public function index(Request $request)
     {
-        $query = Order::with(['shippingAddress', 'items'])
-            ->withCount('items');
+        $query = Order::with([
+            'shippingAddress',
+            'user',
+            'posLocation',
+            'orderStatus',
+            'items.product.images',
+            'items.sku',
+        ])->withCount('items');
 
         // Search
-        if ($search = $request->input('search')) {
+        if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
                 $q->where('order_number', 'like', "%{$search}%")
+                    ->orWhere('tracking_number', 'like', "%{$search}%")
+                    ->orWhere('transaction_id', 'like', "%{$search}%")
+                    ->orWhere('coupon_code', 'like', "%{$search}%")
+                    ->orWhere('shiprocket_order_id', 'like', "%{$search}%")
+                    ->orWhere('qikink_order_id', 'like', "%{$search}%")
                     ->orWhereHas('shippingAddress', function ($q2) use ($search) {
                         $q2->where('name', 'like', "%{$search}%")
                             ->orWhere('email', 'like', "%{$search}%")
-                            ->orWhere('phone', 'like', "%{$search}%");
+                            ->orWhere('phone', 'like', "%{$search}%")
+                            ->orWhere('city', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('user', function ($q3) use ($search) {
+                        $q3->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
                     });
             });
         }
@@ -48,12 +64,84 @@ class OrderController extends Controller
             $query->where('payment_method', 'like', "%{$paymentMethod}%");
         }
 
+        // Payment status filter
+        if ($paymentStatus = $request->input('payment_status')) {
+            $query->where('payment_status', $paymentStatus);
+        }
+
+        // Channel / Source filter
+        if ($source = $request->input('source')) {
+            if ($source === 'pos') {
+                $query->where(function ($q) {
+                    $q->where('source', 'pos')->orWhereNotNull('pos_location_id');
+                });
+            } elseif ($source === 'online') {
+                $query->where(function ($q) {
+                    $q->where('source', 'online')->orWhereNull('source');
+                })->whereNull('pos_location_id');
+            }
+        }
+
+        // Fulfillment filter
+        if ($fulfillment = $request->input('fulfillment')) {
+            if ($fulfillment === 'shiprocket') {
+                $query->whereNotNull('shiprocket_order_id');
+            } elseif ($fulfillment === 'qikink') {
+                $query->whereNotNull('qikink_order_id');
+            } elseif ($fulfillment === 'unfulfilled') {
+                $query->whereIn('status', ['pending', 'processing'])
+                    ->whereNull('tracking_number');
+            }
+        }
+
         // Date range
         if ($from = $request->input('date_from')) {
             $query->whereDate('created_at', '>=', $from);
         }
         if ($to = $request->input('date_to')) {
             $query->whereDate('created_at', '<=', $to);
+        }
+
+        // CSV Export of filtered orders
+        if ($request->input('export') === 'csv') {
+            $exportOrders = (clone $query)->latest()->limit(5000)->get();
+            $filename = 'orders-' . now()->format('Y-m-d-His') . '.csv';
+
+            return response()->streamDownload(function () use ($exportOrders) {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, [
+                    'Order Number', 'Date', 'Channel', 'Customer Name', 'Email', 'Phone',
+                    'City', 'State', 'Items Count', 'Total Amount', 'Discount', 'Shipping',
+                    'Tax', 'Amount Paid', 'Balance Due', 'Payment Method', 'Payment Status',
+                    'Order Status', 'Courier', 'Tracking Number', 'Coupon Code',
+                ]);
+                foreach ($exportOrders as $o) {
+                    fputcsv($out, [
+                        $o->order_number,
+                        $o->created_at?->format('Y-m-d H:i:s'),
+                        $o->pos_location_id ? 'POS' : strtoupper($o->source ?? 'ONLINE'),
+                        $o->shippingAddress?->name ?? $o->user?->name ?? 'Guest',
+                        $o->shippingAddress?->email ?? $o->user?->email ?? '',
+                        $o->shippingAddress?->phone ?? '',
+                        $o->shippingAddress?->city ?? $o->placed_from_city ?? '',
+                        $o->shippingAddress?->state ?? $o->placed_from_state ?? '',
+                        $o->items_count,
+                        $o->total_amount,
+                        $o->discount_amount,
+                        $o->shipping_amount,
+                        $o->tax_amount,
+                        $o->amount_paid,
+                        $o->balance_due,
+                        $o->payment_method,
+                        $o->payment_status,
+                        $o->status,
+                        $o->courier_partner,
+                        $o->tracking_number,
+                        $o->coupon_code,
+                    ]);
+                }
+                fclose($out);
+            }, $filename, ['Content-Type' => 'text/csv']);
         }
 
         $orders = $query->latest()->paginate(25)->withQueryString();
@@ -65,7 +153,20 @@ class OrderController extends Controller
             ->toArray();
         $stats['all'] = array_sum($stats);
 
-        return view('admin.orders.index', compact('orders', 'stats'));
+        // Rich KPI summary
+        $kpis = [
+            'total_orders' => $stats['all'] ?? 0,
+            'today_orders' => Order::whereDate('created_at', today())->count(),
+            'gross_revenue' => (float) Order::whereNotIn('status', ['cancelled', 'refunded'])->sum('total_amount'),
+            'today_revenue' => (float) Order::whereDate('created_at', today())->whereNotIn('status', ['cancelled', 'refunded'])->sum('total_amount'),
+            'action_required' => ($stats['pending'] ?? 0) + ($stats['processing'] ?? 0),
+            'paid_orders' => Order::where('payment_status', 'paid')->count(),
+            'pending_cod_due' => (float) Order::whereNotIn('status', ['cancelled', 'refunded'])
+                ->where('payment_status', '!=', 'paid')
+                ->sum('balance_due'),
+        ];
+
+        return view('admin.orders.index', compact('orders', 'stats', 'kpis'));
     }
 
     /* ------------------------------------------------------------------ */

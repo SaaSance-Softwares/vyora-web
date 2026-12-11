@@ -13,8 +13,8 @@ class PosDashboardController extends Controller
         Inertia::setRootView('pos');
         return Inertia::render('Pos/Dashboard', [
             'appName' => config('app.name', 'Vyora'),
-
             'user' => $request->user(),
+            'isAdmin' => in_array($request->user()?->role, ['administrator', 'admin']),
         ]);
     }
 
@@ -27,7 +27,10 @@ class PosDashboardController extends Controller
     public function returns(Request $request)
     {
         Inertia::setRootView('pos');
-        return Inertia::render('Pos/Returns');
+        return Inertia::render('Pos/Returns', [
+            'user' => $request->user(),
+            'isAdmin' => in_array($request->user()?->role, ['administrator', 'admin']),
+        ]);
     }
 
     public function manifest(Request $request)

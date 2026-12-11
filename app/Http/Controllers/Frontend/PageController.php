@@ -10,6 +10,7 @@ use App\Models\Collection;
 use App\Models\LegalPage;
 use App\Models\Order;
 use App\Models\Product;
+use App\Services\ProductSeoService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -149,7 +150,7 @@ class PageController extends Controller
         ]);
     }
 
-    public function product($slug)
+    public function product(Request $request, $slug, ProductSeoService $seoService)
     {
         $product = Product::where('slug', $slug)
             ->with(['images', 'skus.color', 'skus.size', 'sizeChart', 'categories', 'productType', 'reviews' => function($q) { $q->where('is_approved', true); }, 'reviews.user', 'reviews.images', 'deliveryTimeline', 'faqs'])
@@ -157,14 +158,21 @@ class PageController extends Controller
 
         $product->increment('view_count');
 
-        $productResource = (new ProductResource($product))->resolve(request());
+        $productResource = (new ProductResource($product))->resolve($request);
         $productData = json_decode(json_encode($productResource), true);
+
+        $availableColors = $seoService->getAvailableColors($product);
+        $formattedColors = $seoService->formatColorList($availableColors);
+        $initialColor = $seoService->resolveSelectedColor($product, $request->query('color'));
 
         $botHtml = "<h2>{$product->name}</h2>";
         if (!empty($productData['brand'])) {
             $botHtml .= "<p>Brand: {$productData['brand']}</p>";
         }
         $botHtml .= "<p>" . strip_tags($productData['short_description'] ?? '') . "</p>";
+        if ($formattedColors !== '') {
+            $botHtml .= "<p><strong>Available Colours:</strong> " . e($formattedColors) . ".</p>";
+        }
         $botHtml .= "<div>" . $product->long_description . "</div>";
         if (!empty($productData['use_case'])) {
             $botHtml .= "<p><strong>Use Case:</strong> {$productData['use_case']}</p>";
@@ -189,62 +197,59 @@ class PageController extends Controller
                 $botHtml .= "</div>";
             }
         }
-        
-        $jsonLd = [
-            "@context" => "https://schema.org/",
-            "@type" => "Product",
-            "name" => $productData['name'] ?? $product->name,
-            "image" => !empty($productData['images']) ? $productData['images'][0]['url'] : (!empty($productData['image']) ? $productData['image'] : $this->getDefaultOgImage()),
-            "description" => !empty($product->seo_description) ? $product->seo_description : (!empty($productData['short_description']) ? strip_tags($productData['short_description']) : ($productData['name'] ?? '')),
-            "sku" => !empty($productData['variants']) ? ($productData['variants'][0]['code'] ?? 'SKU-01') : 'SKU-01',
-            "brand" => [
-                "@type" => "Brand",
-                "name" => $productData['brand'] ?? "Dope Style"
-            ],
-            "offers" => [
-                "@type" => "Offer",
-                "url" => url()->current(),
-                "priceCurrency" => "INR",
-                "price" => !empty($productData['variants']) ? $productData['variants'][0]['price'] : ($productData['price'] ?? 0),
-                "itemCondition" => "https://schema.org/NewCondition",
-                "availability" => (!empty($productData['variants']) && $productData['variants'][0]['stock'] > 0) ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-            ]
-        ];
 
-        if (!empty($productData['reviews_summary']) && $productData['reviews_summary']['total_reviews'] > 0) {
-            $jsonLd['aggregateRating'] = [
-                "@type" => "AggregateRating",
-                "ratingValue" => $productData['reviews_summary']['average_rating'],
-                "reviewCount" => $productData['reviews_summary']['total_reviews']
-            ];
-            
-            if (!empty($productData['reviews'])) {
-                $jsonLd['review'] = collect($productData['reviews'])->map(function($r) {
-                    return [
-                        "@type" => "Review",
-                        "reviewRating" => [
-                            "@type" => "Rating",
-                            "ratingValue" => $r['rating'],
-                            "bestRating" => "5"
-                        ],
-                        "author" => [
-                            "@type" => "Person",
-                            "name" => $r['user']['name'] ?? "Customer"
-                        ],
-                        "reviewBody" => $r['comment'] ?? ""
-                    ];
-                })->toArray();
-            }
+        $canonicalUrl = url()->current();
+        $jsonLd = $seoService->buildStructuredData(
+            $product,
+            $productData,
+            $canonicalUrl,
+            $this->getDefaultOgImage()
+        );
+
+        $fallbackDescription = trim(strip_tags($productData['short_description'] ?? $productData['name'] ?? ''));
+        if ($formattedColors !== '' && !str_contains(mb_strtolower($fallbackDescription), 'available in')) {
+            $fallbackDescription = rtrim($fallbackDescription, '. ') . ". Available in {$formattedColors}.";
         }
+        $ogDescription = !empty($productData['seo']['description'])
+            ? $productData['seo']['description']
+            : $fallbackDescription;
+
+        $primaryCategory = $product->categories->first();
+        $relatedQuery = Product::where('is_active', true)
+            ->where('id', '!=', $product->id)
+            ->with(['skus.color', 'skus.size', 'images', 'categories']);
+        if ($primaryCategory) {
+            $relatedQuery->whereHas('categories', fn ($q) => $q->where('categories.id', $primaryCategory->id));
+        }
+        $relatedProducts = \App\Http\Resources\ProductListResource::collection(
+            $relatedQuery->latest()->take(4)->get()
+        )->resolve();
+        $relatedTitle = $primaryCategory ? 'More ' . $primaryCategory->name : 'You May Also Like';
+
+        $now = now();
+        $productCoupons = \App\Models\Coupon::where('is_active', true)
+            ->where('show_on_product_page', true)
+            ->where(function ($query) use ($now) {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>', $now);
+            })
+            ->where(function ($query) use ($now) {
+                $query->whereNull('starts_at')->orWhere('starts_at', '<=', $now);
+            })
+            ->get();
 
         return Inertia::render('Product/Show', [
             'product' => $productResource,
+            'initialColor' => $initialColor,
+            'relatedProducts' => $relatedProducts,
+            'relatedTitle' => $relatedTitle,
+            'coupons' => $productCoupons,
         ])->withViewData([
-            'og_title' => $productData['seo']['title'] ?? $productData['name'] ?? $product->name,
-            'og_description' => $productData['seo']['description'] ?? strip_tags($productData['short_description'] ?? $productData['name'] ?? ''),
+            'og_title' => !empty($productData['seo']['title']) ? $productData['seo']['title'] : ($productData['name'] ?? $product->name),
+            'og_description' => $ogDescription,
             'meta_keywords' => $productData['seo']['keywords'] ?? '',
             'og_image' => !empty($productData['image']) ? $productData['image'] : $this->getDefaultOgImage(),
-            'og_url' => url()->current(),
+            'preload_image' => !empty($productData['image']) ? $productData['image'] : null,
+            'og_url' => $canonicalUrl,
             'json_ld' => $jsonLd,
             'bot_html' => $botHtml,
         ]);

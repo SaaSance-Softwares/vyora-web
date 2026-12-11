@@ -6,12 +6,13 @@
 @section('content')
     <div class="w-full" x-data="menuBuilderBuilder()">
 
-        <form action="{{ route('admin.online-store.navbar-settings.update') }}" method="POST" id="navbarForm">
+        <form action="{{ route('admin.online-store.navbar-settings.update') }}" method="POST" id="navbarForm" enctype="multipart/form-data">
             @csrf
             @method('PUT')
 
             <input type="hidden" name="navbar_style" value="custom">
             <input type="hidden" name="menu_structure" :value="JSON.stringify(items)">
+            <input type="hidden" name="mobile_top_buttons_order" :value="JSON.stringify(mobileButtons)">
 
             <div class="space-y-6">
 
@@ -62,6 +63,89 @@
                                 </svg>
                                 Deploy Menu
                             </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mobile Navbar & Offcanvas Menu Config -->
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 mb-8 space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-4">
+                        <div>
+                            <h2 class="text-lg font-bold tracking-tight text-gray-900">Mobile Navigation &amp; Offcanvas Menu</h2>
+                            <p class="text-gray-500 text-xs mt-0.5">Configure mobile navbar placement (Top / Bottom / Both), short logo, button order, and offcanvas menu design.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">Mobile Navbar Position</label>
+                            <select name="mobile_nav_position" x-model="mobileNavPosition"
+                                class="block w-full rounded-lg border border-gray-200 py-2.5 px-3 focus:ring-violet-500 focus:border-violet-500 text-sm bg-gray-50 font-bold text-gray-800">
+                                <option value="bottom">Bottom Only (Default)</option>
+                                <option value="top">Top Only</option>
+                                <option value="both">Both Top &amp; Bottom</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">Mobile Top Bar Logo</label>
+                            <select name="mobile_top_logo_mode" x-model="mobileTopLogoMode"
+                                class="block w-full rounded-lg border border-gray-200 py-2.5 px-3 focus:ring-violet-500 focus:border-violet-500 text-sm bg-gray-50 font-bold text-gray-800">
+                                <option value="same">Use Same Store Logo</option>
+                                <option value="short">Use Short Logo</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">Offcanvas Menu Design</label>
+                            <select name="mobile_menu_design" x-model="mobileMenuDesign"
+                                class="block w-full rounded-lg border border-gray-200 py-2.5 px-3 focus:ring-violet-500 focus:border-violet-500 text-sm bg-gray-50 font-bold text-gray-800">
+                                <option value="design1">Menu Design 1 (Classic Accordion)</option>
+                                <option value="design2">Menu Design 2 (Root Tabs on Top)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Short Logo Upload (shown when Short Logo is selected) -->
+                    <div x-show="mobileTopLogoMode === 'short'" x-cloak class="bg-gray-50 border border-gray-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                        <div class="flex-1">
+                            <label class="block text-xs font-bold text-gray-700 mb-1">Upload Short Logo for Mobile Top Bar</label>
+                            <input type="file" name="mobile_top_short_logo_file" accept="image/*"
+                                class="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-black file:text-white hover:file:bg-gray-800">
+                            <p class="text-[11px] text-gray-500 mt-1">Compact mark/icon recommended to leave room for the 5 action buttons.</p>
+                        </div>
+                        @if(!empty($settings['mobile_top_short_logo']))
+                            <div class="shrink-0 flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
+                                <img src="{{ asset($settings['mobile_top_short_logo']) }}" alt="Short Logo" class="h-7 w-auto object-contain">
+                                <span class="text-[11px] font-medium text-gray-500">Current</span>
+                            </div>
+                        @endif
+                    </div>
+
+                    <!-- Drag & Drop Mobile Top Bar Button Order -->
+                    <div x-show="mobileNavPosition === 'top' || mobileNavPosition === 'both'" x-cloak class="pt-2">
+                        <label class="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
+                            Mobile Top Bar Layout (Drag &amp; Drop Right-Side Buttons)
+                        </label>
+                        <div class="bg-gray-50 border border-gray-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+                            <div class="px-3 py-2 rounded-lg bg-gray-200/80 text-gray-700 text-xs font-bold flex items-center gap-1.5 cursor-not-allowed select-none" title="Logo is fixed on the left">
+                                <span>🔒</span>
+                                <span>Logo (Left — Fixed)</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <template x-for="(btnKey, bIdx) in mobileButtons" :key="btnKey">
+                                    <div
+                                        draggable="true"
+                                        @dragstart="startDragButton(bIdx)"
+                                        @dragover.prevent
+                                        @drop="dropButton(bIdx)"
+                                        class="px-3 py-2 rounded-lg bg-white border border-gray-200 shadow-xs text-xs font-bold text-gray-800 flex items-center gap-1.5 cursor-grab active:cursor-grabbing hover:border-violet-400 transition-colors select-none"
+                                    >
+                                        <span class="text-gray-400">⋮⋮</span>
+                                        <span x-text="mobileButtonLabels[btnKey] || btnKey"></span>
+                                    </div>
+                                </template>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -454,11 +538,34 @@
                 position: '{{ $settings['nav_position'] ?? 'inline' }}',
                 alignment: '{{ $settings['nav_alignment'] ?? 'left' }}',
                 hoverStyle: '{{ $settings['nav_hover_style'] ?? 'none' }}',
+                mobileNavPosition: '{{ $settings['mobile_nav_position'] ?? 'bottom' }}',
+                mobileTopLogoMode: '{{ $settings['mobile_top_logo_mode'] ?? 'same' }}',
+                mobileMenuDesign: '{{ $settings['mobile_menu_design'] ?? 'design1' }}',
+                mobileButtons: (() => {
+                    try {
+                        const parsed = JSON.parse(`{!! addslashes($settings['mobile_top_buttons_order'] ?? '["search","user","wishlist","cart","menu"]') !!}`);
+                        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+                    } catch (e) {}
+                    return ['search', 'user', 'wishlist', 'cart', 'menu'];
+                })(),
+                mobileButtonLabels: { search: 'Search', user: 'User', wishlist: 'Wishlist', cart: 'Cart', menu: 'Menu' },
+                draggedButtonIdx: null,
                 items: JSON.parse(`{!! addslashes($settings['menu_structure'] ?? '[]') !!}`) || [],
                 collections: @json($collections),
                 categories: @json($categories),
                 pages: @json($pages),
                 draggedData: null,
+
+                startDragButton(idx) {
+                    this.draggedButtonIdx = idx;
+                },
+
+                dropButton(targetIdx) {
+                    if (this.draggedButtonIdx === null || this.draggedButtonIdx === targetIdx) return;
+                    const moved = this.mobileButtons.splice(this.draggedButtonIdx, 1)[0];
+                    this.mobileButtons.splice(targetIdx, 0, moved);
+                    this.draggedButtonIdx = null;
+                },
 
                 startDragBlock(item, sourceCol, bIndex) {
                     this.draggedData = { item, sourceCol, bIndex };

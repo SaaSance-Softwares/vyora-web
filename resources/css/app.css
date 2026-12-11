@@ -117,6 +117,27 @@ a, p, span, li, td, th, blockquote, figcaption {
   animation: shake 0.6s cubic-bezier(.36,.07,.19,.97) both;
 }
 
+@keyframes refer-fall {
+  0% {
+    transform: translateY(-20%) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.45;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(120%) rotate(25deg);
+    opacity: 0;
+  }
+}
+
+.animate-refer-fall {
+  animation: refer-fall var(--fall-duration, 7s) linear var(--fall-delay, 0s) infinite;
+}
+
 
 /* Quill alignments */
 .ql-align-center { text-align: center; }

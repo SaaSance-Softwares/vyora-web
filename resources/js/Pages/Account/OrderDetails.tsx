@@ -837,9 +837,26 @@ export default function OrderDetailsPage({ uuid }: { uuid: string }) {
                                                         <div className="text-sm font-medium bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-100 text-gray-700">
                                                             Qty: {item.quantity}
                                                         </div>
-                                                        <div className="text-base font-bold text-gray-900">
-                                                            {formatPrice(parseFloat(item.price as string || "0") * item.quantity)}
-                                                        </div>
+                                                        {(() => {
+                                                            const itemTotal = parseFloat(item.price as string || "0") * item.quantity;
+                                                            const couponDisc = parseFloat(order.coupon_discount_amount as string || "0") > 0
+                                                                ? parseFloat(order.coupon_discount_amount as string || "0")
+                                                                : (parseFloat(order.prepaid_discount_amount as string || "0") === 0 && parseFloat(order.gift_card_discount_amount as string || "0") === 0
+                                                                    ? parseFloat(order.discount_amount as string || "0")
+                                                                    : 0);
+                                                            const itemDisc = safeSubtotal > 0 ? (itemTotal / safeSubtotal) * couponDisc : 0;
+                                                            const purchasedPrice = Math.max(0, Math.round(itemTotal - itemDisc));
+                                                            return itemDisc > 0 ? (
+                                                                <div className="flex items-baseline gap-2">
+                                                                    <span className="text-base font-bold text-gray-900">{formatPrice(purchasedPrice)}</span>
+                                                                    <span className="text-xs text-gray-400 line-through">{formatPrice(itemTotal)}</span>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="text-base font-bold text-gray-900">
+                                                                    {formatPrice(itemTotal)}
+                                                                </div>
+                                                            );
+                                                        })()}
                                                     </div>
                                                     {(order.status === 'delivered' || order.status === 'partially_returned') && (!itemRma || itemRma.status === 'rejected') && (
                                                         <button 

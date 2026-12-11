@@ -108,7 +108,8 @@ export default function RegisterForm({ settings, onSuccess, onSwitchToLogin, isM
                 finalPhone = `${countryCode}${finalPhone}`;
             }
 
-            const isOtpRequired = authFields.phone.auth_type === 'whatsapp_otp' || authFields.phone.auth_type === 'sms_otp';
+            const isWhatsAppEnabled = settings?.integrations?.['integration.whatsapp']?.enabled === '1';
+            const isOtpRequired = (authFields.phone.auth_type === 'whatsapp_otp' && isWhatsAppEnabled) || authFields.phone.auth_type === 'sms_otp';
 
             if (isOtpRequired && finalPhone) {
                 const res = await api.post('/api/register/send-otp', { ...form, phone: finalPhone });
@@ -352,7 +353,7 @@ export default function RegisterForm({ settings, onSuccess, onSwitchToLogin, isM
                             <label className="text-xs font-bold uppercase tracking-widest text-gray-400 ml-1">
                                 Phone 
                                 {authFields.phone.auth_type === 'sms_otp' && <span className="text-[10px] text-gray-300 ml-2">(SMS OTP)</span>}
-                                {authFields.phone.auth_type === 'whatsapp_otp' && <span className="text-[10px] text-gray-300 ml-2">(WhatsApp OTP)</span>}
+                                {authFields.phone.auth_type === 'whatsapp_otp' && settings?.integrations?.['integration.whatsapp']?.enabled === '1' && <span className="text-[10px] text-gray-300 ml-2">(WhatsApp OTP)</span>}
                             </label>
                             <div className="flex bg-gray-50/50 border border-gray-200 rounded-xl focus-within:border-black focus-within:bg-white transition-all group">
                                 <CountryCodePicker value={countryCode} onChange={setCountryCode} />

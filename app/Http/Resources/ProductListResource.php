@@ -131,6 +131,8 @@ class ProductListResource extends JsonResource
             'is_featured' => (bool) $this->is_featured,
             'rating_avg' => $this->reviews_avg_rating ? round($this->reviews_avg_rating, 1) : null,
             'rating_count' => $this->reviews_count ?? 0,
+            'total_sales' => (int) ($this->total_sales_qty ?? $this->order_items_count ?? 0),
+            'view_count' => (int) ($this->view_count ?? 0),
             'colors' => $colors,
         ];
     }

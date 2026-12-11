@@ -8,11 +8,12 @@ import { formatPrice } from '@/lib/utils';
 import {
     User, Lock, MapPin, Package, LogOut, ChevronRight,
     Eye, EyeOff, Check, AlertCircle, Plus, Trash2, Pencil,
-    ArrowRight, Shield, Bell, Gift, Wallet
+    ArrowRight, Shield, Bell, Gift, Wallet, Share2
 } from 'lucide-react';
+import ReferEarnSection from '@/Components/Account/ReferEarnSection';
 
 // ── Section tab ids ──────────────────────────────────────────────────────────
-type Tab = 'profile' | 'security' | 'addresses' | 'orders' | 'gift-cards' | 'dpdp';
+type Tab = 'profile' | 'security' | 'addresses' | 'orders' | 'gift-cards' | 'refer-earn' | 'dpdp';
 
 // ── Reusable section card ────────────────────────────────────────────────────
 function SectionCard({ title, icon: Icon, children }: { title: string; icon: any; children: React.ReactNode }) {
@@ -804,7 +805,7 @@ export default function AccountPage() {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
             const t = params.get('tab') as Tab;
-            if (t && ['profile', 'security', 'addresses', 'orders', 'gift-cards', 'dpdp'].includes(t)) {
+            if (t && ['profile', 'security', 'addresses', 'orders', 'gift-cards', 'refer-earn', 'dpdp'].includes(t)) {
                 return t;
             }
         }
@@ -876,6 +877,7 @@ export default function AccountPage() {
         { id: 'addresses',   label: 'Addresses',   icon: MapPin  },
         { id: 'orders',      label: 'Orders',      icon: Package },
         { id: 'gift-cards',  label: 'Gift Cards',  icon: Gift    },
+        { id: 'refer-earn',  label: 'Refer & Earn',icon: Share2  },
         { id: 'dpdp',        label: 'DPDP Consent',icon: Shield  },
     ];
 
@@ -899,10 +901,29 @@ export default function AccountPage() {
                 </button>
             </div>
 
-            <div className="flex flex-col md:flex-row gap-6">
+            <div className="flex flex-col md:flex-row gap-4 md:gap-6">
 
-                {/* Sidebar Nav */}
-                <aside className="md:w-52 shrink-0">
+                {/* Mobile Horizontal Tab Bar (Visible < md) */}
+                <div className="md:hidden -mx-4 px-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <div className="flex items-center gap-2 pb-1 w-max">
+                        {navTabs.map(tab => (
+                            <button
+                                key={tab.id}
+                                onClick={() => handleTabChange(tab.id)}
+                                className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border
+                                    ${activeTab === tab.id
+                                        ? 'bg-gray-900 text-white border-gray-900 shadow-sm'
+                                        : 'bg-white text-gray-600 border-gray-200 hover:text-gray-900'}`}
+                            >
+                                <tab.icon className="w-3.5 h-3.5 shrink-0" />
+                                <span>{tab.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Desktop Sidebar Nav (Visible >= md) */}
+                <aside className="hidden md:block md:w-52 shrink-0">
                     <nav className="bg-white rounded-2xl border border-gray-100 shadow-[0_2px_20px_rgba(0,0,0,0.04)] overflow-hidden">
                         {navTabs.map(tab => (
                             <button key={tab.id} onClick={() => handleTabChange(tab.id)}
@@ -923,6 +944,7 @@ export default function AccountPage() {
                     {activeTab === 'profile'     && <ProfileSection user={userData || user} onSaved={() => { useAuthStore.getState().checkAuth().then(() => api.get('/api/user').then(r => setUserData(r.data))); }} />}
                     {activeTab === 'security'    && <SecuritySection />}
                     {activeTab === 'addresses'   && <AddressesSection />}
+                    {activeTab === 'refer-earn'  && <ReferEarnSection />}
                     {activeTab === 'orders'      && (
                         <SectionCard title="Recent Orders" icon={Package}>
                             {ordersLoading ? (

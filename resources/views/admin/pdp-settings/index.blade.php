@@ -65,6 +65,20 @@
                             <p class="mt-1.5 text-xs text-gray-400">Small pill badge shown on the right of the header row.</p>
                         </div>
 
+                        {{-- Subtext Copy --}}
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-2">Footer Subtext Copy</label>
+                            <div class="group relative rounded-xl shadow-sm ring-1 ring-inset ring-gray-200 focus-within:ring-2 focus-within:ring-inset focus-within:ring-violet-500 transition-all bg-white overflow-hidden">
+                                <input type="text" name="mega_deal_subtext"
+                                    id="mega_deal_subtext"
+                                    value="{{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_subtext')->first()->value ?? 'With Pre-Applied Coupon' }}"
+                                    class="block w-full border-0 py-2.5 px-4 text-gray-900 focus:ring-0 sm:text-sm bg-transparent"
+                                    placeholder="e.g. With Pre-Applied Coupon, Auto-applied at checkout"
+                                    oninput="updatePreview()">
+                            </div>
+                            <p class="mt-1.5 text-xs text-gray-400">Centered text shown at the bottom of the Mega Deal card.</p>
+                        </div>
+
                         {{-- Colors Row --}}
                         <div class="grid grid-cols-2 gap-4">
                             <div>
@@ -135,40 +149,34 @@
                         <p class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Live Preview</p>
                         <div class="flex-1 flex items-center">
                             <div id="mega-deal-preview"
-                                class="relative overflow-hidden rounded-xl px-4 py-3 w-full shadow-lg"
+                                class="relative overflow-hidden rounded-2xl p-4 w-full shadow-xl border border-gray-700/50 flex flex-col gap-3"
                                 style="background: linear-gradient(to right, {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_bg_from')->first()->value ?? '#4f46e5' }}, {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_bg_to')->first()->value ?? '#7c3aed' }});">
                                 
-                                <div class="flex items-center justify-between gap-3">
-                                    <div class="flex items-center gap-2.5 min-w-0">
-                                        <span id="preview-icon" class="text-xl leading-none">
-                                            @if($iconValue = $settings->get('mega_deal', collect())->where('key', 'mega_deal_icon')->first()->value)
-                                                @if(str_starts_with($iconValue, 'http'))
-                                                    <img src="{{ $iconValue }}" class="h-6 w-auto object-contain" />
-                                                @else
-                                                    {{ $iconValue }}
-                                                @endif
+                                <div class="flex items-center justify-center gap-2.5 min-w-0">
+                                    <span id="preview-icon" style="color: {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_text_color')->first()->value ?? '#ffffff' }}" class="text-xl leading-none shrink-0 flex items-center justify-center">
+                                        @if($iconValue = $settings->get('mega_deal', collect())->where('key', 'mega_deal_icon')->first()->value)
+                                            @if(str_starts_with($iconValue, 'http'))
+                                                <img src="{{ $iconValue }}" class="h-6 w-auto object-contain" />
                                             @else
-                                                ⚡
+                                                {{ $iconValue }}
                                             @endif
-                                        </span>
-                                        <div>
-                                            <div class="flex items-center gap-1.5 flex-wrap">
-                                                <span id="preview-badge-text"
-                                                    style="color: {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_text_color')->first()->value ?? '#ffffff' }}"
-                                                    class="text-lg font-bold">{{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_badge')->first()->value ?? 'Get at' }}</span>
-                                                <span id="preview-text" style="color: {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_text_color')->first()->value ?? '#ffffff' }}"
-                                                    class="text-lg font-extrabold">₹1,229</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="shrink-0">
-                                        <span class="inline-block px-3 py-1.5 rounded-lg text-white text-xs font-bold whitespace-nowrap bg-[#2ecc71] shadow-sm">
-                                            Extra ₹283 Off
+                                        @else
+                                            ⚡
+                                        @endif
+                                    </span>
+                                    <div class="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 min-w-0">
+                                        <span id="preview-badge-text"
+                                            style="color: {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_text_color')->first()->value ?? '#ffffff' }}"
+                                            class="text-lg font-bold">{{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_badge')->first()->value ?? 'Get at' }}</span>
+                                        <span id="preview-text" style="color: {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_text_color')->first()->value ?? '#ffffff' }}"
+                                            class="text-[22px] font-black tracking-tight relative pb-1">
+                                            <span class="relative z-10">₹1,229</span>
+                                            <svg class="absolute bottom-0 left-0 w-full h-1.5 text-yellow-400" preserveAspectRatio="none" viewBox="0 0 100 100"><path d="M0,80 Q50,90 100,70" stroke="currentColor" stroke-width="15" fill="none" stroke-linecap="round"/></svg>
                                         </span>
                                     </div>
                                 </div>
-                                <div class="mt-3 flex items-center justify-between">
-                                    <span id="preview-subtext" style="color: {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_text_color')->first()->value ?? '#ffffff' }}; opacity: 0.8;" class="text-xs font-medium">With Pre-Applyed Coupon</span>
+                                <div class="flex items-center justify-center w-full text-center">
+                                    <span id="preview-subtext" style="color: {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_text_color')->first()->value ?? '#ffffff' }}; opacity: 0.85;" class="text-xs font-medium tracking-wide uppercase">Extra ₹283 Off · {{ $settings->get('mega_deal', collect())->where('key', 'mega_deal_subtext')->first()->value ?? 'With Pre-Applied Coupon' }}</span>
                                 </div>
                             </div>
                         </div>
@@ -636,9 +644,6 @@
                                     <span id="preview-bottom-dot" class="flex h-1.5 w-1.5 rounded-full"></span>
                                     <span>Code <span class="font-mono font-semibold text-gray-900">Milestone15</span> auto-applied</span>
                                 </div>
-                                <span id="preview-bottom-badge" class="preview-unlocked-badge text-[11px] font-bold px-2 py-0.5 rounded-full border">
-                                    15% OFF
-                                </span>
                             </div>
                         </div>
                     </div>
@@ -665,6 +670,7 @@
             // Get values
             const icon = document.getElementById('mega_deal_icon')?.value || '⚡';
             const badgeTextValue = document.getElementById('mega_deal_badge')?.value || 'Get at';
+            const subtextValue = document.getElementById('mega_deal_subtext')?.value || 'With Pre-Applied Coupon';
             const bgFrom = document.getElementById('mega_deal_bg_from_color')?.value || '#4f46e5';
             const bgTo = document.getElementById('mega_deal_bg_to_color')?.value || '#7c3aed';
             const textColor = document.getElementById('mega_deal_text_color_color')?.value || '#ffffff';
@@ -679,6 +685,7 @@
             // Update styles & content
             if (preview) preview.style.background = `linear-gradient(to right, ${bgFrom}, ${bgTo})`;
             if (previewIcon) {
+                previewIcon.style.color = textColor;
                 if (icon.startsWith('http')) {
                     previewIcon.innerHTML = `<img src="${icon}" class="h-6 w-auto object-contain" />`;
                 } else {
@@ -690,7 +697,10 @@
                 previewBadgeText.innerText = badgeTextValue;
                 previewBadgeText.style.color = textColor;
             }
-            if (previewSubtext) previewSubtext.style.color = textColor;
+            if (previewSubtext) {
+                previewSubtext.innerText = `Extra ₹283 Off · ${subtextValue}`;
+                previewSubtext.style.color = textColor;
+            }
         } catch (err) {
             console.error("Preview Update Error:", err);
         }

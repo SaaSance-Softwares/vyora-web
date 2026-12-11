@@ -40,6 +40,11 @@ class PushQikinkOrders extends Command
         $orders = Order::whereNull('qikink_order_id')
             ->where('qikink_sync_attempts', '<', 3)
             ->whereNotIn('status', ['cancelled', 'refunded', 'delivered'])
+            ->where(function ($q) {
+                $q->whereNull('source')->orWhere('source', '!=', 'pos');
+            })
+            ->whereNull('pos_location_id')
+            ->where('order_number', 'not like', 'POS-%')
             // Only look at reasonably recent orders (e.g. last 30 days) to avoid scanning ancient ones
             ->where('created_at', '>=', now()->subDays(30))
             ->with(['items.product'])

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import api from '@/lib/api';
+import { useUserActivityStore } from '@/store/userActivity';
 
 let syncTimeout: any;
 
@@ -85,6 +86,14 @@ export const useCartStore = create<CartState>()(
             },
 
             addItem: (newItem) => set((state) => {
+                if (newItem.productId) {
+                    useUserActivityStore.getState().trackAddToCart(newItem.productId, newItem.skuId, {
+                        name: newItem.name,
+                        slug: newItem.slug,
+                        price: newItem.price,
+                        variant: newItem.variant,
+                    });
+                }
                 const existing = state.items.find(i => i.skuId === newItem.skuId);
                 if (existing) {
                     return {
@@ -98,9 +107,14 @@ export const useCartStore = create<CartState>()(
                 return { items: [...state.items, newItem] };
             }),
 
-            removeItem: (skuId) => set((state) => ({
-                items: state.items.filter(i => i.skuId !== skuId)
-            })),
+            removeItem: (skuId) => set((state) => {
+                const removed = state.items.find(i => i.skuId === skuId);
+                const remaining = state.items.filter(i => i.skuId !== skuId);
+                if (removed?.productId && !remaining.some(i => i.productId === removed.productId)) {
+                    useUserActivityStore.getState().trackRemoveFromCart(removed.productId);
+                }
+                return { items: remaining };
+            }),
 
             updateQuantity: (skuId, quantity) => set((state) => ({
                 items: state.items.map(i =>
@@ -108,7 +122,13 @@ export const useCartStore = create<CartState>()(
                 )
             })),
 
-            clearCart: () => set({ items: [], appliedCoupon: null }),
+            clearCart: () => set((state) => {
+                const purchasedProductIds = Array.from(new Set(state.items.map(i => i.productId).filter(Boolean)));
+                if (purchasedProductIds.length > 0) {
+                    useUserActivityStore.getState().trackPurchase(purchasedProductIds);
+                }
+                return { items: [], appliedCoupon: null };
+            }),
 
             total: () => {
                 return get().items.reduce((sum, item) => sum + (item.price * item.quantity), 0);

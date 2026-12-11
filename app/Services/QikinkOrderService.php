@@ -13,6 +13,11 @@ class QikinkOrderService
     public function processOrder(Order $order)
     {
         try {
+            // POS orders are fulfilled in-store and never sent to Qikink
+            if ($order->source === 'pos' || $order->pos_location_id !== null || str_starts_with((string) $order->order_number, 'POS-')) {
+                return ['success' => true, 'error' => null];
+            }
+
             // Get settings
             $settings = ThemeSetting::where('group', 'integration.qikink')->get()->keyBy('key');
             if (($settings->get('enabled')->value ?? '0') !== '1') {

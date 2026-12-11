@@ -21,105 +21,176 @@
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
     <style>
         .builder-section {
-            transition: all 0.2s;
+            transition: all 0.2s ease;
         }
-
-        .builder-section:hover {
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        .builder-section.section-open {
+            border-color: #7c3aed !important;
+            box-shadow: 0 10px 25px -5px rgba(124, 58, 237, 0.08), 0 4px 10px -6px rgba(0, 0, 0, 0.05);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #e2e8f0;
+            border-radius: 9999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #cbd5e1;
+        }
+        .sortable-ghost {
+            opacity: 0.4;
+            background: #f5f3ff !important;
+            border: 2px dashed #8b5cf6 !important;
         }
     </style>
 </head>
 
-<body class="bg-gray-100 font-sans antialiased h-screen overflow-hidden">
+<body class="bg-slate-100 font-sans antialiased h-screen overflow-hidden select-none">
+    @php
+        $frontendUrl = url('/');
+        $previewUrl = $mnpage->is_home ? $frontendUrl . '/?preview=true' : $frontendUrl . '/p/' . $mnpage->slug . '?preview=true';
+        $liveUrl = $mnpage->is_home ? $frontendUrl : $frontendUrl . '/p/' . $mnpage->slug;
+    @endphp
     <div class="h-screen flex flex-col">
-        <!-- Top Bar -->
-        <header
-            class="h-24 bg-white border-b border-gray-100/50 flex items-center justify-between px-12 fixed w-full top-0 z-50 shadow-sm">
-            <div class="flex items-center gap-6">
+        <!-- Compact 56px Studio Header -->
+        <header class="h-14 bg-white border-b border-slate-200/80 flex items-center justify-between px-4 fixed w-full top-0 z-50">
+            <!-- Left: Back & Page Info -->
+            <div class="flex items-center gap-3 min-w-0">
                 <a href="{{ route('admin.online-store.mnpages.index') }}"
-                    class="w-12 h-9 flex items-center justify-center bg-gray-50 text-gray-700 hover:text-black hover:bg-gray-100 rounded-md transition-all group">
-                    <svg class="w-5 h-5 transition-transform" fill="none"
-                        stroke="currentColor" viewBox="0 0 24 24">
+                    class="w-8 h-8 flex items-center justify-center bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded-lg transition-all"
+                    title="Back to Pages">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
                     </svg>
                 </a>
-                <div class="flex items-center gap-4">
-                    <div class="w-1.5 h-10 bg-black rounded-md"></div>
-                    <div>
-                        <h1 class="text-xl font-semibold text-gray-900">Design</h1>
-                        <p class="text-xs font-bold text-gray-700 mt-0.5">
-                            {{ $mnpage->title }}</p>
+                <div class="h-5 w-px bg-slate-200"></div>
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15"></span>
+                    <div class="truncate">
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-sm font-bold text-slate-900 truncate">{{ $mnpage->title }}</h1>
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md bg-slate-100 text-slate-500 border border-slate-200/60">
+                                {{ $mnpage->is_home ? 'Home Page' : '/' . $mnpage->slug }}
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="flex items-center gap-5">
+            <!-- Center: Device Switcher & Preview Controls -->
+            <div class="hidden md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60">
+                <button type="button" id="device-btn-desktop" onclick="setPreviewWidth('100%', 'desktop')"
+                    class="device-switch-btn px-3 py-1 rounded-lg bg-white text-slate-900 shadow-2xs text-xs font-bold flex items-center gap-1.5 transition-all">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                    <span>Desktop</span>
+                </button>
+                <button type="button" id="device-btn-tablet" onclick="setPreviewWidth('768px', 'tablet')"
+                    class="device-switch-btn px-3 py-1 rounded-lg text-slate-500 hover:text-slate-900 text-xs font-bold flex items-center gap-1.5 transition-all">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                    <span>Tablet</span>
+                </button>
+                <button type="button" id="device-btn-mobile" onclick="setPreviewWidth('390px', 'mobile')"
+                    class="device-switch-btn px-3 py-1 rounded-lg text-slate-500 hover:text-slate-900 text-xs font-bold flex items-center gap-1.5 transition-all">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                    <span>Mobile</span>
+                </button>
+                <div class="w-px h-4 bg-slate-200 mx-0.5"></div>
+                <button type="button" onclick="refreshPreviewIframe()"
+                    class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-white transition-all"
+                    title="Refresh Live Preview">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                </button>
+            </div>
+
+            <!-- Right: Save Status, Add Section & Publish -->
+            <div class="flex items-center gap-2.5">
+                <div id="save-status"
+                    class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200/60 text-[11px] font-bold opacity-0 transition-opacity flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span>Saved</span>
+                </div>
+
+                <a href="{{ $liveUrl }}" target="_blank"
+                    class="h-8 px-3 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 transition-all"
+                    title="Open Live Storefront">
+                    <span>View Live</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                </a>
+
                 <button type="button" onclick="openAddSectionModal()"
-                    class="h-10 flex items-center gap-2 bg-gray-900 text-white px-5 rounded text-xs font-semibold hover:bg-black transition-all shadow focus:ring-2 focus:ring-offset-2 focus:ring-gray-900">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    class="h-8 flex items-center gap-1.5 bg-slate-900 text-white px-3.5 rounded-lg text-xs font-bold hover:bg-black transition-all shadow-xs">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
                     </svg>
                     <span>Add Section</span>
                 </button>
 
-                <div class="flex items-center gap-6">
-                    <div id="save-status"
-                        class="text-sm font-semibold text-emerald-500 opacity-0 transition-opacity">
-                        Saved</div>
-                    <button type="button" onclick="publishChanges()"
-                        class="h-10 bg-violet-600 text-white px-6 rounded text-xs font-semibold hover:bg-violet-700 transition-all shadow">
-                        Publish
-                    </button>
-                </div>
+                <button type="button" onclick="publishChanges()"
+                    class="h-8 bg-violet-600 text-white px-4 rounded-lg text-xs font-bold hover:bg-violet-700 transition-all shadow-xs flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+                    <span>Publish</span>
+                </button>
             </div>
         </header>
 
-        <!-- 2-Column Builder Workspace -->
-        <main class="flex-1 mt-24 flex bg-gray-50 overflow-hidden min-h-0" style="height: calc(100vh - 6rem);">
-            <!-- Left Sidebar (Builder List) -->
-            <div class="w-[500px] h-full bg-white border-r border-gray-200 overflow-y-auto custom-scrollbar flex-shrink-0 p-5 shadow-[10px_0_15px_-3px_rgba(0,0,0,0.03)] z-10 relative">
-                <div id="builder-container" class="space-y-12 min-h-full pb-32">
-                    <div id="empty-builder-msg" onclick="openAddSectionModal()" class="group py-24 bg-gray-50/50 rounded-lg border-2 border-dashed border-gray-200 flex flex-col items-center justify-center transition-all hover:border-violet-300 hover:bg-violet-50/50 cursor-pointer" >
-                        <div
-                            class="w-16 h-16 rounded-lg bg-white flex items-center justify-center text-gray-300 group-hover:bg-violet-100 group-hover:text-violet-500 transition-all duration-300 shadow-sm">
-                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M12 4v16m8-8H4"></path>
-                            </svg>
-                        </div>
-                        <h3 class="mt-6 text-sm font-semibold text-gray-700 group-hover:text-violet-600 transition-colors">Start Designing</h3>
-                        <p class="mt-1 text-xs text-gray-500">Add sections from the top menu</p>
+        <!-- 2-Column Studio Workspace -->
+        <main class="flex-1 mt-14 flex bg-slate-100 overflow-hidden min-h-0" style="height: calc(100vh - 3.5rem);">
+            <!-- Left Sidebar: Layer Tree & Section Inspector -->
+            <div class="w-[460px] h-full bg-white border-r border-slate-200/90 flex flex-col flex-shrink-0 z-10 relative shadow-xs">
+                <!-- Sticky Sidebar Toolbar -->
+                <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] font-black uppercase tracking-wider text-slate-500">Page Sections</span>
+                        <span id="section-count-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-100 text-violet-700">0</span>
                     </div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="expandAllSections()" class="px-2 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-200/50 rounded-md transition-colors" title="Expand all sections">
+                            Expand All
+                        </button>
+                        <span class="text-slate-300">·</span>
+                        <button type="button" onclick="collapseAllSections()" class="px-2 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-200/50 rounded-md transition-colors" title="Collapse all sections">
+                            Collapse All
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scrollable Sections List -->
+                <div class="flex-1 overflow-y-auto custom-scrollbar p-3.5 select-text">
+                    <div id="builder-container" class="space-y-2.5 pb-16">
+                        <div id="empty-builder-msg" onclick="openAddSectionModal()" class="group py-16 bg-slate-50/70 rounded-xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center transition-all hover:border-violet-400 hover:bg-violet-50/30 cursor-pointer">
+                            <div class="w-12 h-12 rounded-xl bg-white flex items-center justify-center text-slate-400 group-hover:bg-violet-600 group-hover:text-white transition-all duration-200 shadow-xs border border-slate-100">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                                </svg>
+                            </div>
+                            <h3 class="mt-3.5 text-sm font-bold text-slate-800 group-hover:text-violet-700 transition-colors">Add Your First Section</h3>
+                            <p class="mt-1 text-xs text-slate-500">Click to browse pre-built sections & smart blocks</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sticky Sidebar Footer: Quick Add Button -->
+                <div class="p-3 border-t border-slate-100 bg-white shrink-0">
+                    <button type="button" onclick="openAddSectionModal()"
+                        class="w-full h-9 rounded-xl border-2 border-dashed border-slate-200 hover:border-violet-500 hover:bg-violet-50/50 text-slate-600 hover:text-violet-700 text-xs font-bold flex items-center justify-center gap-2 transition-all">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
+                        </svg>
+                        <span>Add Section to Page</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- Right Area (Live Preview) -->
-            <div class="flex-1 flex flex-col relative bg-[#f1f2f4] min-w-0">
-                <!-- Device Toolbar -->
-                <div class="h-9 bg-white border-b border-gray-200 flex items-center justify-center gap-1 shadow-sm relative z-10">
-                    <button onclick="setPreviewWidth('100%')" class="px-4 py-1.5 rounded hover:bg-gray-100 text-gray-600 text-xs font-semibold flex items-center gap-2 transition-colors focus:bg-gray-100 focus:text-black">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                        Desktop
-                    </button>
-                    <div class="w-px h-4 bg-gray-300 mx-2"></div>
-                    <button onclick="setPreviewWidth('768px')" class="px-4 py-1.5 rounded hover:bg-gray-100 text-gray-600 text-xs font-semibold flex items-center gap-2 transition-colors focus:bg-gray-100 focus:text-black">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-                        Tablet
-                    </button>
-                    <div class="w-px h-4 bg-gray-300 mx-2"></div>
-                    <button onclick="setPreviewWidth('375px')" class="px-4 py-1.5 rounded hover:bg-gray-100 text-gray-600 text-xs font-semibold flex items-center gap-2 transition-colors focus:bg-gray-100 focus:text-black">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-                        Mobile
-                    </button>
-                </div>
+            <!-- Right Area (Live Interactive Preview) -->
+            <div class="flex-1 flex flex-col relative bg-[#eef0f4] min-w-0">
                 <!-- Iframe Container -->
-                <div class="flex-1 overflow-auto flex justify-center p-6 lg:p-5 h-full min-h-0">
-                    @php
-                        $frontendUrl = url('/');
-                        $previewUrl = $mnpage->is_home ? $frontendUrl . '/?preview=true' : $frontendUrl . '/p/' . $mnpage->slug . '?preview=true';
-                    @endphp
+                <div class="flex-1 overflow-auto flex justify-center p-4 lg:p-6 h-full min-h-0">
                     <div id="iframe-wrapper" class="w-full h-full transition-all duration-300 mx-auto" style="max-width: 100%;">
-                        <div class="w-full h-full rounded-xl overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.1)] border border-gray-300 bg-white">
+                        <div class="w-full h-full rounded-xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.08)] border border-slate-300/80 bg-white">
                             <iframe id="live-preview-iframe" src="{{ $previewUrl }}" class="w-full h-full border-0"></iframe>
                         </div>
                     </div>
@@ -1576,6 +1647,137 @@
         </div>
     </template>
 
+    <template id="tpl-top_sellers">
+        <div class="builder-section bg-white rounded-xl border border-slate-200/80 p-4 relative group transition-all duration-200"
+            data-type="top_sellers">
+            @include('admin.pages.partials.builder_controls')
+            <div class="flex items-center gap-3 mb-4 border-b border-slate-100 pb-4">
+                <div class="w-9 h-9 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600 shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="text-xs font-bold text-slate-900">Top Sellers</h3>
+                    <p class="text-[11px] font-medium text-slate-500 truncate">Ranked by sales count & recent purchase</p>
+                </div>
+            </div>
+
+            <div class="space-y-3.5">
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                        <label class="text-xs font-semibold text-slate-700">Section Title</label>
+                        <input type="text"
+                            class="ts-title w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none"
+                            value="Top Sellers" placeholder="e.g. Top Sellers">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-xs font-semibold text-slate-700">Subtitle (Optional)</label>
+                        <input type="text"
+                            class="ts-subtitle w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none"
+                            placeholder="Most loved by our shoppers">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                        <label class="text-xs font-semibold text-slate-700">Display Limit</label>
+                        <input type="number" min="1" max="24"
+                            class="ts-limit w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none"
+                            value="8">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-xs font-semibold text-slate-700">Layout Style</label>
+                        <select class="ts-layout-style w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none">
+                            <option value="carousel">Swipe Carousel</option>
+                            <option value="grid">Product Grid</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            @include('admin.pages.partials.builder_section_settings')
+        </div>
+    </template>
+
+    <template id="tpl-recently_viewed">
+        <div class="builder-section bg-white rounded-xl border border-slate-200/80 p-4 relative group transition-all duration-200"
+            data-type="recently_viewed">
+            @include('admin.pages.partials.builder_controls')
+            <div class="flex items-center gap-3 mb-4 border-b border-slate-100 pb-4">
+                <div class="w-9 h-9 rounded-lg bg-violet-50 flex items-center justify-center text-violet-600 shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="text-xs font-bold text-slate-900">Recently Viewed & Cart</h3>
+                    <p class="text-[11px] font-medium text-slate-500 truncate">Personalized products from cookies & user account</p>
+                </div>
+            </div>
+
+            <div class="space-y-3.5">
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                        <label class="text-xs font-semibold text-slate-700">Section Title</label>
+                        <input type="text"
+                            class="rv-title w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none"
+                            value="Pick Up Where You Left Off" placeholder="e.g. Pick Up Where You Left Off">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-xs font-semibold text-slate-700">Subtitle (Optional)</label>
+                        <input type="text"
+                            class="rv-subtitle w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none"
+                            placeholder="Items you viewed or left in your bag">
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-xs font-semibold text-slate-700">Products to Display</label>
+                    <select class="rv-source-mode w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none">
+                        <option value="both">Cart Items (Unpurchased) + Recently Viewed Products</option>
+                        <option value="cart_only">Only Products Added to Cart (Unpurchased)</option>
+                        <option value="viewed_only">Only Recently Viewed Products</option>
+                    </select>
+                </div>
+
+                <div class="p-3 rounded-xl bg-violet-50/60 border border-violet-200/60 space-y-2.5">
+                    <label class="text-xs font-bold text-violet-950 block">When Visitor Is Totally New (No History Yet)</label>
+                    <select class="rv-fallback-mode w-full bg-white border border-violet-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:border-violet-500 outline-none">
+                        <option value="top_viewed">Option 1: Show Section with Top Viewed Products</option>
+                        <option value="hide">Option 2: Do Not Show the Section (Hide Automatically)</option>
+                    </select>
+                    <div class="space-y-1">
+                        <label class="text-[11px] font-semibold text-violet-800">Fallback Heading (When Showing Top Viewed)</label>
+                        <input type="text"
+                            class="rv-fallback-title w-full bg-white border border-violet-200 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-900 outline-none"
+                            value="Trending & Most Viewed" placeholder="e.g. Trending & Most Viewed">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                        <label class="text-xs font-semibold text-slate-700">Display Limit</label>
+                        <input type="number" min="1" max="24"
+                            class="rv-limit w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none"
+                            value="8">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-xs font-semibold text-slate-700">Layout Style</label>
+                        <select class="rv-layout-style w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-violet-500 outline-none">
+                            <option value="carousel">Swipe Carousel</option>
+                            <option value="grid">Product Grid</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            @include('admin.pages.partials.builder_section_settings')
+        </div>
+    </template>
+
     <template id="tpl-spacer">
         <div class="builder-section bg-white rounded-lg border border-gray-100 p-6 relative group transition-all duration-500 hover:shadow-sm"
             data-type="spacer">
@@ -1843,6 +2045,23 @@
                 lastSection.querySelector('.cd-bg-style').value = data.bg_style || 'light';
             }
 
+            if (type === 'top_sellers' && data) {
+                if (lastSection.querySelector('.ts-title')) lastSection.querySelector('.ts-title').value = data.title ?? 'Top Sellers';
+                if (lastSection.querySelector('.ts-subtitle')) lastSection.querySelector('.ts-subtitle').value = data.subtitle || '';
+                if (lastSection.querySelector('.ts-limit')) lastSection.querySelector('.ts-limit').value = data.limit || 8;
+                if (lastSection.querySelector('.ts-layout-style')) lastSection.querySelector('.ts-layout-style').value = data.layout_style || 'carousel';
+            }
+
+            if (type === 'recently_viewed' && data) {
+                if (lastSection.querySelector('.rv-title')) lastSection.querySelector('.rv-title').value = data.title ?? 'Pick Up Where You Left Off';
+                if (lastSection.querySelector('.rv-subtitle')) lastSection.querySelector('.rv-subtitle').value = data.subtitle || '';
+                if (lastSection.querySelector('.rv-source-mode')) lastSection.querySelector('.rv-source-mode').value = data.source_mode || 'both';
+                if (lastSection.querySelector('.rv-fallback-mode')) lastSection.querySelector('.rv-fallback-mode').value = data.fallback_mode || 'top_viewed';
+                if (lastSection.querySelector('.rv-fallback-title')) lastSection.querySelector('.rv-fallback-title').value = data.fallback_title ?? 'Trending & Most Viewed';
+                if (lastSection.querySelector('.rv-limit')) lastSection.querySelector('.rv-limit').value = data.limit || 8;
+                if (lastSection.querySelector('.rv-layout-style')) lastSection.querySelector('.rv-layout-style').value = data.layout_style || 'carousel';
+            }
+
             if (type === 'spacer' && data) {
                 lastSection.querySelector('.spacer-size').value = data.size || 'md';
             }
@@ -1900,20 +2119,143 @@
             }
             
             setupSectionCollapsible(lastSection);
+            updateSectionCount();
+            return lastSection;
+        }
+
+        function updateSectionCount() {
+            const count = document.querySelectorAll('#builder-container .builder-section').length;
+            const badge = document.getElementById('section-count-badge');
+            if (badge) badge.textContent = count;
+            if (emptyMsg) {
+                emptyMsg.style.display = count === 0 ? 'flex' : 'none';
+            }
+        }
+
+        function getSectionSummaryText(section) {
+            const type = section.dataset.type;
+            if (type === 'hero_slider') {
+                const count = section.querySelectorAll('.slide-item').length;
+                return `${count} slide${count === 1 ? '' : 's'}`;
+            }
+            if (type === 'image_grid') {
+                const title = section.querySelector('.grid-title')?.value?.trim();
+                const count = section.querySelectorAll('.grid-item').length;
+                return title ? `${title} · ${count} img` : `${count} image${count === 1 ? '' : 's'}`;
+            }
+            if (type === 'top_sellers') {
+                return section.querySelector('.ts-title')?.value?.trim() || 'By Sales & Recent Purchase';
+            }
+            if (type === 'recently_viewed') {
+                const fallback = section.querySelector('.rv-fallback-mode')?.value;
+                return (section.querySelector('.rv-title')?.value?.trim() || 'Personalized') + (fallback === 'hide' ? ' · Hide if new' : ' · Top Viewed fallback');
+            }
+            const titleInput = section.querySelector('.section-title, .vscroll-title, .catgrid-title, .split-title, .nl-title, .vid-title, .testimonials-title, .cd-title, .banner-text');
+            if (titleInput && titleInput.value.trim()) {
+                return titleInput.value.trim();
+            }
+            if (type === 'spacer') {
+                return 'Size: ' + (section.querySelector('.spacer-size')?.value || 'md').toUpperCase();
+            }
+            return '';
+        }
+
+        function attachImagePreviews(root) {
+            const imgInputs = root.querySelectorAll('.slide-image, .carousel-image, .item-image, .banner-image, .card-image, .item-cat-image, .split-image, .nl-bg-image, .item-t-avatar');
+            imgInputs.forEach(input => {
+                if (input.dataset.thumbAttached) return;
+                input.dataset.thumbAttached = '1';
+
+                const wrapper = input.parentElement;
+                if (!wrapper) return;
+
+                const thumbBox = document.createElement('div');
+                thumbBox.className = 'w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 shrink-0 overflow-hidden flex items-center justify-center text-slate-300';
+                const updateThumb = () => {
+                    const url = (input.value || '').trim();
+                    if (url) {
+                        const resolved = (url.startsWith('http') || url.startsWith('/')) ? url : '/' + url;
+                        thumbBox.innerHTML = `<img src="${resolved}" class="w-full h-full object-cover" onerror="this.style.display='none'">`;
+                    } else {
+                        thumbBox.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>`;
+                    }
+                };
+                updateThumb();
+                input.addEventListener('input', updateThumb);
+                input.addEventListener('change', updateThumb);
+                wrapper.insertBefore(thumbBox, input);
+            });
+        }
+
+        function setSectionExpanded(section, expanded) {
+            const body = section.querySelector('.section-body');
+            const chevron = section.querySelector('.section-header-chevron');
+            const header = section.querySelector('.section-accordion-header');
+            if (!body || !header) return;
+
+            if (expanded) {
+                body.classList.remove('hidden');
+                section.classList.add('section-open');
+                if (chevron) chevron.classList.add('rotate-180');
+                header.classList.add('border-b', 'border-slate-100', 'pb-3.5', 'mb-3.5');
+            } else {
+                body.classList.add('hidden');
+                section.classList.remove('section-open');
+                if (chevron) chevron.classList.remove('rotate-180');
+                header.classList.remove('border-b', 'border-slate-100', 'pb-3.5', 'mb-3.5');
+            }
+        }
+
+        function expandAllSections() {
+            document.querySelectorAll('#builder-container .builder-section').forEach(s => setSectionExpanded(s, true));
+        }
+
+        function collapseAllSections() {
+            document.querySelectorAll('#builder-container .builder-section').forEach(s => setSectionExpanded(s, false));
         }
 
         function setupSectionCollapsible(section) {
-            const header = section.querySelector('.flex.items-center.gap-4.mb-6.border-b');
+            // Normalize card styling for compact studio view
+            section.className = 'builder-section bg-white rounded-xl border border-slate-200/85 p-3.5 relative group transition-all duration-200 hover:border-slate-300 shadow-2xs';
+
+            const header = section.querySelector('.flex.items-center.gap-4.mb-6.border-b, .flex.items-center.gap-3.mb-4.border-b');
             if (header) {
-                header.classList.add('cursor-pointer', 'hover:bg-gray-50', 'transition-colors', '-mx-6', 'px-6', '-mt-6', 'pt-6', 'rounded-t-lg');
-                
+                header.className = 'section-accordion-header flex items-center gap-2.5 cursor-pointer select-none transition-colors rounded-lg';
+
+                // Add left drag grip handle directly inside header
+                const dragGrip = document.createElement('span');
+                dragGrip.className = 'cursor-move text-slate-300 hover:text-slate-600 p-1 -ml-1 rounded transition-colors shrink-0';
+                dragGrip.title = 'Drag to reorder section';
+                dragGrip.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M7 4a1 1 0 11-2 0 1 1 0 012 0zm0 4a1 1 0 11-2 0 1 1 0 012 0zm0 4a1 1 0 11-2 0 1 1 0 012 0zm0 4a1 1 0 11-2 0 1 1 0 012 0zm8-12a1 1 0 11-2 0 1 1 0 012 0zm0 4a1 1 0 11-2 0 1 1 0 012 0zm0 4a1 1 0 11-2 0 1 1 0 012 0zm0 4a1 1 0 11-2 0 1 1 0 012 0z"/></svg>`;
+                header.insertBefore(dragGrip, header.firstChild);
+
+                // Make icon compact
+                const iconBox = header.children[1];
+                if (iconBox) {
+                    iconBox.classList.remove('w-10', 'h-10');
+                    iconBox.classList.add('w-8', 'h-8', 'rounded-lg', 'shrink-0');
+                }
+
+                // Format title & dynamic summary subtitle
+                const textWrapper = header.children[2];
+                if (textWrapper) {
+                    textWrapper.className = 'min-w-0 flex-1 pr-20';
+                    const h3 = textWrapper.querySelector('h3');
+                    const p = textWrapper.querySelector('p');
+                    if (h3) h3.className = 'text-xs font-bold text-slate-900 leading-tight';
+                    if (p) {
+                        p.className = 'section-summary-text text-[11px] font-medium text-slate-500 truncate mt-0.5';
+                        p.dataset.defaultDesc = p.textContent.trim();
+                    }
+                }
+
                 const chevron = document.createElement('div');
-                chevron.className = 'ml-auto text-gray-400 transition-transform duration-300 transform'; // Start without rotate-180 (closed)
-                chevron.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>`;
+                chevron.className = 'section-header-chevron ml-auto w-7 h-7 rounded-lg bg-slate-50 border border-slate-200/70 flex items-center justify-center text-slate-500 transition-transform duration-200 transform shrink-0';
+                chevron.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>`;
                 header.appendChild(chevron);
 
                 const body = document.createElement('div');
-                body.className = 'section-body transition-all duration-300 pt-2 hidden'; // Start hidden
+                body.className = 'section-body transition-all duration-200 pt-1 hidden';
                 
                 let sibling = header.nextElementSibling;
                 while (sibling) {
@@ -1923,31 +2265,35 @@
                 }
                 section.appendChild(body);
 
-                // Initial closed state styles for header
-                header.classList.remove('border-b', 'border-gray-50', 'pb-8', 'mb-6');
-                header.classList.add('pb-6', 'mb-2');
+                const refreshSummary = () => {
+                    const p = header.querySelector('.section-summary-text');
+                    if (!p) return;
+                    const summary = getSectionSummaryText(section);
+                    const nextText = summary || p.dataset.defaultDesc || '';
+                    if (p.textContent !== nextText) {
+                        p.textContent = nextText;
+                    }
+                };
+                refreshSummary();
+                section.addEventListener('input', refreshSummary);
+                section.addEventListener('change', refreshSummary);
 
                 header.addEventListener('click', (e) => {
-                    if(e.target.closest('button') || e.target.closest('a') || e.target.closest('input')) return;
-                    body.classList.toggle('hidden');
-                    if (body.classList.contains('hidden')) {
-                        chevron.classList.remove('rotate-180');
-                        header.classList.remove('border-b', 'border-gray-50', 'pb-8', 'mb-6');
-                        header.classList.add('pb-6', 'mb-2');
-                    } else {
-                        chevron.classList.add('rotate-180');
-                        header.classList.add('border-b', 'border-gray-50', 'pb-8', 'mb-6');
-                        header.classList.remove('pb-6', 'mb-2');
+                    if (e.target.closest('button') || e.target.closest('a') || e.target.closest('input') || e.target.closest('.cursor-move')) return;
+                    const isCurrentlyHidden = body.classList.contains('hidden');
+                    setSectionExpanded(section, isCurrentlyHidden);
+
+                    // Scroll live preview iframe to this section
+                    const allSections = Array.from(document.querySelectorAll('#builder-container .builder-section'));
+                    const idx = allSections.indexOf(section);
+                    const iframe = document.getElementById('live-preview-iframe');
+                    if (iframe && iframe.contentWindow && idx >= 0) {
+                        iframe.contentWindow.postMessage({ type: 'SCROLL_TO_SECTION', index: idx }, '*');
                     }
                 });
             }
 
-            section.addEventListener('click', (e) => {
-                document.querySelectorAll('.builder-section').forEach(el => {
-                    el.classList.remove('ring-2', 'ring-violet-500', 'border-violet-500', 'shadow-md');
-                });
-                section.classList.add('ring-2', 'ring-violet-500', 'border-violet-500', 'shadow-md');
-            });
+            attachImagePreviews(section);
         }
 
         function addScrollProduct(btn, slug = null) {
@@ -1973,6 +2319,7 @@
                 if (el.querySelector('.slide-subtitle')) el.querySelector('.slide-subtitle').value = slideData.subtitle || '';
             }
             slidesContainer.appendChild(clone);
+            attachImagePreviews(slidesContainer);
         }
 
         function addGridItem(btn, itemData = null) {
@@ -1988,6 +2335,7 @@
                 if (clone.querySelector('.item-target')) clone.querySelector('.item-target').value = itemData.target || '_self';
             }
             container.appendChild(clone);
+            attachImagePreviews(container);
         }
 
         function addScrollCard(btn, cardData = null) {
@@ -2002,6 +2350,7 @@
                 clone.querySelector('.card-cta-link').value = cardData.cta_link || '';
             }
             container.appendChild(clone);
+            attachImagePreviews(container);
         }
 
         function addMarqueeItem(btn, itemData = null) {
@@ -2040,6 +2389,7 @@
                 clone.querySelector('.item-cat-link').value = itemData.link || '';
             }
             container.appendChild(clone);
+            attachImagePreviews(container);
         }
 
         function addTestimonialItem(btn, itemData = null) {
@@ -2055,6 +2405,7 @@
                 clone.querySelector('.item-t-avatar').value = itemData.avatar || '';
             }
             container.appendChild(clone);
+            attachImagePreviews(container);
         }
 
         function toggleSectionSettings(btn) {
@@ -2070,21 +2421,21 @@
         }
 
         function toggleBgPicker(checkbox) {
-            const wrapper = checkbox.closest('.space-y-3').querySelector('.section-bg-picker-wrapper');
-            if (checkbox.checked) {
-                wrapper.classList.remove('hidden');
-            } else {
-                wrapper.classList.add('hidden');
+            const containerEl = checkbox.closest('.space-y-3, .space-y-1\\.5') || checkbox.parentElement.parentElement;
+            const wrapper = containerEl ? containerEl.querySelector('.section-bg-picker-wrapper') : null;
+            if (wrapper) {
+                if (checkbox.checked) wrapper.classList.remove('hidden');
+                else wrapper.classList.add('hidden');
             }
             triggerAutoSave();
         }
 
         function toggleTextColorPicker(checkbox) {
-            const wrapper = checkbox.closest('.space-y-3').querySelector('.section-text-color-picker-wrapper');
-            if (checkbox.checked) {
-                wrapper.classList.remove('hidden');
-            } else {
-                wrapper.classList.add('hidden');
+            const containerEl = checkbox.closest('.space-y-3, .space-y-1\\.5') || checkbox.parentElement.parentElement;
+            const wrapper = containerEl ? containerEl.querySelector('.section-text-color-picker-wrapper') : null;
+            if (wrapper) {
+                if (checkbox.checked) wrapper.classList.remove('hidden');
+                else wrapper.classList.add('hidden');
             }
             triggerAutoSave();
         }
@@ -2094,6 +2445,7 @@
             const prev = section.previousElementSibling;
             if (prev && prev.id !== 'empty-builder-msg') {
                 section.parentNode.insertBefore(section, prev);
+                triggerAutoSave();
             }
         }
 
@@ -2102,15 +2454,39 @@
             const next = section.nextElementSibling;
             if (next) {
                 section.parentNode.insertBefore(next, section);
+                triggerAutoSave();
+            }
+        }
+
+        function duplicateSection(btn) {
+            const section = btn.closest('.builder-section');
+            if (!section) return;
+            const allSections = Array.from(document.querySelectorAll('#builder-container .builder-section'));
+            const idx = allSections.indexOf(section);
+            const allData = collectSectionsData();
+            if (idx >= 0 && allData[idx]) {
+                const current = allData[idx];
+                const newSec = addSection(current.type, current.data, current.settings);
+                if (newSec && section.nextSibling) {
+                    section.parentNode.insertBefore(newSec, section.nextSibling);
+                }
+                setSectionExpanded(newSec, true);
+                triggerAutoSave();
             }
         }
 
         function removeSection(btn) {
             if (confirm('Delete this section?')) {
                 btn.closest('.builder-section').remove();
-                if (container.children.length <= 1) {
-                    emptyMsg.style.display = 'block';
-                }
+                updateSectionCount();
+                triggerAutoSave();
+            }
+        }
+
+        function refreshPreviewIframe() {
+            const iframe = document.getElementById('live-preview-iframe');
+            if (iframe && iframe.contentWindow) {
+                iframe.contentWindow.location.reload();
             }
         }
 
@@ -2123,12 +2499,10 @@
 
             autoSaveTimeout = setTimeout(() => {
                 try {
-                    // Show indicator only when actual saving starts
                     if (autoSaveStatus) {
-                        autoSaveStatus.innerText = 'Saving...';
+                        autoSaveStatus.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span><span>Saving...</span>`;
                         autoSaveStatus.classList.remove('opacity-0');
                         autoSaveStatus.classList.add('opacity-100');
-                        autoSaveStatus.classList.remove('text-red-500');
                     }
 
                     const sections = collectSectionsData();
@@ -2145,9 +2519,8 @@
                         .then(response => response.json())
                         .then(data => {
                             if (data.success && autoSaveStatus) {
-                                autoSaveStatus.innerText = 'Saved';
+                                autoSaveStatus.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>Saved</span>`;
 
-                                // Reload iframe for live preview
                                 const iframe = document.getElementById('live-preview-iframe');
                                 if (iframe) {
                                     iframe.contentWindow.location.reload();
@@ -2162,35 +2535,37 @@
                         .catch(err => {
                             console.error('Auto-save fetch failed', err);
                             if (autoSaveStatus) {
-                                autoSaveStatus.innerText = 'Save Failed';
-                                autoSaveStatus.classList.add('text-red-500');
+                                autoSaveStatus.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-red-500"></span><span>Save Failed</span>`;
                             }
                         });
                 } catch (e) {
                     console.error('Auto-save error during collection:', e);
-                    if (autoSaveStatus) {
-                        autoSaveStatus.innerText = 'Error in Layout';
-                        autoSaveStatus.classList.remove('opacity-0');
-                        autoSaveStatus.classList.add('text-red-500');
-                    }
                 }
-            }, 1000); // Debounce 1s
+            }, 900);
         }
 
         // Live Preview Functions
-        function setPreviewWidth(width) {
+        function setPreviewWidth(width, mode = 'desktop') {
             const wrapper = document.getElementById('iframe-wrapper');
             if (wrapper) {
                 wrapper.style.maxWidth = width;
+            }
+            document.querySelectorAll('.device-switch-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-slate-900', 'shadow-2xs');
+                btn.classList.add('text-slate-500');
+            });
+            const activeBtn = document.getElementById('device-btn-' + mode);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-slate-500');
+                activeBtn.classList.add('bg-white', 'text-slate-900', 'shadow-2xs');
             }
         }
 
         // Attach listeners for auto-save
         container.addEventListener('input', triggerAutoSave);
         container.addEventListener('change', triggerAutoSave);
-        // Mutation observer to detect DOM changes (adding/removing sections)
         const observer = new MutationObserver(triggerAutoSave);
-        observer.observe(container, { childList: true, subtree: true });
+        observer.observe(container, { childList: true });
 
 
         // Collect sections data helper
@@ -2218,6 +2593,19 @@
                     data.title = section.querySelector('.section-title')?.value || '';
                     data.collection = section.querySelector('.section-collection')?.value || '';
                     data.limit = section.querySelector('.section-limit')?.value || '';
+                } else if (type === 'top_sellers') {
+                    data.title = section.querySelector('.ts-title')?.value || 'Top Sellers';
+                    data.subtitle = section.querySelector('.ts-subtitle')?.value || '';
+                    data.limit = section.querySelector('.ts-limit')?.value || '8';
+                    data.layout_style = section.querySelector('.ts-layout-style')?.value || 'carousel';
+                } else if (type === 'recently_viewed') {
+                    data.title = section.querySelector('.rv-title')?.value || 'Pick Up Where You Left Off';
+                    data.subtitle = section.querySelector('.rv-subtitle')?.value || '';
+                    data.source_mode = section.querySelector('.rv-source-mode')?.value || 'both';
+                    data.fallback_mode = section.querySelector('.rv-fallback-mode')?.value || 'top_viewed';
+                    data.fallback_title = section.querySelector('.rv-fallback-title')?.value || 'Trending & Most Viewed';
+                    data.limit = section.querySelector('.rv-limit')?.value || '8';
+                    data.layout_style = section.querySelector('.rv-layout-style')?.value || 'carousel';
                 } else if (type === 'product_horizontal_scroll') {
                     data.title = section.querySelector('.section-title')?.value || '';
                     data.product_slugs = [];
@@ -2355,6 +2743,8 @@
                     data.cta_text = section.querySelector('.cd-cta-text')?.value || '';
                     data.cta_link = section.querySelector('.cd-cta-link')?.value || '';
                     data.bg_style = section.querySelector('.cd-bg-style')?.value || '';
+                } else if (type === 'spacer') {
+                    data.size = section.querySelector('.spacer-size')?.value || 'md';
                 }
 
                 let settings = {};
@@ -2404,8 +2794,6 @@
             return sections;
         }
 
-        // Publish button handles saving — no form submit needed here.
-
         function publishChanges() {
             if (!confirm('Are you sure you want to publish these changes to the live site?')) return;
 
@@ -2436,7 +2824,6 @@
                 const formData = new FormData();
                 formData.append('image', input.files[0]);
 
-                // Show loading state safely
                 const label = input.closest('label');
                 const span = label.querySelector('span');
                 let originalText = 'Upload';
@@ -2444,7 +2831,6 @@
                     originalText = span.innerText;
                     span.innerText = '...';
                 } else {
-                    // Fallback if no span wrapper exists
                     originalText = label.childNodes[0].nodeValue || 'Upload';
                     if (label.childNodes[0].nodeType === 3) {
                         label.childNodes[0].nodeValue = '... ';
@@ -2461,13 +2847,11 @@
                     .then(response => response.json())
                     .then(data => {
                         if (data.success) {
-                            // Find the text input for image URL and set value.
-                            // We use label.parentElement because the upload <label> itself has class="flex",
-                            // so input.closest('.flex') would wrongly match the label, not the outer wrapper div.
                             const urlInput = label.parentElement.querySelector('input[type="text"]');
                             if (urlInput) {
                                 urlInput.value = data.url;
-                                triggerAutoSave(); // Save after upload
+                                urlInput.dispatchEvent(new Event('input', { bubbles: true }));
+                                triggerAutoSave();
                             }
                         } else {
                             alert('Upload failed: ' + (data.error || 'Unknown error'));
@@ -2483,7 +2867,7 @@
                         } else if (label.childNodes[0].nodeType === 3) {
                             label.childNodes[0].nodeValue = originalText;
                         }
-                        input.value = ''; // Reset file input
+                        input.value = '';
                     });
             }
         }
@@ -2491,7 +2875,7 @@
         // Initialize Sortable
         new Sortable(container, {
             animation: 150,
-            ghostClass: 'bg-indigo-50',
+            ghostClass: 'sortable-ghost',
             handle: '.cursor-move',
             onEnd: function () {
                 triggerAutoSave();
@@ -2502,15 +2886,13 @@
         document.addEventListener('DOMContentLoaded', function () {
             let initialContent = @json($mnpage->draft_content ?? $mnpage->content ?? []);
 
-            // If the content is just the metadata block, fallback to published content
             if (initialContent.length === 1 && initialContent[0].type === 'page_meta') {
                 initialContent = @json($mnpage->content ?? []);
             }
 
-            console.log('Hydrating builder with:', initialContent);
             if (initialContent && Array.isArray(initialContent) && initialContent.length > 0) {
                 initialContent.forEach(section => {
-                    if (section.type === 'page_meta') return; // Skip layout metadata in builder
+                    if (section.type === 'page_meta') return;
                     try {
                         addSection(section.type, section.data, section.settings);
                     } catch (e) {
@@ -2518,147 +2900,193 @@
                     }
                 });
             }
+            updateSectionCount();
         });
     </script>
 
 <!-- Add Section Modal -->
-<div id="add-section-modal" class="fixed inset-0 z-[100] bg-gray-900/40 backdrop-blur-sm hidden items-center justify-center p-4 sm:p-6 opacity-0 transition-opacity duration-300">
-    <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[85vh] flex flex-col scale-95 transition-transform duration-300 relative overflow-hidden" id="add-section-modal-content">
-        <!-- Header -->
-        <div class="px-8 py-5 border-b border-gray-100 flex items-center justify-between bg-white relative z-10">
+<div id="add-section-modal" class="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-4 sm:p-6 opacity-0 transition-opacity duration-200" onclick="if(event.target === this) closeAddSectionModal()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col scale-95 transition-transform duration-200 relative overflow-hidden border border-slate-200" id="add-section-modal-content">
+        <!-- Header with Search -->
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-white relative z-10">
             <div>
-                <h3 class="text-xl font-bold text-gray-900">Add a New Section</h3>
-                <p class="text-sm text-gray-500 mt-1">Select a pre-built component to add to your page</p>
+                <h3 class="text-base font-bold text-slate-900">Add Section to Page</h3>
+                <p class="text-xs text-slate-500">Pick a smart block or layout component</p>
             </div>
-            <button type="button" onclick="closeAddSectionModal()" class="w-10 h-10 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-all">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-            </button>
+            <div class="flex items-center gap-3 flex-1 max-w-xs ml-auto">
+                <div class="relative w-full">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    <input type="text" id="section-search-input" oninput="filterAddSections(this.value)" placeholder="Search sections..." class="w-full h-9 pl-9 pr-3 rounded-xl bg-slate-100 border border-transparent focus:bg-white focus:border-violet-500 text-xs font-semibold text-slate-800 outline-none transition-all">
+                </div>
+                <button type="button" onclick="closeAddSectionModal()" class="w-9 h-9 shrink-0 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
         </div>
         
         <!-- Body -->
-        <div class="p-8 overflow-y-auto custom-scrollbar flex-1 bg-gray-50">
-            <div class="space-y-12">
+        <div class="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50/70">
+            <div class="space-y-8" id="add-section-groups">
+                <!-- Smart & Conversion Sections (NEW) -->
+                <div class="section-picker-group">
+                    <h4 class="text-[11px] font-black text-violet-600 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-violet-600"></span> Smart & Personalized Conversion <span class="flex-1 h-px bg-violet-100"></span>
+                    </h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <button onclick="addSectionAndClose('top_sellers')" data-search="top sellers best selling most sold popular rank sales recent purchase" class="section-picker-card text-left p-4 rounded-xl border border-amber-200/80 hover:border-amber-500 hover:shadow-md transition-all group bg-white flex items-start gap-3.5">
+                            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" /></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <h5 class="text-xs font-bold text-slate-900">Top Sellers</h5>
+                                    <span class="px-1.5 py-0.5 text-[9px] font-black uppercase rounded bg-amber-100 text-amber-700">New</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 leading-relaxed mt-0.5">Shows top-sold products ordered by sales count, with ties broken by most recent purchase.</p>
+                            </div>
+                        </button>
+
+                        <button onclick="addSectionAndClose('recently_viewed')" data-search="recently viewed cart abandoned continue shopping pick up where you left off cookies personalized top views" class="section-picker-card text-left p-4 rounded-xl border border-violet-200/80 hover:border-violet-500 hover:shadow-md transition-all group bg-white flex items-start gap-3.5">
+                            <div class="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0 group-hover:bg-violet-600 group-hover:text-white transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <h5 class="text-xs font-bold text-slate-900">Recently Viewed & Cart</h5>
+                                    <span class="px-1.5 py-0.5 text-[9px] font-black uppercase rounded bg-violet-100 text-violet-700">Smart</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 leading-relaxed mt-0.5">Shows products the user viewed or left in cart (synced across devices). Includes new-visitor fallback.</p>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Base Components -->
-                <div>
-                    <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-5 flex items-center gap-3">
-                        <span class="w-8 h-px bg-gray-200"></span> Base Components <span class="flex-1 h-px bg-gray-200"></span>
+                <div class="section-picker-group">
+                    <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <span>Hero & Merchandising</span> <span class="flex-1 h-px bg-slate-200"></span>
                     </h4>
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                        <button onclick="addSectionAndClose('hero_slider')" class="text-left p-5 rounded-xl border border-gray-200 hover:border-violet-500 hover:shadow-md transition-all group bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-                            <div class="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center mb-4 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                        <button onclick="addSectionAndClose('hero_slider')" data-search="hero slider banner rotating slideshow" class="section-picker-card text-left p-4 rounded-xl border border-slate-200 hover:border-violet-500 hover:shadow-sm transition-all group bg-white flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-violet-600 group-hover:text-white transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                             </div>
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Hero Slider</h5>
-                            <p class="text-xs text-gray-500 leading-relaxed">Full width rotating banner with text and links</p>
+                            <div>
+                                <h5 class="text-xs font-bold text-slate-900">Hero Slider</h5>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Full-width rotating slides</p>
+                            </div>
                         </button>
                         
-                        <button onclick="addSectionAndClose('product_carousel')" class="text-left p-5 rounded-xl border border-gray-200 hover:border-violet-500 hover:shadow-md transition-all group bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-                            <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                        <button onclick="addSectionAndClose('product_carousel')" data-search="product carousel collection grid slider" class="section-picker-card text-left p-4 rounded-xl border border-slate-200 hover:border-violet-500 hover:shadow-sm transition-all group bg-white flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:bg-violet-600 group-hover:text-white transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
                             </div>
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Product Carousel</h5>
-                            <p class="text-xs text-gray-500 leading-relaxed">Automated scrolling grid of your products</p>
+                            <div>
+                                <h5 class="text-xs font-bold text-slate-900">Product Carousel</h5>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Collection product slider</p>
+                            </div>
                         </button>
 
-                        <button onclick="addSectionAndClose('text_block')" class="text-left p-5 rounded-xl border border-gray-200 hover:border-violet-500 hover:shadow-md transition-all group bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-                            <div class="w-10 h-10 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center mb-4 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5l5 5v11a2 2 0 01-2 2z"></path></svg>
+                        <button onclick="addSectionAndClose('image_grid')" data-search="image grid gallery photos multi column" class="section-picker-card text-left p-4 rounded-xl border border-slate-200 hover:border-violet-500 hover:shadow-sm transition-all group bg-white flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 group-hover:bg-violet-600 group-hover:text-white transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
                             </div>
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Text Block</h5>
-                            <p class="text-xs text-gray-500 leading-relaxed">Rich text editor for storytelling and content</p>
+                            <div>
+                                <h5 class="text-xs font-bold text-slate-900">Image Grid</h5>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Multi-column visual gallery</p>
+                            </div>
                         </button>
 
-                        <button onclick="addSectionAndClose('image_grid')" class="text-left p-5 rounded-xl border border-gray-200 hover:border-violet-500 hover:shadow-md transition-all group bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-                            <div class="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
+                        <button onclick="addSectionAndClose('image_banner')" data-search="image banner standalone visual promo" class="section-picker-card text-left p-4 rounded-xl border border-slate-200 hover:border-violet-500 hover:shadow-sm transition-all group bg-white flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 group-hover:bg-violet-600 group-hover:text-white transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                             </div>
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Image Grid</h5>
-                            <p class="text-xs text-gray-500 leading-relaxed">Multi-column visual gallery for photos</p>
+                            <div>
+                                <h5 class="text-xs font-bold text-slate-900">Image Banner</h5>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Full-bleed promotional banner</p>
+                            </div>
                         </button>
 
-                        <button onclick="addSectionAndClose('image_banner')" class="text-left p-5 rounded-xl border border-gray-200 hover:border-violet-500 hover:shadow-md transition-all group bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-                            <div class="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center mb-4 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                        <button onclick="addSectionAndClose('split_banner')" data-search="split banner 50/50 image text" class="section-picker-card text-left p-4 rounded-xl border border-slate-200 hover:border-violet-500 hover:shadow-sm transition-all group bg-white flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0 group-hover:bg-violet-600 group-hover:text-white transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7"></path></svg>
                             </div>
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Image Banner</h5>
-                            <p class="text-xs text-gray-500 leading-relaxed">Standalone high-impact visual with text</p>
+                            <div>
+                                <h5 class="text-xs font-bold text-slate-900">Split Banner</h5>
+                                <p class="text-[11px] text-slate-500 mt-0.5">50/50 image & story block</p>
+                            </div>
+                        </button>
+
+                        <button onclick="addSectionAndClose('category_grid')" data-search="category grid categories visual navigation" class="section-picker-card text-left p-4 rounded-xl border border-slate-200 hover:border-violet-500 hover:shadow-sm transition-all group bg-white flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 group-hover:bg-violet-600 group-hover:text-white transition-colors">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                            </div>
+                            <div>
+                                <h5 class="text-xs font-bold text-slate-900">Category Grid</h5>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Visual category tiles</p>
+                            </div>
                         </button>
                     </div>
                 </div>
 
-                <!-- Interactive -->
-                <div>
-                    <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-5 flex items-center gap-3">
-                        <span class="w-8 h-px bg-gray-200"></span> Interactive <span class="flex-1 h-px bg-gray-200"></span>
+                <!-- Interactive & Storytelling -->
+                <div class="section-picker-group">
+                    <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <span>Interactive & Storytelling</span> <span class="flex-1 h-px bg-slate-200"></span>
                     </h4>
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                        <button onclick="addSectionAndClose('horizontal_scroll_cards')" class="text-left p-5 rounded-xl border border-gray-200 hover:border-violet-500 hover:shadow-md transition-all group bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-                            <div class="w-10 h-10 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center mb-4 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
-                            </div>
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Horizontal Cards</h5>
-                            <p class="text-xs text-gray-500 leading-relaxed">Swipeable custom card gallery</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                        <button onclick="addSectionAndClose('horizontal_scroll_cards')" data-search="horizontal cards swipeable gallery" class="section-picker-card text-left p-3.5 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Horizontal Cards</h5>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Swipeable editorial cards</p>
                         </button>
-                        
-                        <button onclick="addSectionAndClose('product_horizontal_scroll')" class="text-left p-5 rounded-xl border border-gray-200 hover:border-violet-500 hover:shadow-md transition-all group bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-                            <div class="w-10 h-10 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center mb-4 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
-                            </div>
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Product Scroll</h5>
-                            <p class="text-xs text-gray-500 leading-relaxed">Swipeable product listing area</p>
+                        <button onclick="addSectionAndClose('product_horizontal_scroll')" data-search="product scroll handpicked products" class="section-picker-card text-left p-3.5 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Handpicked Products</h5>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Custom product list by slug</p>
                         </button>
-
-                        <button onclick="addSectionAndClose('image_product_carousel')" class="text-left p-5 rounded-xl border border-gray-200 hover:border-violet-500 hover:shadow-md transition-all group bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-                            <div class="w-10 h-10 rounded-lg bg-pink-50 text-pink-600 flex items-center justify-center mb-4 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                            </div>
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Image + Products</h5>
-                            <p class="text-xs text-gray-500 leading-relaxed">Mixed media and product carousel</p>
+                        <button onclick="addSectionAndClose('image_product_carousel')" data-search="image products lookbook mixed media" class="section-picker-card text-left p-3.5 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Image + Products</h5>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Lookbook image with products</p>
+                        </button>
+                        <button onclick="addSectionAndClose('video_banner')" data-search="video banner autoplay background" class="section-picker-card text-left p-3.5 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Video Banner</h5>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Autoplay background video</p>
+                        </button>
+                        <button onclick="addSectionAndClose('text_block')" data-search="text block rich editor content html" class="section-picker-card text-left p-3.5 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Rich Text Block</h5>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Formatted text & storytelling</p>
+                        </button>
+                        <button onclick="addSectionAndClose('testimonials_slider')" data-search="testimonials reviews customer quotes" class="section-picker-card text-left p-3.5 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Testimonials</h5>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Customer reviews slider</p>
                         </button>
                     </div>
                 </div>
 
-                <!-- Essentials -->
-                <div>
-                    <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-5 flex items-center gap-3">
-                        <span class="w-8 h-px bg-gray-200"></span> Essentials <span class="flex-1 h-px bg-gray-200"></span>
+                <!-- Essentials & Utilities -->
+                <div class="section-picker-group">
+                    <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <span>Storefront Essentials</span> <span class="flex-1 h-px bg-slate-200"></span>
                     </h4>
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <button onclick="addSectionAndClose('spacer')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Spacing</h5>
-                            <p class="text-[11px] text-gray-500">Vertical gap</p>
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                        <button onclick="addSectionAndClose('announcement_marquee')" data-search="marquee scrolling text announcement ticker" class="section-picker-card text-left p-3 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Marquee</h5>
+                            <p class="text-[10px] text-slate-500 mt-0.5">Scrolling ticker</p>
                         </button>
-                        <button onclick="addSectionAndClose('announcement_marquee')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Marquee</h5>
-                            <p class="text-[11px] text-gray-500">Scrolling text</p>
+                        <button onclick="addSectionAndClose('feature_highlights')" data-search="features highlights trust badges icons" class="section-picker-card text-left p-3 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Features</h5>
+                            <p class="text-[10px] text-slate-500 mt-0.5">Trust badges</p>
                         </button>
-                        <button onclick="addSectionAndClose('feature_highlights')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Features</h5>
-                            <p class="text-[11px] text-gray-500">Icons and text</p>
+                        <button onclick="addSectionAndClose('countdown_timer')" data-search="countdown timer sale urgency clock" class="section-picker-card text-left p-3 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Countdown</h5>
+                            <p class="text-[10px] text-slate-500 mt-0.5">Urgency timer</p>
                         </button>
-                        <button onclick="addSectionAndClose('category_grid')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Categories</h5>
-                            <p class="text-[11px] text-gray-500">Visual navigation</p>
+                        <button onclick="addSectionAndClose('newsletter_signup')" data-search="newsletter email subscribe signup" class="section-picker-card text-left p-3 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Newsletter</h5>
+                            <p class="text-[10px] text-slate-500 mt-0.5">Email capture</p>
                         </button>
-                        <button onclick="addSectionAndClose('split_banner')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Split Banner</h5>
-                            <p class="text-[11px] text-gray-500">50/50 layout</p>
-                        </button>
-                        <button onclick="addSectionAndClose('newsletter_signup')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Newsletter</h5>
-                            <p class="text-[11px] text-gray-500">Email capture</p>
-                        </button>
-                        <button onclick="addSectionAndClose('video_banner')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Video Banner</h5>
-                            <p class="text-[11px] text-gray-500">Autoplay video</p>
-                        </button>
-                        <button onclick="addSectionAndClose('testimonials_slider')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Testimonials</h5>
-                            <p class="text-[11px] text-gray-500">Customer reviews</p>
-                        </button>
-                        <button onclick="addSectionAndClose('countdown_timer')" class="text-left p-4 rounded-xl border border-gray-200 hover:border-violet-500 transition-all group bg-white">
-                            <h5 class="text-sm font-bold text-gray-900 mb-1">Countdown</h5>
-                            <p class="text-[11px] text-gray-500">Urgency banner</p>
+                        <button onclick="addSectionAndClose('spacer')" data-search="spacer spacing gap vertical" class="section-picker-card text-left p-3 rounded-xl border border-slate-200 hover:border-violet-500 transition-all bg-white">
+                            <h5 class="text-xs font-bold text-slate-900">Spacer</h5>
+                            <p class="text-[10px] text-slate-500 mt-0.5">Vertical gap</p>
                         </button>
                     </div>
                 </div>
@@ -2668,14 +3096,28 @@
 </div>
 
 <script>
+    function filterAddSections(query) {
+        const q = (query || '').toLowerCase().trim();
+        document.querySelectorAll('.section-picker-card').forEach(card => {
+            const text = (card.textContent + ' ' + (card.dataset.search || '')).toLowerCase();
+            card.style.display = (!q || text.includes(q)) ? '' : 'none';
+        });
+    }
+
     function openAddSectionModal() {
         const modal = document.getElementById('add-section-modal');
         const content = document.getElementById('add-section-modal-content');
+        const searchInput = document.getElementById('section-search-input');
+        if (searchInput) {
+            searchInput.value = '';
+            filterAddSections('');
+        }
         modal.classList.remove('hidden');
-        // trigger reflow
+        modal.classList.add('flex');
         void modal.offsetWidth;
         modal.classList.remove('opacity-0');
         content.classList.remove('scale-95');
+        if (searchInput) setTimeout(() => searchInput.focus(), 50);
     }
 
     function closeAddSectionModal() {
@@ -2685,12 +3127,20 @@
         content.classList.add('scale-95');
         setTimeout(() => {
             modal.classList.add('hidden');
-        }, 300);
+            modal.classList.remove('flex');
+        }, 200);
     }
 
     function addSectionAndClose(type) {
-        addSection(type);
+        collapseAllSections();
+        const newSec = addSection(type);
         closeAddSectionModal();
+        if (newSec) {
+            setSectionExpanded(newSec, true);
+            setTimeout(() => {
+                newSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 100);
+        }
     }
 </script>
 </body>

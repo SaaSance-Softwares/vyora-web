@@ -25,8 +25,8 @@ class ImageOptimizer
         $filename = Str::uuid().'.webp';
         $path = $directory.'/'.$filename;
 
-        // Read image
-        $image = Image::read($file);
+        // Read image & downscale oversized uploads for fast mobile LCP
+        $image = Image::read($file)->scaleDown(width: 900);
 
         // Convert to WebP (Quality 80)
         $encoded = $image->toWebp(80);

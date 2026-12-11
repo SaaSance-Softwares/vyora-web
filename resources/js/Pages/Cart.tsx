@@ -192,6 +192,7 @@ export default function CartPage() {
     const wishlist = useWishlistStore();
     const [mounted, setMounted] = useState(false);
     const [settings, setSettings] = useState<any>(null);
+    const [magicCoupons, setMagicCoupons] = useState<any[]>([]);
     const [milestoneCoupons, setMilestoneCoupons] = useState<MilestoneCoupon[]>([]);
     const userDismissedRef = useRef<boolean>(false);
     const prevItemsLengthRef = useRef<number>(cart.items.length);
@@ -222,7 +223,8 @@ export default function CartPage() {
 
         // Milestone and Magic Coupons Logic
         api.get('/api/coupons/public').then(async r => {
-            const magicCoupons = r.data.magic_coupons || [];
+            const fetchedMagic = r.data.magic_coupons || [];
+            setMagicCoupons(fetchedMagic);
             const milestones: MilestoneCoupon[] = r.data.milestone_coupons || [];
             setMilestoneCoupons(milestones);
 
@@ -251,8 +253,8 @@ export default function CartPage() {
                 }
 
                 // 2. Fallback to magic coupons
-                if (!applied && magicCoupons.length > 0) {
-                    for (const mc of magicCoupons) {
+                if (!applied && fetchedMagic.length > 0) {
+                    for (const mc of fetchedMagic) {
                         try {
                             const applyRes = await api.post('/api/coupons/apply', { code: mc.code, cart: { subtotal: sub, items } });
                             if (applyRes.data.success) {
@@ -286,13 +288,15 @@ export default function CartPage() {
         const bestMilestone = eligibleMilestones[0];
         const currentCode = cart.appliedCoupon?.code?.toUpperCase();
         const isCurrentAMilestone = milestoneCoupons.some(m => m.code.toUpperCase() === currentCode);
+        const isCurrentAMagic = magicCoupons.some(mc => mc.code?.toUpperCase() === currentCode);
 
         // Case A: An eligible milestone exists
         if (bestMilestone) {
-            // Only auto-switch if:
+            // Auto-switch to best milestone if:
             // 1. No coupon is applied AND user hasn't explicitly dismissed coupons, OR
-            // 2. The currently applied coupon is already a milestone coupon (upgrade or downgrade)
-            if ((!cart.appliedCoupon && !userDismissedRef.current) || isCurrentAMilestone) {
+            // 2. Currently applied coupon is a milestone coupon (upgrade/downgrade), OR
+            // 3. Currently applied coupon is a magic coupon (auto-upgrade to milestone)
+            if ((!cart.appliedCoupon && !userDismissedRef.current) || isCurrentAMilestone || isCurrentAMagic) {
                 if (currentCode !== bestMilestone.code.toUpperCase()) {
                     // Upgrade or downgrade to best milestone
                     const autoApply = async () => {

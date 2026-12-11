@@ -65,12 +65,30 @@ class ProductController extends Controller
             }
         }
 
-        // Collection filter (if collections relation exists, assuming it does as per user prompt about collection page)
+        // Collection filter (with smart virtual fallback for built-in presets)
+        $virtualSortOverride = null;
         if ($request->filled('collection')) {
-            $collectionSlugs = explode(',', $request->collection);
-            $query->whereHas('collections', function ($q) use ($collectionSlugs) {
-                $q->whereIn('slug', $collectionSlugs);
-            });
+            $collectionSlugs = array_filter(explode(',', $request->collection));
+            $matchingCollectionsCount = \App\Models\Collection::whereIn('slug', $collectionSlugs)->count();
+
+            if ($matchingCollectionsCount > 0) {
+                $query->whereHas('collections', function ($q) use ($collectionSlugs) {
+                    $q->whereIn('slug', $collectionSlugs);
+                });
+            } elseif (count($collectionSlugs) === 1) {
+                $preset = $collectionSlugs[0];
+                if (in_array($preset, ['best_sellers', 'top_sellers', 'best_seller'])) {
+                    $virtualSortOverride = 'top_sellers';
+                } elseif ($preset === 'featured') {
+                    $virtualSortOverride = 'featured';
+                } elseif ($preset === 'new_arrivals') {
+                    $virtualSortOverride = 'new';
+                } else {
+                    $query->whereHas('collections', function ($q) use ($collectionSlugs) {
+                        $q->whereIn('slug', $collectionSlugs);
+                    });
+                }
+            }
         }
 
         $baseQueryForFilters = clone $query;
@@ -126,7 +144,7 @@ class ProductController extends Controller
         }
 
         // Sorting
-        $sort = $request->input('sort', 'new');
+        $sort = $virtualSortOverride ?? $request->input('sort', 'new');
 
         // For price sorting, we join the skus table to get the minimum price per product
         if ($sort === 'price_low_high' || $sort === 'price_high_low') {
@@ -149,10 +167,38 @@ class ProductController extends Controller
             case 'z_a':
                 $query->orderBy('name', 'desc');
                 break;
+            case 'top_sellers':
             case 'best_seller':
-                $query->withCount('orderItems')
-                    ->orderByDesc('order_items_count')
-                    ->latest();
+            case 'best_sellers':
+                $query->addSelect([
+                    'total_sales_qty' => \App\Models\OrderItem::selectRaw('COALESCE(SUM(order_items.quantity), 0)')
+                        ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                        ->whereNotIn('orders.status', ['cancelled', 'failed'])
+                        ->where(function ($q) {
+                            $q->whereColumn('order_items.product_id', 'products.id')
+                              ->orWhereIn('order_items.sku_id', function ($sub) {
+                                  $sub->select('id')->from('skus')->whereColumn('skus.product_id', 'products.id');
+                              });
+                        }),
+                    'last_purchased_at' => \App\Models\OrderItem::selectRaw('MAX(order_items.created_at)')
+                        ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                        ->whereNotIn('orders.status', ['cancelled', 'failed'])
+                        ->where(function ($q) {
+                            $q->whereColumn('order_items.product_id', 'products.id')
+                              ->orWhereIn('order_items.sku_id', function ($sub) {
+                                  $sub->select('id')->from('skus')->whereColumn('skus.product_id', 'products.id');
+                              });
+                        }),
+                ])
+                ->orderByDesc('total_sales_qty')
+                ->orderByDesc('last_purchased_at')
+                ->latest();
+                break;
+            case 'top_viewed':
+                if (Schema::hasColumn('products', 'view_count')) {
+                    $query->orderByDesc('view_count');
+                }
+                $query->latest();
                 break;
             case 'featured':
                 if (Schema::hasColumn('products', 'is_featured')) {

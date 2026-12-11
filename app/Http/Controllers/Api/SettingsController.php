@@ -17,7 +17,7 @@ class SettingsController extends Controller
             ->map(function ($groupSettings) {
                 return $groupSettings->keyBy('key')->map(function ($s) {
                     // Exclude sensitive keys
-                    if (in_array($s->key, ['key_id', 'key_secret', 'smtp_password', 'access_token'])) {
+                    if (ThemeSetting::isSensitiveKey($s->key)) {
                         return null;
                     }
 
@@ -25,8 +25,10 @@ class SettingsController extends Controller
                 })->filter()->toArray();
             });
 
-        // 2. Map standard settings (excluding integrations handled above)
-        $allData = $all->filter(fn ($s) => ! str_starts_with($s->group, 'integration.'))
+        // 2. Map standard settings (excluding integrations and mobile_app handled separately/securely)
+        $allData = $all->filter(fn ($s) => ! str_starts_with($s->group, 'integration.')
+            && ! str_starts_with($s->group, 'mobile_app')
+            && ! ThemeSetting::isSensitiveKey($s->key))
             ->pluck('value', 'key')->toArray();
 
         if (isset($allData['taxes'])) {
@@ -37,11 +39,15 @@ class SettingsController extends Controller
         }
 
         // Convert image paths to full URLs
-        $imageKeys = ['favicon', 'logo'];
+        $imageKeys = ['favicon', 'logo', 'main_logo'];
         foreach ($imageKeys as $key) {
             if (isset($allData[$key]) && ! str_starts_with($allData[$key], 'http')) {
                 $allData[$key] = asset(ltrim($allData[$key], '/'));
             }
+        }
+
+        if (empty($allData['logo']) && !empty($allData['main_logo'])) {
+            $allData['logo'] = $allData['main_logo'];
         }
 
         // Policy & General keys for backward compatibility/specific UI needs
@@ -49,7 +55,7 @@ class SettingsController extends Controller
             'cod_charges', 'prepaid_charges', 'delivery_timeline',
             'return_policy', 'exchange_policy', 'refund_method',
             'extra_sections',
-            'mega_deal_label', 'mega_deal_icon', 'mega_deal_badge',
+            'mega_deal_label', 'mega_deal_icon', 'mega_deal_badge', 'mega_deal_subtext',
             'mega_deal_bg_from', 'mega_deal_bg_to', 'mega_deal_text_color',
             'mega_deal_subtext_color',
         ];

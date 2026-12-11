@@ -1,12 +1,17 @@
-import React, { useEffect } from 'react';
-import { usePage, Head } from '@inertiajs/react';
+import React, { useEffect, lazy, Suspense } from 'react';
+import { usePage } from '@inertiajs/react';
 import Navbar from './Navbar';
-import AuthModal from './auth/AuthModal';
-import QuickViewModal from './product/QuickViewModal';
-import Footer from './Footer';
-import CookieConsent from './CookieConsent';
-import { CartDrawer } from './cart/CartDrawer';
 import { useAuthStore } from '@/store/auth';
+
+const safeLazy = <T extends React.ComponentType<any>>(
+    loader: () => Promise<{ default: T }>
+) => lazy(() => loader().catch(() => ({ default: (() => null) as unknown as T })));
+
+const Footer = safeLazy(() => import('./Footer'));
+const CookieConsent = safeLazy(() => import('./CookieConsent'));
+const AuthModal = safeLazy(() => import('./auth/AuthModal'));
+const QuickViewModal = safeLazy(() => import('./product/QuickViewModal'));
+const CartDrawer = safeLazy(() => import('./cart/CartDrawer').then(m => ({ default: m.CartDrawer })));
 
 // A mock context provider for Settings, since some components might still use it
 export const SettingsContext = React.createContext({});
@@ -33,27 +38,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     const headingFont = settings?.heading_font || 'Inter';
     const bodyFont = settings?.body_font || 'Inter';
 
-    useEffect(() => {
-        const fontFamilies = [...new Set([headingFont, bodyFont])]
-            .map(f => `family=${f.replace(/ /g, '+')}:wght@400;500;600;700;800`)
-            .join('&');
-        const googleFontsUrl = `https://fonts.googleapis.com/css2?${fontFamilies}&display=swap`;
-        
-        const link = document.createElement('link');
-        link.href = googleFontsUrl;
-        link.rel = 'stylesheet';
-        document.head.appendChild(link);
-
-        return () => {
-            document.head.removeChild(link);
-        };
-    }, [headingFont, bodyFont]);
-
     return (
         <SettingsContext.Provider value={settings}>
-            <Head>
-                <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-            </Head>
             <div
                 className="min-h-screen antialiased flex flex-col"
                 style={{
@@ -67,14 +53,18 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 } as React.CSSProperties}
             >
                 <Navbar settings={settings} />
-                <main className="flex-grow pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+                <Suspense fallback={null}>
+                    <CookieConsent />
+                </Suspense>
+                <main className={`flex-grow ${(settings?.mobile_nav_position || 'bottom') !== 'top' ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0' : ''}`}>
                     {children}
                 </main>
-                <Footer />
-                <AuthModal />
-                <QuickViewModal />
-                <CartDrawer />
-                <CookieConsent />
+                <Suspense fallback={null}>
+                    <Footer />
+                    <AuthModal />
+                    <QuickViewModal />
+                    <CartDrawer />
+                </Suspense>
             </div>
         </SettingsContext.Provider>
     );

@@ -14,11 +14,35 @@ class IntegrationSettingsController extends Controller
 {
     // ── Integration Catalog ───────────────────────────────────────────────────
 
+    private $categories = [
+        'payments_accounting' => [
+            'label' => 'Payments & Accounting',
+            'description' => 'Accept online payments and sync invoices with your accounting books.',
+        ],
+        'shipping_fulfillment' => [
+            'label' => 'Shipping & Fulfillment',
+            'description' => 'Automate order dispatch, print-on-demand, and live shipment tracking.',
+        ],
+        'messaging_marketing' => [
+            'label' => 'Messaging & Marketing',
+            'description' => 'Reach customers via WhatsApp, Email, SMS, Push notifications, and team alerts.',
+        ],
+        'analytics_ads' => [
+            'label' => 'Analytics, Pixels & SEO',
+            'description' => 'Track conversions, optimize ad campaigns, and index products on search engines.',
+        ],
+        'search_auth' => [
+            'label' => 'Search & Authentication',
+            'description' => 'Power instant storefront search and one-click social login.',
+        ],
+    ];
+
     private $integrations = [
         'razorpay' => [
             'name' => 'Razorpay',
             'description' => 'Accept UPI, Cards, Net Banking & Wallets via Razorpay',
             'icon' => 'razorpay',
+            'category' => 'payments_accounting',
             'status' => 'active',
         ],
 
@@ -26,108 +50,133 @@ class IntegrationSettingsController extends Controller
             'name' => 'Algolia Search',
             'description' => 'Lightning-fast, typo-tolerant search for your products',
             'icon' => 'search',
+            'category' => 'search_auth',
             'status' => 'active',
         ],
         'qikink' => [
             'name' => 'Qikink',
             'description' => 'Automated Print on Demand and Dropshipping fulfillment',
             'icon' => 'truck',
+            'category' => 'shipping_fulfillment',
             'status' => 'active',
         ],
         'shiprocket' => [
             'name' => 'Shiprocket',
             'description' => 'Automated shipping and tracking via Shiprocket',
             'icon' => 'truck',
+            'category' => 'shipping_fulfillment',
             'status' => 'active',
         ],
         'smtp' => [
             'name' => 'SMTP Email',
             'description' => 'Send transactional emails via a custom SMTP server',
             'icon' => 'mail',
+            'category' => 'messaging_marketing',
             'status' => 'active',
         ],
         'zoho-books' => [
             'name' => 'Zoho Books',
             'description' => 'Sync orders with your Zoho Books accounting',
             'icon' => 'book',
+            'category' => 'payments_accounting',
             'status' => 'active',
         ],
         'zoho-campaign' => [
             'name' => 'Zoho Campaigns',
             'description' => 'Email marketing automation via Zoho',
             'icon' => 'send',
+            'category' => 'messaging_marketing',
             'status' => 'soon',
         ],
         'whatsapp' => [
             'name' => 'WhatsApp Business API',
             'description' => 'Connect WhatsApp for order notifications and customer support',
             'icon' => 'whatsapp',
+            'category' => 'messaging_marketing',
+            'status' => 'active',
+        ],
+        'zoho-salesiq' => [
+            'name' => 'Zoho SalesIQ Chat',
+            'description' => 'Add live chat widget with smart delay so mobile speed & INP stay fast',
+            'icon' => 'zoho-salesiq',
+            'category' => 'messaging_marketing',
             'status' => 'active',
         ],
         'google-analytics' => [
             'name' => 'Google Analytics',
             'description' => 'Track visitors and trace conversion data using GA4 properties',
             'icon' => 'google-analytics',
+            'category' => 'analytics_ads',
             'status' => 'active',
         ],
         'meta-pixel' => [
             'name' => 'Meta Pixel API',
             'description' => 'Track user behaviors and optimize Meta/Facebook ad campaigns',
             'icon' => 'meta-pixel',
+            'category' => 'analytics_ads',
             'status' => 'active',
         ],
         'snapchat-pixel' => [
             'name' => 'Snapchat Pixel API',
             'description' => 'Track user behaviors and optimize Snapchat ad campaigns',
             'icon' => 'snapchat',
+            'category' => 'analytics_ads',
             'status' => 'active',
         ],
         'bing-webmaster' => [
             'name' => 'Bing Webmaster',
             'description' => 'Submit sitemaps and index products with Microsoft Bing search engine',
             'icon' => 'bing',
+            'category' => 'analytics_ads',
             'status' => 'soon',
         ],
         'google-search-console' => [
             'name' => 'Google Search Console',
             'description' => 'Monitor Google Search performance and crawl status for your storefront',
             'icon' => 'google-search-console',
+            'category' => 'analytics_ads',
             'status' => 'active',
         ],
         'google-merchant' => [
             'name' => 'Google Merchant Center',
             'description' => 'Sync your products with Google Shopping feeds and free listings',
             'icon' => 'google-merchant',
+            'category' => 'analytics_ads',
             'status' => 'active',
         ],
         'ondc' => [
             'name' => 'ONDC Network Integration',
             'description' => 'List and sell products across the open commerce network in India',
             'icon' => 'ondc',
+            'category' => 'shipping_fulfillment',
             'status' => 'soon',
         ],
         'social-login' => [
             'name' => 'Social Logins (OAuth)',
             'description' => 'Configure Google, Facebook, Apple, and GitHub login providers.',
             'icon' => 'google-login',
+            'category' => 'search_auth',
             'status' => 'active',
         ],
         'twilio' => [
             'name' => 'SMS Integration (Twilio)',
             'description' => 'Send instant order tracking and verification notifications via Twilio SMS API',
             'icon' => 'twilio',
+            'category' => 'messaging_marketing',
             'status' => 'active',
         ],
         'slack' => [
             'name' => 'Slack Integration',
             'description' => 'Receive instant notifications for new orders and store alerts in your Slack channels',
             'icon' => 'slack',
+            'category' => 'messaging_marketing',
             'status' => 'soon',
         ],
         'saasance-push' => [
             'name' => 'SaaSance Push Relay',
             'description' => 'Connect to the SaaSance Push Relay to send notifications directly to your Vyora mobile app',
             'icon' => 'smartphone',
+            'category' => 'messaging_marketing',
             'status' => 'active',
         ],
     ];
@@ -164,7 +213,9 @@ class IntegrationSettingsController extends Controller
             return $data;
         });
 
-        return view('admin.integrations.index', compact('integrations'));
+        $categories = $this->categories;
+
+        return view('admin.integrations.index', compact('integrations', 'categories'));
     }
 
     // ── Show Individual Integration ───────────────────────────────────────────
@@ -278,6 +329,10 @@ class IntegrationSettingsController extends Controller
             'zoho_organization_id' => $rows->get('organization_id') ? $this->maybeDecrypt($rows->get('organization_id')->value) : '',
             'zoho_refresh_token' => $rows->get('refresh_token') ? $this->maybeDecrypt($rows->get('refresh_token')->value) : '',
 
+            // Zoho SalesIQ
+            'salesiq_widget_url' => $rows->get('widget_url') ? $this->maybeDecrypt($rows->get('widget_url')->value) : '',
+            'salesiq_delay_seconds' => $rows->get('delay_seconds') ? $rows->get('delay_seconds')->value : '6',
+
             // SaaSance Push
             'saasance_api_key' => (function() use ($slug) {
                 if ($slug === 'saasance-push') {
@@ -305,6 +360,10 @@ class IntegrationSettingsController extends Controller
 
         if ($slug === 'zoho-books') {
             return $this->updateZohoBooks($request);
+        }
+
+        if ($slug === 'zoho-salesiq') {
+            return $this->updateZohoSalesIq($request);
         }
 
         if ($slug === 'razorpay') {
@@ -990,6 +1049,36 @@ class IntegrationSettingsController extends Controller
         ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'measurement_id'], ['value' => Crypt::encryptString($request->measurement_id)]);
 
         return redirect()->back()->with('success', 'Google Analytics settings saved successfully.');
+    }
+
+    private function updateZohoSalesIq(Request $request)
+    {
+        $request->strictValidate([
+            'enabled' => 'nullable|boolean',
+            'widget_url' => 'required|string|max:2000',
+            'delay_seconds' => 'nullable|integer|min:0|max:30',
+        ]);
+
+        $raw = trim((string) $request->input('widget_url'));
+        if (preg_match('/https?:\/\/[^"\'\s>]*salesiq\.[^"\'\s>]+/i', $raw, $m)) {
+            $widgetUrl = $m[0];
+        } else {
+            $widgetUrl = $raw;
+        }
+
+        if (! filter_var($widgetUrl, FILTER_VALIDATE_URL) || ! str_contains(strtolower($widgetUrl), 'salesiq')) {
+            return redirect()->back()
+                ->withErrors(['widget_url' => 'Please enter a valid Zoho SalesIQ widget URL (e.g. https://salesiq.zohopublic.in/widget?wc=...) or paste the Zoho SalesIQ script snippet.'])
+                ->withInput();
+        }
+
+        $group = 'integration.zoho-salesiq';
+
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'enabled'], ['value' => $request->boolean('enabled') ? '1' : '0']);
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'widget_url'], ['value' => Crypt::encryptString($widgetUrl)]);
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'delay_seconds'], ['value' => (string) $request->input('delay_seconds', '6')]);
+
+        return redirect()->back()->with('success', 'Zoho SalesIQ settings saved successfully.');
     }
 
     private function updateMetaPixel(Request $request)

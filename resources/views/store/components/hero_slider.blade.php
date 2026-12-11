@@ -4,7 +4,7 @@
             <div class="absolute inset-0 transition-opacity duration-1000 ease-in-out slide {{ $index === 0 ? 'opacity-100 z-10' : 'opacity-0 z-0' }}"
                 data-index="{{ $index }}">
                 <img src="{{ $slide['image'] }}" class="w-full h-full object-cover" alt="{{ $slide['title'] }}">
-                <div class="absolute inset-0 bg-black bg-opacity-30 flex items-center justify-center">
+                <div class="absolute inset-0 flex items-center justify-center">
                     <div class="text-center text-white px-4">
                         @if(!empty($slide['title']))
                             <h2 class="text-4xl md:text-6xl font-bold font-heading mb-4">{{ $slide['title'] }}</h2>

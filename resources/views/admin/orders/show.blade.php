@@ -15,7 +15,7 @@ $shipping = $order->shippingAddress;
 
 <div class="space-y-6">
 
-@if($order->qikink_sync_error)
+@if($order->qikink_sync_error && $order->source !== 'pos' && !$order->pos_location_id && !str_starts_with((string) $order->order_number, 'POS-'))
 <div class="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-4 shadow-sm">
     <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center shrink-0 border border-red-100 mt-0.5">
         <svg class="w-5 h-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -264,8 +264,8 @@ $shipping = $order->shippingAddress;
           </div>
           {{-- Price --}}
           <div class="text-right shrink-0">
-            <p class="text-sm text-gray-500">{{ $item->quantity }} × ₹{{ number_format($item->price) }}</p>
-            <p class="font-black text-gray-900 mt-1">₹{{ number_format($item->total) }}</p>
+            <p class="text-sm text-gray-500">{{ $item->quantity }} × ₹{{ number_format($item->price, 2) }}</p>
+            <p class="font-black text-gray-900 mt-1">₹{{ number_format($item->total, 2) }}</p>
           </div>
         </div>
         @endforeach

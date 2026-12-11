@@ -41,6 +41,8 @@ class PosApiController extends Controller
             return response()->json(['error' => 'Location ID is required'], 400);
         }
 
+        $isAdmin = in_array($request->user()?->role, ['administrator', 'admin']);
+
         // Get only the SKUs assigned to this location
         $assignedSkus = DB::table('pos_market_pricing')
             ->where('pos_location_id', $locationId)
@@ -57,6 +59,8 @@ class PosApiController extends Controller
                 'skus.short_code',
                 'skus.mrp',
                 'skus.price as base_price',
+                'skus.purchase_price',
+                'skus.cost_price',
                 'pos_market_pricing.override_price',
                 'pos_market_pricing.stock',
                 'colors.name as color_name',
@@ -65,7 +69,7 @@ class PosApiController extends Controller
             ->get();
 
         // Group SKUs by product
-        $products = $assignedSkus->groupBy('product_id')->map(function ($skus, $productId) {
+        $products = $assignedSkus->groupBy('product_id')->map(function ($skus, $productId) use ($isAdmin) {
             $first = $skus->first();
 
             // Load product with images once per product (not per SKU)
@@ -76,7 +80,7 @@ class PosApiController extends Controller
                 'id'    => $productId,
                 'name'  => $first->product_name,
                 'image' => $productDefaultImage,
-                'skus'  => $skus->map(function($sku) use ($product, $productDefaultImage) {
+                'skus'  => $skus->map(function($sku) use ($product, $productDefaultImage, $isAdmin) {
                     // Resolve the color-specific image for this variant
                     $variantImage = $productDefaultImage;
                     $allVariantImages = [];
@@ -101,7 +105,7 @@ class PosApiController extends Controller
                         $allVariantImages[] = $variantImage;
                     }
 
-                    return [
+                    $skuData = [
                         'id'            => $sku->sku_id,
                         'barcode'       => $sku->barcode,
                         'short_code'    => $sku->short_code,
@@ -114,6 +118,12 @@ class PosApiController extends Controller
                         'selling_price' => (float) ($sku->override_price ?? $sku->base_price),
                         'stock'         => (int) $sku->stock,
                     ];
+
+                    if ($isAdmin) {
+                        $skuData['purchase_price'] = (float) ($sku->purchase_price ?? 0);
+                    }
+
+                    return $skuData;
                 })->values(),
             ];
         })->values();
@@ -360,6 +370,7 @@ class PosApiController extends Controller
     public function searchOrders(Request $request)
     {
         $query = $request->query('query');
+        $isAdmin = in_array($request->user()?->role, ['administrator', 'admin']);
         
         if (empty($query)) {
             return response()->json([]);
@@ -382,16 +393,38 @@ class PosApiController extends Controller
                     $item->gallery[] = $item->image_url;
                 }
                 
-                // If it's a known product/sku, try to fetch all images for that specific color
+                // If it's a known product/sku, try to fetch color, size, purchase_price, and images
                 if ($item->product_id && $item->sku_id) {
-                    $sku = DB::table('skus')->where('id', $item->sku_id)->first();
+                    $sku = DB::table('skus')
+                        ->leftJoin('colors', 'skus.color_id', '=', 'colors.id')
+                        ->leftJoin('sizes', 'skus.size_id', '=', 'sizes.id')
+                        ->where('skus.id', $item->sku_id)
+                        ->select('skus.*', 'colors.name as color_name', 'sizes.name as size_name')
+                        ->first();
+                    if ($sku) {
+                        $item->color_name = $sku->color_name;
+                        $item->size_name = $sku->size_name;
+                        if ($isAdmin) {
+                            $item->purchase_price = (float) ($sku->purchase_price ?? 0);
+                        }
+                    }
+                    $images = collect();
                     if ($sku && $sku->color_id) {
                         $images = DB::table('product_images')
                             ->where('product_id', $item->product_id)
                             ->where('color_id', $sku->color_id)
                             ->orderBy('sort_order')
                             ->get();
-                            
+                    }
+                    if ($images->isEmpty()) {
+                        $images = DB::table('product_images')
+                            ->where('product_id', $item->product_id)
+                            ->orderByDesc('is_primary')
+                            ->orderBy('sort_order')
+                            ->get();
+                    }
+
+                    if ($images->isNotEmpty()) {
                         $gallery = [];
                         foreach ($images as $img) {
                             $path = $img->image_path;
@@ -424,15 +457,22 @@ class PosApiController extends Controller
      */
     public function processRefund(Request $request, $orderId)
     {
+        $isAdmin = in_array($request->user()?->role, ['administrator', 'admin']);
+
         $payload = $request->validate([
             'location_id' => 'required|integer',
             'items' => 'required|array', // Returning items
             'items.*.id' => 'required|integer',
             'items.*.return_qty' => 'required|integer|min:1',
+            'items.*.custom_price' => 'nullable|numeric|min:0',
             'exchange_items' => 'nullable|array', // New items being bought
             'exchange_items.*.sku_id' => 'required|integer',
             'exchange_items.*.qty' => 'required|integer|min:1',
             'exchange_items.*.price' => 'required|numeric',
+            'exchange_items.*.image' => 'nullable|string',
+            'payment_method' => 'nullable|string|in:cash,upi,split,exchange',
+            'amount_cash' => 'nullable|numeric|min:0',
+            'amount_upi' => 'nullable|numeric|min:0',
         ]);
 
         DB::beginTransaction();
@@ -453,8 +493,11 @@ class PosApiController extends Controller
 
                 if ($qtyToReturn <= 0) continue;
 
-                // Refund the exact effective price paid (accounts for proportional discounts)
-                $refundAmount = $orderItem->price * $qtyToReturn;
+                // Refund the exact effective price paid (or admin-overridden return price)
+                $unitRefundPrice = ($isAdmin && isset($returnItem['custom_price']) && $returnItem['custom_price'] !== null)
+                    ? (float) $returnItem['custom_price']
+                    : (float) $orderItem->price;
+                $refundAmount = $unitRefundPrice * $qtyToReturn;
                 $totalRefundAmount += $refundAmount;
 
                 // Mark as returned
@@ -474,11 +517,22 @@ class PosApiController extends Controller
                     ->increment('stock', $qtyToReturn);
             }
 
-            // Update original order
-            DB::table('orders')->where('id', $orderId)->update([
-                'amount_refunded' => ($order->amount_refunded ?? 0) + $totalRefundAmount,
-                'updated_at' => now()
-            ]);
+            $exchangeItems = $payload['exchange_items'] ?? [];
+            $newOrderTotal = 0;
+            foreach ($exchangeItems as $exItem) {
+                $newOrderTotal += ($exItem['price'] * $exItem['qty']);
+            }
+            $actualCashRefunded = count($exchangeItems) > 0
+                ? max(0, $totalRefundAmount - $newOrderTotal)
+                : $totalRefundAmount;
+
+            // Update original order (only record actual cash/refunded excess, not exchange credit)
+            if ($actualCashRefunded > 0) {
+                DB::table('orders')->where('id', $orderId)->update([
+                    'amount_refunded' => ($order->amount_refunded ?? 0) + $actualCashRefunded,
+                    'updated_at' => now()
+                ]);
+            }
 
             // Determine if old order is fully or partially returned/exchanged
             $totalQuantityOrdered = DB::table('order_items')->where('order_id', $orderId)->sum('quantity');
@@ -511,20 +565,24 @@ class PosApiController extends Controller
             }
 
             // Process Exchange Items (New Purchase)
-            $newOrderTotal = 0;
             $newOrderId = null;
-            $exchangeItems = $payload['exchange_items'] ?? [];
 
             if (count($exchangeItems) > 0) {
-                foreach ($exchangeItems as $exItem) {
-                    $newOrderTotal += ($exItem['price'] * $exItem['qty']);
-                }
 
                 $uuid = \Illuminate\Support\Str::uuid()->toString();
                 $orderNumber = 'EXC-' . strtoupper(substr(uniqid(), -6));
                 
                 $amountPaid = max(0, $newOrderTotal - $totalRefundAmount);
                 $exchangeCreditApplied = min($newOrderTotal, $totalRefundAmount);
+                $paymentMethod = ($amountPaid > 0 && !empty($payload['payment_method']))
+                    ? $payload['payment_method']
+                    : 'exchange';
+                $amountCash = $amountPaid > 0
+                    ? ($payload['amount_cash'] ?? ($paymentMethod === 'cash' ? $amountPaid : 0))
+                    : 0;
+                $amountUpi = $amountPaid > 0
+                    ? ($payload['amount_upi'] ?? ($paymentMethod === 'upi' ? $amountPaid : 0))
+                    : 0;
 
                 $newOrderId = DB::table('orders')->insertGetId([
                     'uuid' => $uuid,
@@ -536,7 +594,9 @@ class PosApiController extends Controller
                     'source' => 'pos',
                     'status' => 'delivered',
                     'payment_status' => 'paid',
-                    'payment_method' => 'exchange',
+                    'payment_method' => $paymentMethod,
+                    'amount_cash' => $amountCash,
+                    'amount_upi' => $amountUpi,
                     'total_amount' => $newOrderTotal,
                     'amount_paid' => $amountPaid,
                     'discount_amount' => $exchangeCreditApplied, // Using discount_amount to represent credit applied
@@ -555,6 +615,7 @@ class PosApiController extends Controller
                         'product_id' => $product->id,
                         'sku_id' => $sku->id,
                         'product_name' => $product->name,
+                        'image_url' => $exItem['image'] ?? null,
                         'quantity' => $exItem['qty'],
                         'price' => $exItem['price'],
                         'total' => $exItem['price'] * $exItem['qty'],
@@ -573,7 +634,8 @@ class PosApiController extends Controller
             DB::commit();
             return response()->json([
                 'success' => true, 
-                'refunded_amount' => $totalRefundAmount,
+                'refunded_amount' => $actualCashRefunded,
+                'credit_applied' => count($exchangeItems) > 0 ? min($newOrderTotal, $totalRefundAmount) : 0,
                 'new_order_id' => $newOrderId,
                 'new_order_total' => $newOrderTotal
             ]);

@@ -31,9 +31,9 @@ class PageUploadController extends Controller
                 // Move to backend
                 $file->move($backendPath, $filename);
 
-                // Try to convert to webp if it's not already (Optional, don't fail if processing fails)
+                // Convert to WebP and downscale oversized banners/images
                 try {
-                    $img = Image::read($backendPath.'/'.$filename);
+                    $img = Image::read($backendPath.'/'.$filename)->scaleDown(width: 1600);
                     $img->toWebp(80)->save($backendPath.'/'.$filename);
                 } catch (\Exception $e) {
                     \Log::warning('WebP conversion failed for CMS upload: '.$e->getMessage());

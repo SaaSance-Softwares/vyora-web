@@ -23,28 +23,52 @@ class ProductController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Product::with('skus')->withCount('orderItems as purchase_count')->latest();
+        $query = Product::with(['skus', 'categories'])->withCount('orderItems as purchase_count')->latest();
+
+        if ($status = $request->input('status')) {
+            if ($status === 'active') {
+                $query->where('is_active', true);
+            } elseif ($status === 'draft') {
+                $query->where('is_active', false);
+            } elseif ($status === 'low_stock') {
+                $query->whereHas('skus', fn ($q) => $q->where('stock', '>', 0)->where('stock', '<=', 5));
+            } elseif ($status === 'out_of_stock') {
+                $query->whereHas('skus', fn ($q) => $q->where('stock', 0));
+            }
+        }
+
+        if ($categoryId = $request->input('category_id')) {
+            $query->whereHas('categories', fn ($q) => $q->where('categories.id', $categoryId));
+        }
 
         if ($request->filled('search')) {
-            $search = $request->search;
+            $search = trim((string) $request->search);
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', '%' . $search . '%')
-                  ->orWhereHas('skus', function ($sq) use ($search) {
-                      $sq->where('code', 'like', '%' . $search . '%');
-                  });
+                    ->orWhere('slug', 'like', '%' . $search . '%')
+                    ->orWhereHas('skus', function ($sq) use ($search) {
+                        $sq->where('code', 'like', '%' . $search . '%');
+                    });
             });
         }
 
-        $products = $query->paginate(10)->withQueryString();
+        $products = $query->paginate(15)->withQueryString();
+
+        $totalProducts = Product::count();
+        $activeProducts = Product::where('is_active', true)->count();
 
         $stats = [
-            'total' => Product::count(),
-            'active' => Product::where('is_active', true)->count(),
-            'low_stock' => Sku::where('stock', '<=', 5)->count(),
+            'all' => $totalProducts,
+            'total' => $totalProducts,
+            'active' => $activeProducts,
+            'draft' => $totalProducts - $activeProducts,
+            'low_stock' => Sku::where('stock', '>', 0)->where('stock', '<=', 5)->count(),
             'out_of_stock' => Sku::where('stock', 0)->count(),
+            'low_stock_products' => Product::whereHas('skus', fn ($q) => $q->where('stock', '>', 0)->where('stock', '<=', 5))->count(),
+            'out_of_stock_products' => Product::whereHas('skus', fn ($q) => $q->where('stock', 0))->count(),
         ];
 
-                $sizeCharts = \App\Models\SizeChart::all();
+        $sizeCharts = \App\Models\SizeChart::all();
         $fits = \App\Models\Fit::all();
         $fabrics = \App\Models\Fabric::all();
         $productTypes = \App\Models\ProductType::all();

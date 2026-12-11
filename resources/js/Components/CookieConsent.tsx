@@ -15,6 +15,7 @@ export default function CookieConsent() {
     const [showBanner, setShowBanner] = useState(false);
     const [isFloating, setIsFloating] = useState(false);
     const [showCustomize, setShowCustomize] = useState(false);
+    const [mobileCollapsed, setMobileCollapsed] = useState(false);
     
     // Toggles for customize modal
     const [toggles, setToggles] = useState({
@@ -184,39 +185,103 @@ export default function CookieConsent() {
 
     if (showBanner) {
         return (
-            <div className={`fixed bottom-6 ${position === 'right' ? 'right-6' : 'left-6'} z-[9999] w-[340px] bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 animate-in slide-in-from-bottom-8 duration-500`}>
-                <div className="flex items-start gap-3 mb-4">
-                    <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: `${themeColor}15` }}>
-                        <Cookie className="w-5 h-5" style={{ color: themeColor }} />
-                    </div>
-                    <div>
-                        <h3 className="text-sm font-bold text-gray-900 mb-1">Your Privacy Matters</h3>
-                        <p className="text-[11px] text-gray-500 leading-relaxed">
-                            We use cookies to improve your experience. 
-                            <a href="/cookie-policy" className="underline ml-1 hover:text-gray-900">Read policy</a>
-                        </p>
-                    </div>
-                </div>
-                <div className="flex flex-col gap-2">
-                    <button onClick={acceptAll} className="w-full py-2.5 rounded-xl text-white text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-90 shadow-sm" style={{ backgroundColor: themeColor }}>
-                        Accept All
+            <>
+                {/* Mobile: Slim 1-line bar right below top nav bar; collapses to edge notch if dismissed */}
+                {mobileCollapsed ? (
+                    <button
+                        onClick={() => setMobileCollapsed(false)}
+                        className={`md:hidden fixed top-1/2 -translate-y-1/2 ${position === 'right' ? 'right-0 rounded-l-lg pl-1.5 pr-1' : 'left-0 rounded-r-lg pr-1.5 pl-1'} z-[9999] py-2 shadow-md flex items-center justify-center opacity-85 hover:opacity-100 transition-all active:scale-95`}
+                        style={{ backgroundColor: themeColor }}
+                        aria-label="Open Cookie Preferences"
+                    >
+                        <Cookie className="w-3 h-3 text-white shrink-0" />
                     </button>
-                    <div className="flex gap-2">
-                        <button onClick={rejectNonEssential} className="flex-1 py-2.5 rounded-xl text-gray-600 bg-gray-50 border border-gray-200 text-xs font-bold uppercase tracking-wider hover:bg-gray-100 transition-colors">
-                            Essential Only
+                ) : (
+                    <div className="md:hidden w-full bg-gray-50 border-b border-gray-200 px-3 py-2 flex items-center justify-between gap-2 z-40">
+                        <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-gray-600">
+                            <Cookie className="w-3.5 h-3.5 shrink-0" style={{ color: themeColor }} />
+                            <span className="truncate font-semibold text-gray-800">Your Data Protection &amp; Cookies</span>
+                            <button
+                                type="button"
+                                onClick={() => { setShowBanner(false); setShowCustomize(true); }}
+                                className="underline font-semibold text-gray-800 shrink-0"
+                            >
+                                Manage
+                            </button>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={rejectNonEssential}
+                                className="px-2 py-1 rounded-md text-[10px] font-bold text-gray-700 bg-white border border-gray-300 whitespace-nowrap"
+                            >
+                                Essential
+                            </button>
+                            <button
+                                type="button"
+                                onClick={acceptAll}
+                                className="px-2.5 py-1 rounded-md text-[10px] font-bold text-white whitespace-nowrap shadow-2xs"
+                                style={{ backgroundColor: themeColor }}
+                            >
+                                Accept
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setMobileCollapsed(true)}
+                                className="p-0.5 text-gray-400 hover:text-gray-700"
+                                aria-label="Dismiss"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* Desktop Cookie Card */}
+                <div className={`hidden md:block fixed bottom-6 ${position === 'right' ? 'right-6' : 'left-6'} z-[9999] w-[340px] bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 animate-in slide-in-from-bottom-8 duration-500`}>
+                    <div className="flex items-start gap-3 mb-4">
+                        <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: `${themeColor}15` }}>
+                            <Cookie className="w-5 h-5" style={{ color: themeColor }} />
+                        </div>
+                        <div>
+                            <h3 className="text-sm font-bold text-gray-900 mb-1">Your Data Protection &amp; Cookies</h3>
+                            <p className="text-[11px] text-gray-500 leading-relaxed">
+                                We use cookies to improve your experience. 
+                                <a href="/cookie-policy" className="underline ml-1 hover:text-gray-900">Read policy</a>
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                        <button onClick={acceptAll} className="w-full py-2.5 rounded-xl text-white text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-90 shadow-sm" style={{ backgroundColor: themeColor }}>
+                            Accept All
                         </button>
-                        <button onClick={() => {setShowBanner(false); setShowCustomize(true);}} className="flex-1 py-2.5 rounded-xl text-gray-600 bg-gray-50 border border-gray-200 text-xs font-bold uppercase tracking-wider hover:bg-gray-100 transition-colors">
-                            Customize
-                        </button>
+                        <div className="flex gap-2">
+                            <button onClick={rejectNonEssential} className="flex-1 py-2.5 rounded-xl text-gray-600 bg-gray-50 border border-gray-200 text-xs font-bold uppercase tracking-wider hover:bg-gray-100 transition-colors">
+                                Essential Only
+                            </button>
+                            <button onClick={() => {setShowBanner(false); setShowCustomize(true);}} className="flex-1 py-2.5 rounded-xl text-gray-600 bg-gray-50 border border-gray-200 text-xs font-bold uppercase tracking-wider hover:bg-gray-100 transition-colors">
+                                Customize
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </>
         );
     }
 
     if (isFloating) {
         return (
             <>
+                {/* Mobile Floating Edge Notch */}
+                <button
+                    onClick={() => { setShowBanner(true); setIsFloating(false); setMobileCollapsed(false); }}
+                    className={`md:hidden fixed top-1/2 -translate-y-1/2 ${position === 'right' ? 'right-0 rounded-l-lg pl-1.5 pr-1' : 'left-0 rounded-r-lg pr-1.5 pl-1'} z-[9999] py-2 shadow-md flex items-center justify-center opacity-85 hover:opacity-100 transition-all active:scale-95`}
+                    style={{ backgroundColor: themeColor }}
+                    aria-label="Open Cookie Preferences"
+                >
+                    <Cookie className="w-3 h-3 text-white shrink-0" />
+                </button>
+
                 {/* Desktop Floating Button */}
                 <button 
                     onClick={() => { setShowBanner(true); setIsFloating(false); }}

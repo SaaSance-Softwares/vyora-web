@@ -165,9 +165,11 @@ export function ProductCard({ product, activeCategory, onRemove }: { product: Pr
                                 <img
                                     src={product.image!}
                                     alt={product.name}
-                                    fill
-                                    unoptimized
-                                    className={`object-cover object-center transition-all duration-500 ease-out ${product.hover_image ? 'group-hover:opacity-0 group-hover:scale-[1.03]' : 'group-hover:scale-[1.03]'}`}
+                                    width={400}
+                                    height={500}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className={`w-full h-full object-cover object-center transition-all duration-500 ease-out ${product.hover_image ? 'group-hover:opacity-0 group-hover:scale-[1.03]' : 'group-hover:scale-[1.03]'}`}
                                 />
                             )}
                             {/* Reveal Hover Variation Image */}
@@ -185,9 +187,11 @@ export function ProductCard({ product, activeCategory, onRemove }: { product: Pr
                                     <img
                                         src={product.hover_image}
                                         alt={`${product.name} alternate view`}
-                                        fill
-                                        unoptimized
-                                        className="object-cover object-center absolute inset-0 opacity-0 group-hover:opacity-100 group-hover:scale-[1.03] transition-all duration-500 ease-out"
+                                        width={400}
+                                        height={500}
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="w-full h-full object-cover object-center absolute inset-0 opacity-0 group-hover:opacity-100 group-hover:scale-[1.03] transition-all duration-500 ease-out"
                                     />
                                 )
                             )}
@@ -287,9 +291,13 @@ export function ProductCard({ product, activeCategory, onRemove }: { product: Pr
 
                     {/* Conditional Coupon Logic */}
                     {product.coupon_price && (
-                        <div className="text-[11px] text-gray-500 mt-1 font-medium bg-green-50/50 p-1.5 rounded-md border border-green-100/50">
-                            Best Price <span className="text-green-700 font-bold">{formatPrice(product.coupon_price)}</span> with coupon
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => handleAction(e, 'buy')}
+                            className="w-full text-left text-[11px] text-gray-600 mt-1 font-medium bg-green-50/70 hover:bg-green-100/70 p-1.5 rounded-md border border-green-200/70 transition-colors cursor-pointer"
+                        >
+                            ✓ Best Price <span className="text-green-700 font-bold">{formatPrice(product.coupon_price)}</span> · Auto-applied
+                        </button>
                     )}
 
                     <div className="flex-grow"></div>

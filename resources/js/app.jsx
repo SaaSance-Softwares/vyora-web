@@ -3,7 +3,6 @@ import '../css/app.css';
 
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
-import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 
 import Layout from './Components/Layout';
 
@@ -20,14 +19,11 @@ try {
 
 createInertiaApp({
     title: (title) => title ? (title.includes(appName) ? title : `${title} - ${appName}`) : appName,
-    resolve: (name) => {
-        const pages = import.meta.glob('./Pages/**/*.tsx', { eager: true });
-        let page = pages[`./Pages/${name}.tsx`];
-        if (!page) {
-            // fallback to jsx if needed
-            const pagesJsx = import.meta.glob('./Pages/**/*.jsx', { eager: true });
-            page = pagesJsx[`./Pages/${name}.jsx`];
-        }
+    resolve: async (name) => {
+        const tsxPages = import.meta.glob('./Pages/**/*.tsx');
+        const jsxPages = import.meta.glob('./Pages/**/*.jsx');
+        const loader = tsxPages[`./Pages/${name}.tsx`] || jsxPages[`./Pages/${name}.jsx`];
+        const page = await loader();
         page.default.layout = page.default.layout || ((page) => <Layout>{page}</Layout>);
         return page;
     },
@@ -35,14 +31,20 @@ createInertiaApp({
         const root = createRoot(el);
         root.render(<App {...props} />);
 
-        // Global PageView tracking for Inertia navigation
+        // Global PageView & Referral URL tracking for Inertia navigation
+        import('./lib/referral').then(({ captureReferralFromUrl }) => {
+            captureReferralFromUrl();
+        }).catch(() => {});
         import('@inertiajs/react').then(({ router }) => {
             router.on('navigate', (event) => {
                 import('./lib/tracking').then(({ trackPageView }) => {
                     trackPageView(event.detail.page.url);
-                });
+                }).catch(() => {});
+                import('./lib/referral').then(({ captureReferralFromUrl }) => {
+                    captureReferralFromUrl();
+                }).catch(() => {});
             });
-        });
+        }).catch(() => {});
     },
     progress: {
         color: '#4B5563',

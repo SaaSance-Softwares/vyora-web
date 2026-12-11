@@ -37,352 +37,406 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
+        [x-cloak] { display: none !important; }
         .custom-scrollbar::-webkit-scrollbar { width: 4px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #888; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
     </style>
     @stack('styles')
 </head>
 
-<body class="bg-gray-100 antialiased">
+@php
+    $pendingReviewsCount = \App\Models\Review::where('is_approved', false)->count();
+    $isWhatsappEnabled = \App\Models\ThemeSetting::where('group', 'integration.whatsapp')->where('key', 'enabled')->value('value') === '1';
+    $isTwilioEnabled = \App\Models\ThemeSetting::where('group', 'integration.twilio')->where('key', 'enabled')->value('value') === '1';
+    $isSmtpEnabled = \App\Models\ThemeSetting::where('group', 'integration.smtp')->where('key', 'enabled')->value('value') === '1';
+    $hasWhatsappUnread = $isWhatsappEnabled && \App\Models\WhatsappMessage::where('direction', 'inbound')->where('status', '!=', 'read')->exists();
+    $mobileAppKey = \App\Models\ThemeSetting::where('group', 'mobile_app')->where('key', 'api_key')->value('value');
+    $isMobileAppBuildEnabled = !empty($mobileAppKey) && \App\Models\ThemeSetting::where('group', 'mobile_app')->where('key', 'build_enabled')->value('value') === '1';
+    $isPosEnabled = \App\Models\ThemeSetting::where('group', 'pos_settings')->where('key', 'pos_enabled')->value('value') === '1';
+
+    $analysisUrl = Route::has('admin.analysis.index') ? route('admin.analysis.index') : url(config('app.admin_path', 'occ').'/analysis');
+    $widgetUrl = Route::has('admin.online-store.widget-customisation.index')
+        ? route('admin.online-store.widget-customisation.index')
+        : (Route::has('admin.online-store.pdp-settings.index')
+            ? route('admin.online-store.pdp-settings.index')
+            : url(config('app.admin_path', 'admin').'/online-store/widget-customisation'));
+    $cartDrawerUrl = Route::has('admin.online-store.cart-drawer.index')
+        ? route('admin.online-store.cart-drawer.index')
+        : url(config('app.admin_path', 'admin').'/online-store/cart-drawer');
+
+    $activeGroup = null;
+    if (request()->routeIs('admin.orders.*', 'admin.returns.*', 'admin.customers.*', 'admin.abandoned-carts.*', 'admin.reviews.*')) {
+        $activeGroup = 'sales';
+    } elseif (request()->routeIs('admin.whatsapp.*', 'admin.sms-templates.*', 'admin.email-templates.*')) {
+        $activeGroup = 'comms';
+    } elseif (request()->routeIs('admin.products.*', 'admin.categories.*', 'admin.collections.*', 'admin.attributes.*', 'admin.size-charts.*', 'admin.upload')) {
+        $activeGroup = 'catalog';
+    } elseif (request()->routeIs('admin.online-store.marketing.*', 'admin.online-store.coupons.*', 'admin.online-store.gift-cards.*', 'admin.online-store.referrals.*', 'admin.newsletter-subscribers.*')) {
+        $activeGroup = 'marketing';
+    } elseif (request()->routeIs('admin.online-store.navbar-settings.*', 'admin.online-store.footer-settings.*', 'admin.online-store.mnpages.*', 'admin.online-store.product-card-settings.*', 'admin.online-store.widget-customisation.*', 'admin.online-store.pdp-settings.*', 'admin.online-store.cart-drawer.*', 'admin.online-store.policy-settings.*', 'admin.legal-pages.*', 'admin.online-store.custom-code.*')) {
+        $activeGroup = 'storefront';
+    } elseif (request()->routeIs('admin.online-store.general-settings.*', 'admin.online-store.tax-shipping.*', 'admin.order-statuses.*', 'admin.online-store.delivery-timelines.*', 'admin.online-store.delivery-pins.*', 'admin.online-store.localization.*', 'admin.online-store.auth-settings.*', 'admin.settings.redirects.*', 'admin.online-store.integrations.*')) {
+        $activeGroup = 'store_config';
+    } elseif (request()->routeIs('admin.mobile-app.*')) {
+        $activeGroup = 'mobile_app';
+    } elseif (request()->routeIs('admin.pos-analysis.*', 'admin.pos-settings.*', 'admin.pos-markets.*')) {
+        $activeGroup = 'pos';
+    } elseif (request()->routeIs('admin.settings.*')) {
+        $activeGroup = 'system';
+    }
+
+    $adminSearchItems = [
+        ['title' => 'Dashboard', 'section' => 'Overview', 'url' => route('admin.dashboard'), 'keywords' => 'home stats overview'],
+        ['title' => 'Analysis', 'section' => 'Overview', 'url' => $analysisUrl, 'keywords' => 'analytics traffic revenue'],
+        ['title' => 'Orders', 'section' => 'Sales & Customers', 'url' => route('admin.orders.index'), 'keywords' => 'sales shipments invoices'],
+        ['title' => 'Returns (RMA)', 'section' => 'Sales & Customers', 'url' => route('admin.returns.index'), 'keywords' => 'refunds exchanges rma'],
+        ['title' => 'Customers', 'section' => 'Sales & Customers', 'url' => route('admin.customers.index'), 'keywords' => 'users buyers accounts'],
+        ['title' => 'Abandoned Carts', 'section' => 'Sales & Customers', 'url' => route('admin.abandoned-carts.index'), 'keywords' => 'checkout recovery'],
+        ['title' => 'Reviews', 'section' => 'Sales & Customers', 'url' => route('admin.reviews.index'), 'keywords' => 'ratings moderation'],
+        ['title' => 'Products', 'section' => 'Catalog & Inventory', 'url' => route('admin.products.index'), 'keywords' => 'items catalog skus'],
+        ['title' => 'Categories', 'section' => 'Catalog & Inventory', 'url' => route('admin.categories.index'), 'keywords' => 'taxonomy'],
+        ['title' => 'Collections', 'section' => 'Catalog & Inventory', 'url' => route('admin.collections.index'), 'keywords' => 'curated groups'],
+        ['title' => 'Attributes', 'section' => 'Catalog & Inventory', 'url' => route('admin.attributes.index'), 'keywords' => 'colors sizes variants'],
+        ['title' => 'Size Charts', 'section' => 'Catalog & Inventory', 'url' => route('admin.size-charts.index'), 'keywords' => 'measurements fit'],
+        ['title' => 'Bulk Upload', 'section' => 'Catalog & Inventory', 'url' => route('admin.upload'), 'keywords' => 'csv import'],
+        ['title' => 'WhatsApp Marketing', 'section' => 'Marketing & Growth', 'url' => route('admin.online-store.marketing.whatsapp.index'), 'keywords' => 'campaigns broadcast'],
+        ['title' => 'Coupons', 'section' => 'Marketing & Growth', 'url' => route('admin.online-store.coupons.index'), 'keywords' => 'discounts promo codes'],
+        ['title' => 'Gift Cards', 'section' => 'Marketing & Growth', 'url' => route('admin.online-store.gift-cards.index'), 'keywords' => 'vouchers'],
+        ['title' => 'Refer & Earn', 'section' => 'Marketing & Growth', 'url' => route('admin.online-store.referrals.index'), 'keywords' => 'referrals affiliates'],
+        ['title' => 'Email Subscribers', 'section' => 'Marketing & Growth', 'url' => route('admin.newsletter-subscribers.index'), 'keywords' => 'newsletter'],
+        ['title' => 'Search Queries', 'section' => 'Marketing & Growth', 'url' => route('admin.online-store.marketing.search-queries.index'), 'keywords' => 'search analytics'],
+        ['title' => 'Menu / Nav Bar', 'section' => 'Storefront Design', 'url' => route('admin.online-store.navbar-settings.index'), 'keywords' => 'header navigation links'],
+        ['title' => 'Footer', 'section' => 'Storefront Design', 'url' => route('admin.online-store.footer-settings.index'), 'keywords' => 'footer links'],
+        ['title' => 'Pages', 'section' => 'Storefront Design', 'url' => route('admin.online-store.mnpages.index'), 'keywords' => 'page builder home landing'],
+        ['title' => 'Product Card', 'section' => 'Storefront Design', 'url' => route('admin.online-store.product-card-settings.index'), 'keywords' => 'grid card design'],
+        ['title' => 'Widget Customisation', 'section' => 'Storefront Design', 'url' => $widgetUrl, 'keywords' => 'pdp widgets'],
+        ['title' => 'Cart Offcanvas', 'section' => 'Storefront Design', 'url' => $cartDrawerUrl, 'keywords' => 'cart drawer upsell'],
+        ['title' => 'Short PDP Policies', 'section' => 'Storefront Design', 'url' => route('admin.online-store.policy-settings.index'), 'keywords' => 'shipping returns badges'],
+        ['title' => 'Legal & Policy Pages', 'section' => 'Storefront Design', 'url' => route('admin.legal-pages.index'), 'keywords' => 'privacy terms'],
+        ['title' => 'Custom Code', 'section' => 'Storefront Design', 'url' => route('admin.online-store.custom-code.index'), 'keywords' => 'scripts head css'],
+        ['title' => 'Store Settings', 'section' => 'Store Configuration', 'url' => route('admin.online-store.general-settings.index'), 'keywords' => 'general logo favicon fonts typography colors'],
+        ['title' => 'Tax & Shipping', 'section' => 'Store Configuration', 'url' => route('admin.online-store.tax-shipping.index'), 'keywords' => 'gst rates delivery charges'],
+        ['title' => 'Order Statuses', 'section' => 'Store Configuration', 'url' => route('admin.order-statuses.index'), 'keywords' => 'workflow'],
+        ['title' => 'Delivery Timelines', 'section' => 'Store Configuration', 'url' => route('admin.online-store.delivery-timelines.index'), 'keywords' => 'eta shipping days'],
+        ['title' => 'Delivery PINs', 'section' => 'Store Configuration', 'url' => route('admin.online-store.delivery-pins.index'), 'keywords' => 'pincodes serviceability'],
+        ['title' => 'Localization', 'section' => 'Store Configuration', 'url' => route('admin.online-store.localization.index'), 'keywords' => 'currency timezone'],
+        ['title' => 'Auth Settings', 'section' => 'Store Configuration', 'url' => route('admin.online-store.auth-settings.index'), 'keywords' => 'login otp google'],
+        ['title' => '301 Redirects', 'section' => 'Store Configuration', 'url' => route('admin.settings.redirects.index'), 'keywords' => 'seo urls'],
+        ['title' => 'Integrations', 'section' => 'Store Configuration', 'url' => route('admin.online-store.integrations.index'), 'keywords' => 'meta pixel clarity razorpay shiprocket'],
+        ['title' => 'API & Security Keys', 'section' => 'Mobile App', 'url' => route('admin.mobile-app.keys'), 'keywords' => 'mobile tokens'],
+        ['title' => 'App UI Customisation', 'section' => 'Mobile App', 'url' => route('admin.mobile-app.ui'), 'keywords' => 'mobile theme'],
+        ['title' => 'App Home Page', 'section' => 'Mobile App', 'url' => route('admin.mobile-app.home-designer'), 'keywords' => 'mobile layout'],
+        ['title' => 'Point of Sale Setting', 'section' => 'Point of Sale', 'url' => route('admin.pos-settings.index'), 'keywords' => 'pos'],
+        ['title' => 'Admin Setting', 'section' => 'System & Admin', 'url' => route('admin.settings.index'), 'keywords' => 'profile password'],
+        ['title' => 'Admin User Setting', 'section' => 'System & Admin', 'url' => route('admin.settings.users'), 'keywords' => 'staff roles'],
+        ['title' => 'Cron Jobs', 'section' => 'System & Admin', 'url' => route('admin.settings.cron'), 'keywords' => 'scheduler'],
+        ['title' => 'System Logs', 'section' => 'System & Admin', 'url' => route('admin.settings.logs'), 'keywords' => 'errors debug'],
+        ['title' => 'System Updates', 'section' => 'System & Admin', 'url' => route('admin.settings.update.index'), 'keywords' => 'version upgrade'],
+        ['title' => 'Project Vyora', 'section' => 'System & Admin', 'url' => route('admin.settings.vyora'), 'keywords' => 'about license'],
+    ];
+    if ($isWhatsappEnabled) {
+        $adminSearchItems[] = ['title' => 'WhatsApp Chat', 'section' => 'Communications', 'url' => route('admin.whatsapp.index'), 'keywords' => 'inbox messages'];
+        $adminSearchItems[] = ['title' => 'WhatsApp Templates', 'section' => 'Communications', 'url' => route('admin.whatsapp.templates.index'), 'keywords' => 'templates'];
+    }
+    if ($isTwilioEnabled) {
+        $adminSearchItems[] = ['title' => 'SMS Templates', 'section' => 'Communications', 'url' => route('admin.sms-templates.index'), 'keywords' => 'twilio sms'];
+    }
+    if ($isSmtpEnabled) {
+        $adminSearchItems[] = ['title' => 'Email Templates', 'section' => 'Communications', 'url' => route('admin.email-templates.index'), 'keywords' => 'smtp mail'];
+    }
+    if ($isMobileAppBuildEnabled) {
+        $adminSearchItems[] = ['title' => 'App Dashboard', 'section' => 'Mobile App', 'url' => route('admin.mobile-app.dashboard'), 'keywords' => 'mobile overview'];
+        $adminSearchItems[] = ['title' => 'App Analytics', 'section' => 'Mobile App', 'url' => route('admin.mobile-app.analytics'), 'keywords' => 'mobile stats'];
+    }
+    if ($isPosEnabled) {
+        $adminSearchItems[] = ['title' => 'POS Analysis', 'section' => 'Point of Sale', 'url' => route('admin.pos-analysis.index'), 'keywords' => 'pos stats'];
+        $adminSearchItems[] = ['title' => 'Store & Inventory', 'section' => 'Point of Sale', 'url' => route('admin.pos-markets.index'), 'keywords' => 'pos stores'];
+    }
+@endphp
+
+<body class="bg-gray-100 antialiased" x-data="adminNavShell({{ Js::from($adminSearchItems) }}, {{ Js::from($activeGroup) }})" @keydown.window="handleGlobalKeydown($event)">
     <div class="min-h-screen flex">
         <!-- Sidebar -->
         <aside class="w-64 bg-white border-r border-gray-200 flex flex-col fixed h-full z-40">
-            <div class="p-6 border-b border-gray-100 flex-shrink-0">
-                <a href="{{ route('admin.dashboard') }}" class="flex items-center space-x-3">
-                    <div class="bg-black p-2 rounded-lg">
-                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+            <div class="px-4 pt-4 pb-3 border-b border-gray-100 flex-shrink-0 space-y-3">
+                <a href="{{ route('admin.dashboard') }}" class="flex items-center space-x-2.5 px-1">
+                    <div class="bg-black p-1.5 rounded-lg">
+                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
                     </div>
-                    <span class="text-xl font-bold tracking-tight">Admin</span>
+                    <span class="text-lg font-bold tracking-tight text-gray-900">Admin</span>
                 </a>
+
+                <button
+                    type="button"
+                    @click="openSearch()"
+                    class="w-full flex items-center justify-between px-2.5 py-1.5 text-xs text-gray-500 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg transition-colors"
+                >
+                    <span class="flex items-center gap-2">
+                        <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        <span>Quick search...</span>
+                    </span>
+                    <kbd class="px-1.5 py-0.5 text-[10px] font-medium text-gray-400 bg-white border border-gray-200 rounded">⌘K</kbd>
+                </button>
             </div>
 
-            <nav class="flex-1 overflow-y-auto p-4 space-y-1 custom-scrollbar">
-                <a href="{{ route('admin.dashboard') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.dashboard') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
-                    <span class="text-sm">Dashboard</span>
+            <nav class="flex-1 overflow-y-auto px-3 py-3 space-y-0.5 custom-scrollbar">
+                <!-- Pinned Top Links -->
+                <a href="{{ route('admin.dashboard') }}" class="flex items-center space-x-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ request()->routeIs('admin.dashboard') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+                    <span>Dashboard</span>
                 </a>
 
-                <a href="{{ Route::has('admin.analysis.index') ? route('admin.analysis.index') : url(config('app.admin_path', 'occ').'/analysis') }}" class="flex items-center justify-between p-3 rounded-lg {{ (request()->routeIs('admin.analysis.*') || request()->is('*/analysis*')) ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <div class="flex items-center space-x-3">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                        <span class="text-sm">Analysis</span>
+                <a href="{{ $analysisUrl }}" class="flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ (request()->routeIs('admin.analysis.*') || request()->is('*/analysis*')) ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
+                    <span class="flex items-center space-x-2.5">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                        <span>Analysis</span>
+                    </span>
+                    <span class="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-indigo-100 text-indigo-700 rounded">Beta</span>
+                </a>
+
+                <!-- Recents Dropdown -->
+                <div x-show="recents.length > 0" x-cloak class="pt-1">
+                    <button
+                        type="button"
+                        @click="toggleGroup('recents')"
+                        class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] text-gray-700 hover:bg-gray-50 transition-colors"
+                    >
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <span class="font-medium">Recents</span>
+                        </span>
+                        <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('recents') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                    <div x-show="isOpen('recents')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        <template x-for="item in recents.slice(0, 4)" :key="item.url">
+                            <a :href="item.url" class="block px-2.5 py-1.5 rounded-md text-xs text-gray-600 hover:bg-gray-50 hover:text-gray-900 truncate" x-text="item.title"></a>
+                        </template>
                     </div>
-                    <span class="px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider bg-indigo-100 text-indigo-700 rounded-md">Beta</span>
-                </a>
-
-                <div class="pt-4 pb-2">
-                    <p class="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Sales & Customers</p>
                 </div>
 
-                <a href="{{ route('admin.orders.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.orders.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
-                    <span class="text-sm">Orders</span>
-                </a>
+                <div class="my-2 border-t border-gray-100"></div>
 
-                <a href="{{ route('admin.returns.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.returns.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path></svg>
-                    <span class="text-sm">Returns (RMA)</span>
-                </a>
-
-                <a href="{{ route('admin.customers.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.customers.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-                    <span class="text-sm">Customers</span>
-                </a>
-
-                <a href="{{ route('admin.abandoned-carts.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.abandoned-carts.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-                    <span class="text-sm">Abandoned Carts</span>
-                </a>
-
-                @php
-                    $pendingReviewsCount = \App\Models\Review::where('is_approved', false)->count();
-                @endphp
-                <a href="{{ route('admin.reviews.index') }}" class="flex items-center justify-between p-3 rounded-lg {{ request()->routeIs('admin.reviews.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <div class="flex items-center space-x-3">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path></svg>
-                        <span class="text-sm">Reviews</span>
+                <!-- 1. Sales & Customers -->
+                <div>
+                    <button type="button" @click="toggleGroup('sales')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'sales' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                            <span>Sales &amp; Customers</span>
+                        </span>
+                        <span class="flex items-center gap-1.5">
+                            @if($pendingReviewsCount > 0)
+                                <span class="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingReviewsCount }}</span>
+                            @endif
+                            <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('sales') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                        </span>
+                    </button>
+                    <div x-show="isOpen('sales')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        <a href="{{ route('admin.orders.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.orders.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Orders</a>
+                        <a href="{{ route('admin.returns.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.returns.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Returns (RMA)</a>
+                        <a href="{{ route('admin.customers.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.customers.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Customers</a>
+                        <a href="{{ route('admin.abandoned-carts.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.abandoned-carts.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Abandoned Carts</a>
+                        <a href="{{ route('admin.reviews.index') }}" class="flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.reviews.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
+                            <span>Reviews</span>
+                            @if($pendingReviewsCount > 0)
+                                <span class="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">{{ $pendingReviewsCount }}</span>
+                            @endif
+                        </a>
                     </div>
-                    @if($pendingReviewsCount > 0)
-                        <span class="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{{$pendingReviewsCount}}</span>
-                    @endif
-                </a>
+                </div>
 
-                
-                @php
-                    $isWhatsappEnabled = \App\Models\ThemeSetting::where('group', 'integration.whatsapp')->where('key', 'enabled')->value('value') === '1';
-                    $isTwilioEnabled = \App\Models\ThemeSetting::where('group', 'integration.twilio')->where('key', 'enabled')->value('value') === '1';
-                    $isSmtpEnabled = \App\Models\ThemeSetting::where('group', 'integration.smtp')->where('key', 'enabled')->value('value') === '1';
-                @endphp
+                <!-- 2. Catalog & Inventory -->
+                <div>
+                    <button type="button" @click="toggleGroup('catalog')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'catalog' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+                            <span>Catalog &amp; Inventory</span>
+                        </span>
+                        <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('catalog') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                    <div x-show="isOpen('catalog')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        <a href="{{ route('admin.products.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.products.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Products</a>
+                        <a href="{{ route('admin.categories.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.categories.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Categories</a>
+                        <a href="{{ route('admin.collections.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.collections.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Collections</a>
+                        <a href="{{ route('admin.attributes.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.attributes.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Attributes</a>
+                        <a href="{{ route('admin.size-charts.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.size-charts.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Size Charts</a>
+                        <a href="{{ route('admin.upload') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.upload') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Bulk Upload</a>
+                    </div>
+                </div>
 
+                <!-- 3. Communications -->
                 @if($isWhatsappEnabled || $isTwilioEnabled || $isSmtpEnabled)
-                <div class="pt-4 pb-2">
-                    <p class="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Communications</p>
+                <div>
+                    <button type="button" @click="toggleGroup('comms')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'comms' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
+                            <span>Communications</span>
+                        </span>
+                        <span class="flex items-center gap-1.5">
+                            @if($hasWhatsappUnread)
+                                <span class="w-2 h-2 bg-red-500 rounded-full"></span>
+                            @endif
+                            <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('comms') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                        </span>
+                    </button>
+                    <div x-show="isOpen('comms')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        @if($isWhatsappEnabled)
+                        <a href="{{ route('admin.whatsapp.index') }}" class="flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.whatsapp.index', 'admin.whatsapp.messages') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
+                            <span>WhatsApp Chat</span>
+                            @if($hasWhatsappUnread)<span class="w-2 h-2 bg-red-500 rounded-full"></span>@endif
+                        </a>
+                        <a href="{{ route('admin.whatsapp.templates.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.whatsapp.templates.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">WhatsApp Templates</a>
+                        @endif
+                        @if($isTwilioEnabled)
+                        <a href="{{ route('admin.sms-templates.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.sms-templates.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">SMS Templates</a>
+                        @endif
+                        @if($isSmtpEnabled)
+                        <a href="{{ route('admin.email-templates.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.email-templates.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Email Templates</a>
+                        @endif
+                    </div>
                 </div>
                 @endif
 
-                @if($isWhatsappEnabled)
-                <a href="{{ route('admin.whatsapp.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.whatsapp.index', 'admin.whatsapp.messages') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
-                    <span class="text-sm">WhatsApp Chat</span>
-                    @if(\App\Models\WhatsappMessage::where('direction', 'inbound')->where('status', '!=', 'read')->exists())
-                        <span class="ml-auto w-2 h-2 bg-red-500 rounded-full"></span>
-                    @endif
-                </a>
-
-                <a href="{{ route('admin.whatsapp.templates.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.whatsapp.templates.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                    <span class="text-sm">WhatsApp Templates</span>
-                </a>
-                @endif
-
-                @if($isTwilioEnabled)
-                <a href="{{ route('admin.sms-templates.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.sms-templates.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-                    <span class="text-sm">SMS Templates</span>
-                </a>
-                @endif
-
-                @if($isSmtpEnabled)
-                <a href="{{ route('admin.email-templates.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.email-templates.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                    <span class="text-sm">Email Templates</span>
-                </a>
-                @endif
-
-
-                <div class="pt-4 pb-2">
-                    <p class="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Inventory</p>
+                <!-- 4. Marketing & Growth -->
+                <div>
+                    <button type="button" @click="toggleGroup('marketing')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'marketing' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path></svg>
+                            <span>Marketing &amp; Growth</span>
+                        </span>
+                        <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('marketing') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                    <div x-show="isOpen('marketing')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        <a href="{{ route('admin.online-store.marketing.whatsapp.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.marketing.whatsapp.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">WhatsApp Marketing</a>
+                        <a href="{{ route('admin.online-store.coupons.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.coupons.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Coupons</a>
+                        <a href="{{ route('admin.online-store.gift-cards.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.gift-cards.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Gift Cards</a>
+                        <a href="{{ route('admin.online-store.referrals.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.referrals.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Refer &amp; Earn</a>
+                        <a href="{{ route('admin.newsletter-subscribers.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.newsletter-subscribers.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Email Subscribers</a>
+                        <a href="{{ route('admin.online-store.marketing.search-queries.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.marketing.search-queries.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Search Queries</a>
+                    </div>
                 </div>
 
-                <a href="{{ route('admin.products.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.products.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
-                    <span class="text-sm">Products</span>
-                </a>
-
-                <a href="{{ route('admin.categories.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.categories.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
-                    <span class="text-sm">Categories</span>
-                </a>
-
-                <a href="{{ route('admin.collections.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.collections.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                    <span class="text-sm">Collections</span>
-                </a>
-
-                <a href="{{ route('admin.attributes.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.attributes.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
-                    <span class="text-sm">Attributes</span>
-                </a>
-
-                <a href="{{ route('admin.size-charts.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.size-charts.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                    <span class="text-sm">Size Charts</span>
-                </a>
-
-                <a href="{{ route('admin.upload') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.upload') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-                    <span class="text-sm">Bulk Upload</span>
-                </a>
-
-                <div class="pt-4 pb-2">
-                    <p class="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Marketing & Growth</p>
+                <!-- 5. Storefront Design -->
+                <div>
+                    <button type="button" @click="toggleGroup('storefront')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'storefront' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                            <span>Storefront Design</span>
+                        </span>
+                        <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('storefront') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                    <div x-show="isOpen('storefront')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        <a href="{{ route('admin.online-store.navbar-settings.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.navbar-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Menu / Nav Bar</a>
+                        <a href="{{ route('admin.online-store.footer-settings.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.footer-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Footer</a>
+                        <a href="{{ route('admin.online-store.mnpages.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.mnpages.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Pages</a>
+                        <a href="{{ route('admin.online-store.product-card-settings.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.product-card-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Product Card</a>
+                        <a href="{{ $widgetUrl }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.widget-customisation.*') || request()->routeIs('admin.online-store.pdp-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Widget Customisation</a>
+                        <a href="{{ $cartDrawerUrl }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.cart-drawer.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Cart Offcanvas</a>
+                        <a href="{{ route('admin.online-store.policy-settings.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.policy-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Short PDP Policies</a>
+                        <a href="{{ route('admin.legal-pages.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.legal-pages.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Legal &amp; Policy Pages</a>
+                        <a href="{{ route('admin.online-store.custom-code.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.custom-code.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Custom Code</a>
+                    </div>
                 </div>
 
-                <a href="{{ route('admin.online-store.coupons.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.coupons.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"></path></svg>
-                    <span class="text-sm">Coupons</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.gift-cards.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.gift-cards.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7M9 1v2m6-2v2"></path></svg>
-                    <span class="text-sm">Gift Cards</span>
-                </a>
-
-                <a href="{{ route('admin.newsletter-subscribers.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.newsletter-subscribers.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                    <span class="text-sm">Email Subscribers</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.marketing.search-queries.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.marketing.search-queries.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                    <span class="text-sm">Search Queries</span>
-                </a>
-
-                <div class="pt-4 pb-2">
-                    <p class="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Customise Store</p>
+                <!-- 6. Store Configuration -->
+                <div>
+                    <button type="button" @click="toggleGroup('store_config')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'store_config' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                            <span>Store Configuration</span>
+                        </span>
+                        <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('store_config') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                    <div x-show="isOpen('store_config')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        <a href="{{ route('admin.online-store.general-settings.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.general-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Store Settings</a>
+                        <a href="{{ route('admin.online-store.tax-shipping.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.tax-shipping.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Tax &amp; Shipping</a>
+                        <a href="{{ route('admin.order-statuses.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.order-statuses.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Order Statuses</a>
+                        <a href="{{ route('admin.online-store.delivery-timelines.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.delivery-timelines.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Delivery Timelines</a>
+                        <a href="{{ route('admin.online-store.delivery-pins.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.delivery-pins.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Delivery PINs</a>
+                        <a href="{{ route('admin.online-store.localization.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.localization.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Localization</a>
+                        <a href="{{ route('admin.online-store.auth-settings.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.auth-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Auth Settings</a>
+                        <a href="{{ route('admin.settings.redirects.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.settings.redirects.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">301 Redirects</a>
+                        <a href="{{ route('admin.online-store.integrations.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.online-store.integrations.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Integrations</a>
+                    </div>
                 </div>
 
-                <a href="{{ route('admin.online-store.navbar-settings.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.navbar-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-                    <span class="text-sm">Menu / Nav Bar</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.footer-settings.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.footer-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6z"></path>
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16h16"></path>
-                    </svg>
-                    <span class="text-sm">Footer</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.mnpages.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.mnpages.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                    <span class="text-sm">Pages</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.product-card-settings.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.product-card-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path></svg>
-                    <span class="text-sm">Product Card</span>
-                </a>
-
-                <a href="{{ Route::has('admin.online-store.widget-customisation.index') ? route('admin.online-store.widget-customisation.index') : (Route::has('admin.online-store.pdp-settings.index') ? route('admin.online-store.pdp-settings.index') : url(config('app.admin_path', 'admin').'/online-store/widget-customisation')) }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.widget-customisation.*') || request()->routeIs('admin.online-store.pdp-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z"></path></svg>
-                    <span class="text-sm">Widget Customisation</span>
-                </a>
-
-                <a href="{{ Route::has('admin.online-store.cart-drawer.index') ? route('admin.online-store.cart-drawer.index') : url(config('app.admin_path', 'admin').'/online-store/cart-drawer') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.cart-drawer.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
-                    <span class="text-sm">Cart Offcanvas</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.policy-settings.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.policy-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                    <span class="text-sm">Short PDP Policies</span>
-                </a>
-
-                <a href="{{ route('admin.legal-pages.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.legal-pages.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                    <span class="text-sm">Legal & Policy Pages</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.custom-code.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.custom-code.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
-                    <span class="text-sm">Custom Code</span>
-                </a>
-
-                <div class="pt-4 pb-2">
-                    <p class="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Settings</p>
+                <!-- 7. Mobile App -->
+                <div>
+                    <button type="button" @click="toggleGroup('mobile_app')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'mobile_app' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            <span>Mobile App</span>
+                        </span>
+                        <span class="flex items-center gap-1.5">
+                            @if(!empty($mobileAppKey))
+                                <span class="w-2 h-2 rounded-full {{ $isMobileAppBuildEnabled ? 'bg-emerald-500' : 'bg-amber-400' }}"></span>
+                            @endif
+                            <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('mobile_app') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                        </span>
+                    </button>
+                    <div x-show="isOpen('mobile_app')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        <a href="{{ route('admin.mobile-app.keys') }}" class="flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.mobile-app.keys*') || request()->routeIs('admin.mobile-app.index') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
+                            <span>API &amp; Security Keys</span>
+                            @if(!empty($mobileAppKey))
+                                <span class="w-1.5 h-1.5 rounded-full {{ $isMobileAppBuildEnabled ? 'bg-emerald-500' : 'bg-amber-400' }}"></span>
+                            @endif
+                        </a>
+                        <a href="{{ route('admin.mobile-app.ui') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.mobile-app.ui*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">App UI Customisation</a>
+                        <a href="{{ route('admin.mobile-app.home-designer') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.mobile-app.home-designer*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">App Home Page</a>
+                        @if($isMobileAppBuildEnabled)
+                        <a href="{{ route('admin.mobile-app.dashboard') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.mobile-app.dashboard') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">App Dashboard</a>
+                        <a href="{{ route('admin.mobile-app.analytics') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.mobile-app.analytics') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">App Analytics</a>
+                        @endif
+                    </div>
                 </div>
 
-                <a href="{{ route('admin.online-store.general-settings.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.general-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37a1.724 1.724 0 002.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                    <span class="text-sm">Store Settings</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.tax-shipping.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.tax-shipping.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path></svg>
-                    <span class="text-sm">Tax & Shipping</span>
-                </a>
-
-                
-                <a href="{{ route('admin.order-statuses.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.order-statuses.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
-                    <span class="text-sm">Order Statuses</span>
-                </a>
-
-<a href="{{ route('admin.online-store.delivery-timelines.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.delivery-timelines.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <span class="text-sm">Delivery Timelines</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.delivery-pins.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.delivery-pins.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                    <span class="text-sm">Delivery PINs</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.localization.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.localization.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <span class="text-sm">Localization</span>
-                </a>
-
-                <a href="{{ route('admin.online-store.auth-settings.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.auth-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 21a11.955 11.955 0 01-9.618-7.016m19.236 0a11.955 11.955 0 00-19.236 0M12 11V7a4 4 0 00-8 0v4h8z"></path></svg>
-                    <span class="text-sm">Auth Settings</span>
-                </a>
-                <a href="{{ route('admin.settings.redirects.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.settings.redirects.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-                    <span class="text-sm">301 Redirects</span>
-                </a>
-
-
-                <a href="{{ route('admin.online-store.integrations.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.online-store.integrations.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z"></path></svg>
-                    <span class="text-sm">Integrations</span>
-                </a>
-
-                <div class="pt-4 pb-2">
-                    <p class="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Point of Sale</p>
-                </div>
-                @php
-                    $isPosEnabled = \App\Models\ThemeSetting::where('group', 'pos_settings')->where('key', 'pos_enabled')->value('value') === '1';
-                @endphp
-                
-                @if($isPosEnabled)
-                <a href="{{ route('admin.pos-analysis.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.pos-analysis.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                    <span class="text-sm">POS Analysis</span>
-                </a>
-                @endif
-                
-                <a href="{{ route('admin.pos-settings.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.pos-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-                    <span class="text-sm">Point of Sale Setting</span>
-                </a>
-
-                @if($isPosEnabled)
-                <a href="{{ route('admin.pos-markets.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.pos-markets.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
-                    <span class="text-sm">Store & Inventory</span>
-                </a>
-                @endif
-
-                <div class="pt-4 pb-2">
-                    <p class="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Admin Setting</p>
+                <!-- 8. Point of Sale -->
+                <div>
+                    <button type="button" @click="toggleGroup('pos')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'pos' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                            <span>Point of Sale</span>
+                        </span>
+                        <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('pos') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                    <div x-show="isOpen('pos')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        @if($isPosEnabled)
+                        <a href="{{ route('admin.pos-analysis.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.pos-analysis.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">POS Analysis</a>
+                        @endif
+                        <a href="{{ route('admin.pos-settings.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.pos-settings.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Point of Sale Setting</a>
+                        @if($isPosEnabled)
+                        <a href="{{ route('admin.pos-markets.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.pos-markets.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Store &amp; Inventory</a>
+                        @endif
+                    </div>
                 </div>
 
-                <a href="{{ route('admin.settings.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.settings.index') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                    <span class="text-sm">Admin Setting</span>
-                </a>
-
-                <a href="{{ route('admin.settings.users') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.settings.users') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-                    <span class="text-sm">Admin User Setting</span>
-                </a>
-
-                <a href="{{ route('admin.mobile-app') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.mobile-app') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-                    <span class="text-sm">Mobile App</span>
-                </a>
-
-                <a href="{{ route('admin.settings.cron') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.settings.cron') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <span class="text-sm">Cron Jobs</span>
-                </a>
-
-                <a href="{{ route('admin.settings.logs') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.settings.logs') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                    <span class="text-sm">System Logs</span>
-                </a>
-
-                <a href="{{ route('admin.settings.update.index') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.settings.update.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-                    <span class="text-sm">System Updates</span>
-                </a>
-
-                <a href="{{ route('admin.settings.vyora') }}" class="flex items-center space-x-3 p-3 rounded-lg {{ request()->routeIs('admin.settings.vyora') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <span class="text-sm">Project Vyora</span>
-                </a>
+                <!-- 9. System & Admin -->
+                <div>
+                    <button type="button" @click="toggleGroup('system')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors {{ $activeGroup === 'system' ? 'text-black font-semibold bg-gray-50' : 'text-gray-700 hover:bg-gray-50 font-medium' }}">
+                        <span class="flex items-center space-x-2.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                            <span>System &amp; Admin</span>
+                        </span>
+                        <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-150" :class="isOpen('system') ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                    <div x-show="isOpen('system')" x-cloak class="ml-4 pl-2.5 border-l border-gray-200 space-y-0.5 mt-0.5 mb-1">
+                        <a href="{{ route('admin.settings.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.settings.index') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Admin Setting</a>
+                        <a href="{{ route('admin.settings.users') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.settings.users') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Admin User Setting</a>
+                        <a href="{{ route('admin.settings.cron') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.settings.cron') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Cron Jobs</a>
+                        <a href="{{ route('admin.settings.logs') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.settings.logs') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">System Logs</a>
+                        <a href="{{ route('admin.settings.update.index') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.settings.update.*') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">System Updates</a>
+                        <a href="{{ route('admin.settings.vyora') }}" class="block px-2.5 py-1.5 rounded-md text-xs {{ request()->routeIs('admin.settings.vyora') ? 'bg-gray-100 text-black font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Project Vyora</a>
+                    </div>
+                </div>
             </nav>
 
-            <div class="p-4 border-t border-gray-100 flex-shrink-0">
+            <div class="p-3 border-t border-gray-100 flex-shrink-0">
                 <form method="POST" action="{{ route('admin.logout') }}">
                     @csrf
-                    <button type="submit" class="w-full flex items-center space-x-3 p-3 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
-                        <span class="text-sm font-medium">Logout</span>
+                    <button type="submit" class="w-full flex items-center space-x-2.5 px-2.5 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                        <span class="text-xs font-medium">Logout</span>
                     </button>
                 </form>
             </div>
@@ -460,23 +514,157 @@
             </main>
         </div>
     </div>
+    <!-- Quick Search Command Palette Modal -->
+    <div
+        x-show="searchOpen"
+        x-cloak
+        class="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/40 backdrop-blur-[1px]"
+        @click.self="closeSearch()"
+    >
+        <div class="w-full max-w-xl bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden" @click.stop>
+            <div class="flex items-center gap-3 px-4 py-3 border-b border-gray-100">
+                <svg class="w-4 h-4 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                <input
+                    type="text"
+                    x-ref="searchInput"
+                    x-model="searchQuery"
+                    @input="selectedIndex = 0"
+                    @keydown.arrow-down.prevent="moveSelection(1)"
+                    @keydown.arrow-up.prevent="moveSelection(-1)"
+                    @keydown.enter.prevent="selectCurrent()"
+                    @keydown.escape.prevent="closeSearch()"
+                    placeholder="Search pages, settings, and features..."
+                    class="w-full text-sm text-gray-900 placeholder-gray-400 focus:outline-none bg-transparent"
+                >
+                <button type="button" @click="closeSearch()" class="px-1.5 py-0.5 text-[11px] font-medium text-gray-500 bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded">Esc</button>
+            </div>
+
+            <div class="max-h-80 overflow-y-auto p-2 custom-scrollbar">
+                <div x-show="!searchQuery.trim() && recents.length > 0" class="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Recents</div>
+                <div x-show="!searchQuery.trim() && recents.length === 0" class="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Quick Jump</div>
+                <div x-show="searchQuery.trim()" class="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Results</div>
+
+                <template x-if="filteredItems.length === 0">
+                    <div class="px-4 py-8 text-center text-sm text-gray-500">No matching admin pages found.</div>
+                </template>
+
+                <template x-for="(item, idx) in filteredItems" :key="item.url + '-' + idx">
+                    <a
+                        :href="item.url"
+                        @mouseenter="selectedIndex = idx"
+                        :class="selectedIndex === idx ? 'bg-gray-100 text-gray-900' : 'text-gray-700 hover:bg-gray-50'"
+                        class="flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors"
+                    >
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="font-medium truncate" x-text="item.title"></span>
+                            <span class="text-gray-300">—</span>
+                            <span class="text-xs text-gray-500 truncate" x-text="item.section"></span>
+                        </div>
+                        <span x-show="selectedIndex === idx" class="text-gray-400 text-xs shrink-0 ml-2">→</span>
+                    </a>
+                </template>
+            </div>
+
+            <div class="px-4 py-2 bg-gray-50 border-t border-gray-100 flex items-center gap-4 text-[11px] text-gray-500">
+                <span class="flex items-center gap-1"><kbd class="px-1 py-0.5 bg-white border border-gray-200 rounded text-[10px]">↑</kbd><kbd class="px-1 py-0.5 bg-white border border-gray-200 rounded text-[10px]">↓</kbd> to navigate</span>
+                <span class="flex items-center gap-1"><kbd class="px-1 py-0.5 bg-white border border-gray-200 rounded text-[10px]">↵</kbd> to select</span>
+            </div>
+        </div>
+    </div>
+
     <script>
+        function adminNavShell(items, activeGroup) {
+            return {
+                items: items || [],
+                openGroup: activeGroup || null,
+                searchOpen: false,
+                searchQuery: '',
+                selectedIndex: 0,
+                recents: [],
+                init() {
+                    try {
+                        this.recents = JSON.parse(localStorage.getItem('vyora_admin_recents') || '[]');
+                    } catch (e) {
+                        this.recents = [];
+                    }
+                    const currentPath = window.location.pathname;
+                    const matched = this.items.find(i => {
+                        try {
+                            return new URL(i.url, window.location.origin).pathname === currentPath;
+                        } catch (e) {
+                            return false;
+                        }
+                    });
+                    if (matched) {
+                        const updated = [matched, ...this.recents.filter(r => r.url !== matched.url)].slice(0, 6);
+                        this.recents = updated;
+                        try {
+                            localStorage.setItem('vyora_admin_recents', JSON.stringify(updated));
+                        } catch (e) {}
+                    }
+                },
+                isOpen(group) {
+                    return this.openGroup === group;
+                },
+                toggleGroup(group) {
+                    this.openGroup = this.openGroup === group ? null : group;
+                },
+                openSearch() {
+                    this.searchOpen = true;
+                    this.searchQuery = '';
+                    this.selectedIndex = 0;
+                    this.$nextTick(() => {
+                        this.$refs.searchInput && this.$refs.searchInput.focus();
+                    });
+                },
+                closeSearch() {
+                    this.searchOpen = false;
+                },
+                handleGlobalKeydown(e) {
+                    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                        e.preventDefault();
+                        this.searchOpen ? this.closeSearch() : this.openSearch();
+                    } else if (e.key === 'Escape' && this.searchOpen) {
+                        this.closeSearch();
+                    }
+                },
+                get filteredItems() {
+                    const q = this.searchQuery.trim().toLowerCase();
+                    if (!q) {
+                        return this.recents.length > 0 ? this.recents.slice(0, 6) : this.items.slice(0, 8);
+                    }
+                    return this.items.filter(item =>
+                        item.title.toLowerCase().includes(q) ||
+                        item.section.toLowerCase().includes(q) ||
+                        (item.keywords && item.keywords.toLowerCase().includes(q))
+                    ).slice(0, 12);
+                },
+                moveSelection(delta) {
+                    const len = this.filteredItems.length;
+                    if (!len) return;
+                    this.selectedIndex = (this.selectedIndex + delta + len) % len;
+                },
+                selectCurrent() {
+                    const target = this.filteredItems[this.selectedIndex];
+                    if (target && target.url) {
+                        window.location.href = target.url;
+                    }
+                }
+            };
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             const sidebarNav = document.querySelector('aside nav');
             if (sidebarNav) {
-                // Restore the exact scroll position if saved
                 const savedScrollTop = sessionStorage.getItem('sidebar-scroll');
                 if (savedScrollTop !== null) {
                     sidebarNav.scrollTop = parseInt(savedScrollTop, 10);
                 } else {
-                    // Fallback for first-time visits: scroll active item into view
                     const activeLink = sidebarNav.querySelector('a.bg-gray-100');
                     if (activeLink) {
                         activeLink.scrollIntoView({ block: 'nearest', behavior: 'instant' });
                     }
                 }
-
-                // Listen to scroll events and save the current position in sessionStorage
                 sidebarNav.addEventListener('scroll', function() {
                     sessionStorage.setItem('sidebar-scroll', sidebarNav.scrollTop);
                 });
