@@ -3,7 +3,7 @@
 @section('header', 'New Customise Page')
 
 @section('content')
-<div class="max-w-4xl mx-auto">
+<div class="w-full">
     <div class="bg-white rounded-lg shadow-sm border border-gray-200">
         <div class="p-6 border-b border-gray-100 flex justify-between items-center">
             <h1 class="text-xl font-bold">Add New Design Page</h1>
@@ -91,7 +91,7 @@
             </div>
 
             <div class="pt-6 border-t border-gray-100 flex justify-end">
-                <button type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors">
+                <button type="submit" class="bg-gray-900 text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-black transition-colors">
                     Create Page
                 </button>
             </div>

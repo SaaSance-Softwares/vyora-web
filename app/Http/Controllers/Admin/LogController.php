@@ -10,6 +10,26 @@ use Illuminate\Support\Facades\File;
 
 class LogController extends Controller
 {
+    private function ensureSuperAdmin(Request $request): void
+    {
+        abort_unless($request->user()?->role === 'administrator', 403, 'Only administrators can access server logs.');
+    }
+
+    /**
+     * Mask sensitive tokens, secrets, and passwords before rendering or downloading logs.
+     */
+    private function redactSecrets(string $text): string
+    {
+        $patterns = [
+            '/\b(Bearer\s+)[A-Za-z0-9\-._~+\/]+=*/i' => '$1[REDACTED]',
+            '/\b(Authorization\s*:\s*(?:Bearer|Basic|Token)\s+)[^\s"\'\r\n]+/i' => '$1[REDACTED]',
+            '/(["\']?(?:password|client_secret|api_secret|api_key|secret_key|access_token|refresh_token|webhook_secret|razorpay_secret|stripe_secret|app_key)["\']?\s*(?:=>|:|=)\s*["\']?)([^"\'\s,\r\n}]+)/i' => '$1[REDACTED]',
+            '/\b(sk_(?:live|test)_[A-Za-z0-9]{10,}|rzp_(?:live|test)_[A-Za-z0-9]{8,}|base64:[A-Za-z0-9+\/=]{16,})\b/' => '[REDACTED]',
+        ];
+
+        return (string) preg_replace(array_keys($patterns), array_values($patterns), $text);
+    }
+
     /**
      * Resolve a safe log file path inside storage/logs, preventing path traversal.
      */
@@ -43,6 +63,8 @@ class LogController extends Controller
 
     public function index(Request $request)
     {
+        $this->ensureSuperAdmin($request);
+
         $logDir = storage_path('logs');
         $rawFiles = File::glob($logDir . '/*.log') ?: [];
 
@@ -128,8 +150,8 @@ class LogController extends Controller
                     }
 
                     $messageParts = explode("\n", trim($match[4]), 2);
-                    $summary = $messageParts[0];
-                    $stack = $messageParts[1] ?? '';
+                    $summary = $this->redactSecrets($messageParts[0]);
+                    $stack = $this->redactSecrets($messageParts[1] ?? '');
 
                     if ($search !== '') {
                         $haystack = $summary . "\n" . $stack;
@@ -181,6 +203,8 @@ class LogController extends Controller
 
     public function download(Request $request)
     {
+        $this->ensureSuperAdmin($request);
+
         $selectedFile = $request->input('file', 'laravel.log');
         $filePath = $this->resolveLogPath($selectedFile);
 
@@ -188,13 +212,29 @@ class LogController extends Controller
             return redirect()->back()->with('error', 'Log file not found.');
         }
 
-        return response()->download($filePath, basename($filePath), [
-            'Content-Type' => 'text/plain',
+        $safeFileName = basename($filePath);
+
+        return response()->streamDownload(function () use ($filePath) {
+            $handle = fopen($filePath, 'r');
+            if (! $handle) {
+                return;
+            }
+            while (! feof($handle)) {
+                $chunk = fgets($handle);
+                if ($chunk !== false) {
+                    echo $this->redactSecrets($chunk);
+                }
+            }
+            fclose($handle);
+        }, $safeFileName, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
         ]);
     }
 
     public function clear(Request $request)
     {
+        $this->ensureSuperAdmin($request);
+
         $selectedFile = $request->input('file', 'laravel.log');
         $filePath = $this->resolveLogPath($selectedFile);
 
@@ -209,6 +249,8 @@ class LogController extends Controller
 
     public function destroy(Request $request)
     {
+        $this->ensureSuperAdmin($request);
+
         $selectedFile = $request->input('file');
         $filePath = $this->resolveLogPath($selectedFile);
 

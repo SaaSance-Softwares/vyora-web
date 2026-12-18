@@ -26,9 +26,9 @@
         <div class="lg:col-span-8 space-y-6">
 
             {{-- Step 1: Choose Your Hosting Type --}}
-            <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm space-y-5">
+            <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 shadow-sm space-y-5">
                 <div class="flex items-center gap-2.5 border-b border-gray-100 pb-4">
-                    <span class="w-6 h-6 rounded-full bg-black text-white text-xs font-black flex items-center justify-center">1</span>
+                    <span class="w-6 h-6 rounded-full bg-gray-900 text-white text-xs font-black flex items-center justify-center">1</span>
                     <div>
                         <h2 class="text-base font-bold text-gray-900">Where is your website hosted?</h2>
                         <p class="text-xs text-gray-500">Pick your server type. Most websites on Hostinger, GoDaddy, or cPanel use <strong>Shared Hosting</strong>.</p>
@@ -65,9 +65,9 @@
             </div>
 
             {{-- Step 2A: Shared Hosting Instructions --}}
-            <div x-show="serverType === 'shared'" class="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+            <div x-show="serverType === 'shared'" class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden shadow-sm">
                 <div class="px-6 py-5 border-b border-gray-100 flex items-center gap-2.5">
-                    <span class="w-6 h-6 rounded-full bg-black text-white text-xs font-black flex items-center justify-center shrink-0">2</span>
+                    <span class="w-6 h-6 rounded-full bg-gray-900 text-white text-xs font-black flex items-center justify-center shrink-0">2</span>
                     <div>
                         <h2 class="text-base font-bold text-gray-900">Add these Cron Jobs in your Hosting Panel</h2>
                         <p class="text-xs text-gray-500 mt-0.5">
@@ -97,6 +97,26 @@
                             'schedule_label' => 'Every 15 Minutes',
                             'cron_expr' => '*/15 * * * *',
                             'command' => "/usr/bin/php {$projectPath}/artisan cart:abandoned-emails",
+                        ],
+                        [
+                            'key' => 'order_reviews',
+                            'badge' => 'New · Recommended',
+                            'badge_color' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                            'title' => 'WhatsApp — Auto Product Review Requests',
+                            'desc' => 'Sends a single-use WhatsApp review link 24 hours after delivery for Online and POS orders.',
+                            'schedule_label' => 'Every 1 Hour',
+                            'cron_expr' => '0 * * * *',
+                            'command' => "/usr/bin/php {$projectPath}/artisan orders:send-review-requests",
+                        ],
+                        [
+                            'key' => 'referral_unlock',
+                            'badge' => 'Only if using Refer & Earn',
+                            'badge_color' => 'bg-gray-100 text-gray-600 border-gray-200',
+                            'title' => 'Refer & Earn — Unlock Eligible Commissions',
+                            'desc' => 'Moves held referral commissions to available balance after the return/exchange window passes.',
+                            'schedule_label' => 'Every 1 Hour',
+                            'cron_expr' => '0 * * * *',
+                            'command' => "/usr/bin/php {$projectPath}/artisan referrals:unlock-commissions",
                         ],
                         [
                             'key' => 'qikink_push',
@@ -164,13 +184,13 @@
             </div>
 
             {{-- Step 2B: VPS Instructions --}}
-            <div x-show="serverType === 'vps'" x-cloak class="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+            <div x-show="serverType === 'vps'" x-cloak class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden shadow-sm">
                 <div class="px-6 py-5 border-b border-gray-100 flex items-center gap-2.5">
-                    <span class="w-6 h-6 rounded-full bg-black text-white text-xs font-black flex items-center justify-center shrink-0">2</span>
+                    <span class="w-6 h-6 rounded-full bg-gray-900 text-white text-xs font-black flex items-center justify-center shrink-0">2</span>
                     <div>
                         <h2 class="text-base font-bold text-gray-900">Add just 1 Cron Job (Runs Everything Automatically)</h2>
                         <p class="text-xs text-gray-500 mt-0.5">
-                            Laravel's scheduler automatically runs all 5 tasks (WhatsApp Campaigns, Abandoned Carts, Qikink, and Zoho Books) at their exact intervals.
+                            Laravel's scheduler automatically runs all background tasks (WhatsApp Campaigns, Abandoned Carts, Product Review Requests, Referral Unlocks, Qikink, and Zoho Books) at their exact intervals.
                         </p>
                     </div>
                 </div>
@@ -201,7 +221,7 @@
 
         {{-- Right Column: Plain-English Guide & Tips (4 cols) --}}
         <div class="lg:col-span-4 space-y-6 lg:sticky lg:top-6">
-            <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm space-y-4">
+            <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 shadow-sm space-y-4">
                 <h3 class="text-sm font-bold text-gray-900">What is a Cron Job? (In simple words)</h3>
                 <p class="text-xs text-gray-600 leading-relaxed">
                     A <strong>Cron Job</strong> is a scheduled timer on your hosting server. Every 1 minute (or 10–15 minutes), your server wakes up and runs a small background command for your store — like sending scheduled WhatsApp marketing messages or checking for abandoned carts.

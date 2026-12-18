@@ -56,7 +56,7 @@
                         </div>
                         <div class="w-1/4 pt-5">
                             <button type="submit"
-                                class="w-full bg-black text-white px-2 py-2 rounded-lg font-bold shadow-sm hover:bg-gray-800 transition-colors flex justify-center items-center gap-1.5 text-[11px] uppercase tracking-wide">
+                                class="w-full bg-gray-900 text-white px-2 py-2 rounded-lg font-bold shadow-sm hover:bg-black transition-colors flex justify-center items-center gap-1.5 text-[11px] uppercase tracking-wide">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M5 13l4 4L19 7" />
@@ -522,7 +522,7 @@
 
             <div class="flex mt-8 pb-12">
                 <button type="submit"
-                    class="w-full bg-black text-white px-6 py-4 rounded-2xl font-bold shadow-lg shadow-black/20 hover:bg-gray-900 transition-all flex justify-center items-center gap-2 uppercase tracking-wider text-sm mt-4">
+                    class="w-full bg-gray-900 text-white px-6 py-4 rounded-2xl font-bold shadow-lg shadow-black/20 hover:bg-gray-900 transition-all flex justify-center items-center gap-2 uppercase tracking-wider text-sm mt-4">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                     </svg>

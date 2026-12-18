@@ -72,7 +72,7 @@
     </div>
 
     {{-- Search & Filter Toolbar --}}
-    <div class="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm space-y-4">
+    <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-4 shadow-sm space-y-4">
         <div class="flex flex-col md:flex-row gap-3">
             <div class="relative flex-1">
                 <svg class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -95,7 +95,7 @@
         <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-gray-100">
             <button type="button" @click="activeCategory = 'all'"
                 class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all border"
-                :class="activeCategory === 'all' ? 'bg-black text-white border-black' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'">
+                :class="activeCategory === 'all' ? 'bg-gray-900 text-white border-black' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'">
                 All ({{ $integrations->count() }})
             </button>
 
@@ -105,7 +105,7 @@
                 @endphp
                 <button type="button" @click="activeCategory = '{{ $catKey }}'"
                     class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all border"
-                    :class="activeCategory === '{{ $catKey }}' ? 'bg-black text-white border-black' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'">
+                    :class="activeCategory === '{{ $catKey }}' ? 'bg-gray-900 text-white border-black' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'">
                     {{ $catMeta['label'] }} ({{ $catCount }})
                 </button>
             @endforeach
@@ -139,10 +139,10 @@
                         @if($isActive)
                         <a href="{{ route('admin.online-store.integrations.show', $slug) }}"
                             x-show="matches('{{ $slug }}')"
-                            class="group relative bg-white border border-gray-200 rounded-2xl p-5 hover:border-gray-900 hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+                            class="group relative bg-white border border-gray-100 rounded-2xl shadow-sm p-5 hover:border-gray-900 hover:shadow-md transition-all duration-200 flex flex-col justify-between">
                         @else
                         <div x-show="matches('{{ $slug }}')"
-                            class="group relative bg-white border border-gray-200 rounded-2xl p-5 opacity-65 cursor-not-allowed flex flex-col justify-between">
+                            class="group relative bg-white border border-gray-100 rounded-2xl shadow-sm p-5 opacity-65 cursor-not-allowed flex flex-col justify-between">
                         @endif
 
                             {{-- Status Badge --}}
@@ -151,7 +151,7 @@
                                 <span class="text-[10px] font-black uppercase tracking-widest bg-gray-100 text-gray-500 px-2.5 py-1 rounded-full">Coming Soon</span>
                             </div>
                             @elseif($isActive && $isEnabled)
-                                @if($mode === 'test' && in_array($slug, ['razorpay', 'qikink']))
+                                @if(in_array($mode, ['test', 'sandbox']) && in_array($slug, ['razorpay', 'stripe', 'paypal', 'qikink']))
                                 <div class="absolute top-4 right-4 flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 rounded-full border border-amber-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                     <span class="text-[10px] font-black uppercase tracking-wider text-amber-700">Test Mode</span>
@@ -166,7 +166,15 @@
 
                             <div class="flex items-start gap-4 mb-5 pr-20">
                                 {{-- Icon --}}
-                                @if($slug === 'razorpay')
+                                @if($slug === 'stripe')
+                                <div class="w-12 h-12 rounded-xl bg-[#635BFF] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                                    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.591-7.305z"/></svg>
+                                </div>
+                                @elseif($slug === 'paypal')
+                                <div class="w-12 h-12 rounded-xl bg-[#003087] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                                    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C5.026.382 5.474 0 5.998 0h7.46c2.57 0 4.578.543 5.69 1.81 1.01 1.15 1.304 2.42 1.012 4.287-.023.143-.047.288-.077.437-.983 5.05-4.349 6.797-8.647 6.797h-2.19c-.524 0-.968.382-1.05.9l-1.12 7.106z"/></svg>
+                                </div>
+                                @elseif($slug === 'razorpay')
                                 <div class="w-12 h-12 rounded-xl bg-[#072654] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform p-2">
                                     <img src="https://accounts.razorpay.com/assets/common/logo-icon.svg" alt="Razorpay" class="w-7 h-7 object-contain" />
                                 </div>
@@ -199,6 +207,10 @@
                                 @elseif($slug === 'snapchat-pixel')
                                 <div class="w-12 h-12 rounded-xl bg-[#FFFC00] flex items-center justify-center shrink-0">
                                     <img src="https://developers.snap.com/img/logo-full.svg" alt="Snapchat" class="w-6 h-6 object-contain" />
+                                </div>
+                                @elseif($slug === 'gemini')
+                                <div class="w-12 h-12 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center shrink-0 p-2">
+                                    <img src="{{ asset('images/integrations/Google_Gemini_icon_2025.webp') }}" alt="Google Gemini AI" class="w-8 h-8 object-contain" />
                                 </div>
                                 @elseif($slug === 'bing-webmaster')
                                 <div class="w-12 h-12 rounded-xl bg-teal-50 flex items-center justify-center shrink-0">
@@ -296,11 +308,11 @@
     </div>
 
     {{-- Empty State --}}
-    <div x-show="totalVisible === 0" x-cloak class="bg-white border border-gray-200 rounded-2xl p-12 text-center space-y-3">
+    <div x-show="totalVisible === 0" x-cloak class="bg-white border border-gray-100 rounded-2xl shadow-sm p-12 text-center space-y-3">
         <p class="text-sm font-bold text-gray-900">No integrations match your search or filters.</p>
         <p class="text-xs text-gray-500">Try clearing your search or switching back to all categories.</p>
         <button type="button" @click="resetFilters()"
-            class="inline-flex items-center px-4 py-2 bg-black text-white text-xs font-bold rounded-xl hover:bg-gray-800">
+            class="inline-flex items-center px-4 py-2 bg-gray-900 text-white text-xs font-bold rounded-xl hover:bg-black">
             Reset Filters
         </button>
     </div>

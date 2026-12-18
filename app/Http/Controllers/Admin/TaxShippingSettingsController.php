@@ -23,6 +23,7 @@ class TaxShippingSettingsController extends Controller
             'shipping_rules' => json_decode($rows->get('shipping_rules')?->value ?? '{"prepaid":{"type":"free","threshold":0,"fee":0,"notes":""},"cod":{"type":"flat","threshold":0,"fee":0,"notes":""}}', true),
             'show_tax_in_cart_checkout' => $rows->get('show_tax_in_cart_checkout')?->value ?? '1',
             'shipping_tax_rate' => $rows->get('shipping_tax_rate')?->value ?? '18',
+            'max_order_amount' => $rows->get('max_order_amount')?->value ?? '',
         ];
 
         return view('admin.tax-shipping.index', compact('settings'));
@@ -30,7 +31,11 @@ class TaxShippingSettingsController extends Controller
 
     public function update(Request $request)
     {
-        $keys = ['is_tax_enabled', 'tax_label', 'store_tax_number', 'tax_inclusion', 'taxes', 'shipping_rules', 'show_tax_in_cart_checkout', 'shipping_tax_rate'];
+        $request->validate([
+            'max_order_amount' => 'nullable|numeric|min:0',
+        ]);
+
+        $keys = ['is_tax_enabled', 'tax_label', 'store_tax_number', 'tax_inclusion', 'taxes', 'shipping_rules', 'show_tax_in_cart_checkout', 'shipping_tax_rate', 'max_order_amount'];
         foreach ($keys as $key) {
             if ($request->has($key)) {
                 $val = $request->input($key);

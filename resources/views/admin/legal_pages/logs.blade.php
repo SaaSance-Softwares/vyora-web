@@ -17,7 +17,7 @@
             <h3 class="text-lg font-bold text-gray-900">Edit History</h3>
             <p class="text-sm text-gray-500 mt-1">Showing all modifications for <strong>{{ $legalPage->title }}</strong></p>
         </div>
-        <a href="{{ route('admin.legal-pages.edit', $legalPage) }}" class="px-4 py-2 bg-black text-white text-sm font-bold rounded-lg hover:bg-gray-800 transition-colors shadow-sm">
+        <a href="{{ route('admin.legal-pages.edit', $legalPage) }}" class="px-4 py-2 bg-gray-900 text-white text-sm font-bold rounded-lg hover:bg-black transition-colors shadow-sm">
             Edit Page
         </a>
     </div>

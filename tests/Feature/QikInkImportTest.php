@@ -33,6 +33,7 @@ class QikInkImportTest extends TestCase
         // 3. Post to Endpoint
         $response = $this->actingAs($user)->post(route('admin.upload.store'), [
             'file' => $file,
+            'type' => 'qikink',
         ]);
 
         $response->assertSessionHasNoErrors();
@@ -49,8 +50,8 @@ class QikInkImportTest extends TestCase
             'stock' => 100,
         ]);
 
-        $this->assertDatabaseHas('attributes', ['name' => 'Color']);
-        $this->assertDatabaseHas('attributes', ['name' => 'Size']);
+        $this->assertDatabaseHas('colors', ['name' => 'Black']);
+        $this->assertDatabaseHas('sizes', ['code' => 'L']);
 
         // Cleanup if needed (optional since we verified functionality)
         // User::where('id', $user->id)->delete();

@@ -109,14 +109,14 @@ class OrderController extends Controller
 
             return response()->streamDownload(function () use ($exportOrders) {
                 $out = fopen('php://output', 'w');
-                fputcsv($out, [
+                \App\Support\CsvHelper::putCsv($out, [
                     'Order Number', 'Date', 'Channel', 'Customer Name', 'Email', 'Phone',
                     'City', 'State', 'Items Count', 'Total Amount', 'Discount', 'Shipping',
                     'Tax', 'Amount Paid', 'Balance Due', 'Payment Method', 'Payment Status',
                     'Order Status', 'Courier', 'Tracking Number', 'Coupon Code',
                 ]);
                 foreach ($exportOrders as $o) {
-                    fputcsv($out, [
+                    \App\Support\CsvHelper::putCsv($out, [
                         $o->order_number,
                         $o->created_at?->format('Y-m-d H:i:s'),
                         $o->pos_location_id ? 'POS' : strtoupper($o->source ?? 'ONLINE'),

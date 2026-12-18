@@ -292,7 +292,7 @@
                     </div>
 
                     <div class="pt-4">
-                        <button @click="submitRequest" type="button" :disabled="isSubmitting || selectedItems.length === 0" class="bg-black text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors w-full disabled:opacity-50">
+                        <button @click="submitRequest" type="button" :disabled="isSubmitting || selectedItems.length === 0" class="bg-gray-900 text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-black transition-colors w-full disabled:opacity-50">
                             <span x-show="!isSubmitting">Create Request</span>
                             <span x-show="isSubmitting">Processing...</span>
                         </button>

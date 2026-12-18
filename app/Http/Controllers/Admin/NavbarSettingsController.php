@@ -91,7 +91,7 @@ class NavbarSettingsController extends Controller
             'mobile_nav_position' => 'nullable|string|in:bottom,top,both',
             'mobile_top_logo_mode' => 'nullable|string|in:same,short',
             'mobile_top_short_logo' => 'nullable|string|max:1000',
-            'mobile_top_short_logo_file' => 'nullable|file|image|max:2048',
+            'mobile_top_short_logo_file' => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048', new \App\Rules\SafeMediaFile()],
             'mobile_top_buttons_order' => 'nullable|string|max:500',
             'mobile_menu_design' => 'nullable|string|in:design1,design2',
         ]);

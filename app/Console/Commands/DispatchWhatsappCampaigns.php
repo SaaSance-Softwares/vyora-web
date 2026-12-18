@@ -109,7 +109,8 @@ class DispatchWhatsappCampaigns extends Command
                     // Re-check DPDP consent right before sending if linked to a User
                     if ($recipient->user_id && $recipient->user) {
                         $prefs = is_array($recipient->user->marketing_preferences) ? $recipient->user->marketing_preferences : [];
-                        $hasWaConsent = ! empty($prefs['whatsapp']) || (! isset($prefs['whatsapp']) && $recipient->user->has_consented_to_marketing);
+                        $hasWaConsent = $recipient->user->has_consented_to_marketing !== false
+                            && (! empty($prefs['whatsapp']) || (! isset($prefs['whatsapp']) && $recipient->user->has_consented_to_marketing));
                         if (! $hasWaConsent) {
                             $recipient->update([
                                 'status' => 'failed',

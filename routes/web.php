@@ -315,6 +315,11 @@ Route::post('/consent', [\App\Http\Controllers\Auth\ConsentController::class, 's
 
 Route::get('/s/{short_code}', [App\Http\Controllers\Frontend\ShortlinkController::class, 'resolve'])->name('frontend.shortlink.resolve');
 
+Route::get('/review/{token}', [App\Http\Controllers\Frontend\ReviewInviteController::class, 'show'])->name('frontend.review-invite.show');
+Route::post('/review/{token}', [App\Http\Controllers\Frontend\ReviewInviteController::class, 'store'])
+    ->middleware('throttle:15,1')
+    ->name('frontend.review-invite.submit');
+
 Route::get('/login', function () {
     return Inertia::render('Auth/Login');
 })->name('login');
@@ -346,12 +351,17 @@ Route::prefix($adminPath)->name('admin.')->middleware(\App\Http\Middleware\Admin
     Route::get('/forgot-password', [\App\Http\Controllers\Admin\ForgotPasswordController::class, 'showLinkRequestForm'])->name('password.request');
     Route::post('/forgot-password', [\App\Http\Controllers\Admin\ForgotPasswordController::class, 'sendResetLinkEmail'])->name('password.email')->middleware('throttle.otp.backoff');
     Route::get('/reset-password/{token}', [\App\Http\Controllers\Admin\ForgotPasswordController::class, 'showResetForm'])->name('password.reset');
-    Route::post('/reset-password', [\App\Http\Controllers\Admin\ForgotPasswordController::class, 'reset'])->name('password.update');
+    Route::post('/reset-password', [\App\Http\Controllers\Admin\ForgotPasswordController::class, 'reset'])->name('password.update')->middleware('throttle.auth.backoff');
 
     Route::middleware(['auth', 'verified', 'admin_access'])->group(function () {
 
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard'); // Explicit admin dashboard
         Route::get('/dashboard/charts', [DashboardController::class, 'chartsData'])->name('dashboard.charts');
+
+        // Admin Top-Nav Notifications
+        Route::get('/notifications', [\App\Http\Controllers\Admin\AdminNotificationController::class, 'index'])->name('notifications.index');
+        Route::post('/notifications/read-all', [\App\Http\Controllers\Admin\AdminNotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
+        Route::post('/notifications/{notification}/read', [\App\Http\Controllers\Admin\AdminNotificationController::class, 'markAsRead'])->name('notifications.read');
 
         // Analysis (Beta) Module
         Route::get('/analysis', [AnalysisController::class, 'index'])->name('analysis.index');
@@ -484,6 +494,7 @@ Route::prefix($adminPath)->name('admin.')->middleware(\App\Http\Middleware\Admin
 
             Route::get('/{slug}', [\App\Http\Controllers\Admin\PosMarketController::class, 'show'])->name('show');
             Route::get('/{slug}/search-products', [\App\Http\Controllers\Admin\PosMarketController::class, 'searchProducts'])->name('searchProducts');
+            Route::post('/{slug}/products/scan-add', [\App\Http\Controllers\Admin\PosMarketController::class, 'scanAdd'])->name('scanAdd');
             Route::post('/{slug}/products', [\App\Http\Controllers\Admin\PosMarketController::class, 'addProduct'])->name('addProduct');
             Route::post('/{slug}/products/bulk-update', [\App\Http\Controllers\Admin\PosMarketController::class, 'bulkUpdateProducts'])->name('bulkUpdateProducts');
             Route::put('/{slug}/products/{skuId}', [\App\Http\Controllers\Admin\PosMarketController::class, 'updateProduct'])->name('updateProduct');
@@ -558,15 +569,18 @@ Route::prefix($adminPath)->name('admin.')->middleware(\App\Http\Middleware\Admin
             Route::put('/integrations/{slug}', [IntegrationSettingsController::class, 'update'])->name('integrations.update');
             Route::post('/integrations/whatsapp/set-pin', [IntegrationSettingsController::class, 'setWhatsappPin'])->name('integrations.whatsapp.set-pin');
             Route::post('/integrations/razorpay/test', [IntegrationSettingsController::class, 'testRazorpay'])->name('integrations.razorpay.test');
+            Route::post('/integrations/stripe/test', [IntegrationSettingsController::class, 'testStripe'])->name('integrations.stripe.test');
+            Route::post('/integrations/paypal/test', [IntegrationSettingsController::class, 'testPayPal'])->name('integrations.paypal.test');
             Route::post('/integrations/qikink/test', [IntegrationSettingsController::class, 'testQikink'])->name('integrations.qikink.test');
             Route::post('/integrations/qikink/test-order', [IntegrationSettingsController::class, 'sendQikinkTestOrder'])->name('integrations.qikink.test-order');
             Route::post('/integrations/algolia/test', [IntegrationSettingsController::class, 'testAlgolia'])->name('integrations.algolia.test');
             
-            // Temporary Migration Route
-            Route::get('/run-qikink-migration', function() {
+            // Manual Migration Route (POST + Admin Auth + CSRF protected)
+            Route::post('/run-qikink-migration', function () {
                 \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-                return "Migration Complete! The new Qikink statuses have been inserted into the database.";
-            });
+
+                return 'Migration Complete! The new Qikink statuses have been inserted into the database.';
+            })->name('run-qikink-migration');
 
 
             Route::post('/integrations/algolia/sync', [IntegrationSettingsController::class, 'syncAlgolia'])->name('integrations.algolia.sync');
@@ -768,7 +782,18 @@ Route::fallback(function (\Illuminate\Http\Request $request) {
         })->first();
 
     if ($redirect && $redirect->new_url) {
-        return redirect($redirect->new_url, 301);
+        $target = trim((string) $redirect->new_url);
+        $isSafeRelative = str_starts_with($target, '/') && ! str_starts_with($target, '//');
+        $targetScheme = strtolower((string) parse_url($target, PHP_URL_SCHEME));
+        $targetHost = strtolower((string) parse_url($target, PHP_URL_HOST));
+        $allowedHosts = array_filter([
+            strtolower((string) $request->getHost()),
+            strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
+        ]);
+
+        if ($isSafeRelative || (in_array($targetScheme, ['http', 'https'], true) && in_array($targetHost, $allowedHosts, true))) {
+            return redirect($target, 301);
+        }
     }
 
     // Default 404 behavior for Inertia

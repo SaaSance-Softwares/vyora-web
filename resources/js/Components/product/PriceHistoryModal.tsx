@@ -4,6 +4,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsToolti
 import { X, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import clsx from 'clsx';
 import { usePage } from '@inertiajs/react';
+import { formatPrice, getCurrencySymbol } from '@/lib/utils';
 
 interface PriceHistoryModalProps {
     isOpen: boolean;
@@ -77,9 +78,9 @@ export default function PriceHistoryModal({ isOpen, onClose, skuId, skuName }: P
                         tickFormatter={(val) => new Date(val).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })} 
                         tick={{fontSize: 12, fill: textColor}} 
                     />
-                    <YAxis tick={{fontSize: 12, fill: textColor}} domain={['auto', 'auto']} tickFormatter={(value) => `₹${value}`} />
+                    <YAxis tick={{fontSize: 12, fill: textColor}} domain={['auto', 'auto']} tickFormatter={(value) => `${getCurrencySymbol()}${value}`} />
                     <RechartsTooltip 
-                        formatter={(value: number, name: string) => [`₹${value} (${name})`, undefined]}
+                        formatter={(value: number, name: string) => [`${formatPrice(value)} (${name})`, undefined]}
                         labelFormatter={(label, payload) => payload?.[0]?.payload?.fullDate || label}
                         contentStyle={{ backgroundColor: bgColor, color: textColor, borderColor: textColor, opacity: 0.9 }}
                     />
@@ -120,11 +121,11 @@ export default function PriceHistoryModal({ isOpen, onClose, skuId, skuName }: P
                                     {new Date(record.created_at).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                 </td>
                                 <td className="p-3 text-sm opacity-90 text-right">
-                                    {record.mrp ? `₹${parseFloat(record.mrp).toLocaleString('en-IN')}` : '-'}
+                                    {record.mrp ? formatPrice(record.mrp) : '-'}
                                     {getTrend(record.mrp, prevRecord?.mrp || null)}
                                 </td>
                                 <td className="p-3 text-sm font-bold text-right">
-                                    ₹{parseFloat(record.price).toLocaleString('en-IN')}
+                                    {formatPrice(record.price)}
                                     {getTrend(record.price, prevRecord?.price || null)}
                                 </td>
                             </tr>

@@ -54,14 +54,13 @@ return Application::configure(basePath: dirname(__DIR__))
             'api/register',
             'api/register/*',
             'api/tracking/*',
-            '*/api/orders',
-            '*/api/orders/*'
         ]);
 
         $middleware->web(append: [
             CheckInstalled::class,
             HandleInertiaRequests::class,
             \App\Http\Middleware\EnsureConsentIsGiven::class,
+            \App\Http\Middleware\SecurityHeaders::class,
         ]);
 
         $middleware->api(prepend: [
@@ -84,6 +83,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'throttle.auth.backoff' => \App\Http\Middleware\ThrottleAuthWithBackoff::class,
             'throttle.otp.backoff' => \App\Http\Middleware\ThrottleOtpWithBackoff::class,
             'mobile.verify' => \App\Http\Middleware\VerifyMobileAppClient::class,
+            'mobile.admin' => \App\Http\Middleware\EnsureMobileAdmin::class,
         ]);
 
         $middleware->redirectGuestsTo(function (Request $request) {
@@ -108,5 +108,69 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $parseIniBytes = static function (string $val): int {
+            $val = trim($val);
+            $last = strtolower($val !== '' ? $val[strlen($val) - 1] : '');
+            $num = (int) $val;
+            return match ($last) {
+                'g' => $num * 1073741824,
+                'm' => $num * 1048576,
+                'k' => $num * 1024,
+                default => $num,
+            };
+        };
+
+        $serverLimitMb = static function () use ($parseIniBytes): string {
+            $post = $parseIniBytes((string) ini_get('post_max_size'));
+            $upload = $parseIniBytes((string) ini_get('upload_max_filesize'));
+            $bytes = min(array_filter([$post, $upload]) ?: [8388608]);
+            $mb = round($bytes / 1048576, 1);
+
+            return rtrim(rtrim((string) $mb, '0'), '.');
+        };
+
+        $exceptions->render(function (\Illuminate\Http\Exceptions\PostTooLargeException $e, Request $request) use ($serverLimitMb) {
+            $msg = 'Media should be less than '.$serverLimitMb().' MB.';
+            if ($request->expectsJson() || $request->is('api/*') || $request->ajax()) {
+                return response()->json(['message' => $msg, 'error' => $msg, 'errors' => ['file' => [$msg]]], 413);
+            }
+
+            return back()->withErrors(['file' => $msg])->with('error', $msg);
+        });
+
+        $exceptions->render(function (\Illuminate\Validation\ValidationException $e, Request $request) use ($serverLimitMb) {
+            $rawErrors = $e->errors();
+            $changed = false;
+            $rewritten = [];
+
+            foreach ($rawErrors as $field => $messages) {
+                $rewritten[$field] = array_map(static function (string $msg) use (&$changed, $serverLimitMb): string {
+                    if (preg_match('/must not be greater than (\d+)\s*kilobytes/i', $msg, $m)) {
+                        $changed = true;
+                        $mb = round(((int) $m[1]) / 1024, 1);
+                        $mbFormatted = rtrim(rtrim((string) $mb, '0'), '.');
+
+                        return "Media should be less than {$mbFormatted} MB.";
+                    }
+                    if (stripos($msg, 'failed to upload') !== false) {
+                        $changed = true;
+
+                        return 'Media should be less than '.$serverLimitMb().' MB.';
+                    }
+
+                    return $msg;
+                }, $messages);
+            }
+
+            if (! $changed) {
+                return null;
+            }
+
+            $first = collect($rewritten)->flatten()->first() ?? 'Validation failed.';
+            if ($request->expectsJson() || $request->is('api/*') || $request->ajax()) {
+                return response()->json(['message' => $first, 'error' => $first, 'errors' => $rewritten], 422);
+            }
+
+            return back()->withErrors($rewritten)->withInput($request->except(['password', 'password_confirmation', 'current_password']));
+        });
     })->create();

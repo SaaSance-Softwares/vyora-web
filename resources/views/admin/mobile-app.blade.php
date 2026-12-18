@@ -3,7 +3,7 @@
 @section('header', 'Mobile App Connection')
 
 @section('content')
-<div class="max-w-4xl mx-auto py-8">
+<div class="w-full py-8">
     <div class="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden flex flex-col md:flex-row">
         <!-- Info Section -->
         <div class="p-10 md:w-1/2 flex flex-col justify-center bg-gradient-to-br from-indigo-50 to-white">

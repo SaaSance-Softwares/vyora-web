@@ -101,7 +101,7 @@
                         {{-- Buy Now --}}
                         <div class="flex flex-col gap-3 bg-gray-50 rounded-xl px-5 py-4">
                             <div class="flex items-center gap-4">
-                                <div class="w-9 h-9 flex items-center justify-center bg-black text-white rounded-lg shrink-0">
+                                <div class="w-9 h-9 flex items-center justify-center bg-gray-900 text-white rounded-lg shrink-0">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
                                 </div>
                                 <div class="flex-1">
@@ -207,7 +207,7 @@
                         <div id="preview-card" class="w-full max-w-[280px] bg-white rounded-2xl p-3 border shadow-[0_4px_20px_rgb(0,0,0,0.04)] transition-all duration-300">
                             <!-- Image -->
                             <div id="preview-aspect" class="block relative aspect-[4/5] bg-gray-100 overflow-hidden rounded-xl flex items-center justify-center">
-                                <span class="bg-black text-white text-[10px] absolute top-3 left-3 px-2 py-1 rounded-full uppercase font-bold tracking-wider">New</span>
+                                <span class="bg-gray-900 text-white text-[10px] absolute top-3 left-3 px-2 py-1 rounded-full uppercase font-bold tracking-wider">New</span>
                                 <svg class="w-10 h-10 text-gray-300" fill="currentColor" viewBox="0 0 24 24"><path d="M4 4h16v16H4V4zm2 2v12h12V6H6zm3 3h6v2H9V9zm0 4h6v2H9v-2z"></path></svg>
                             </div>
 
@@ -240,7 +240,7 @@
                                 <div id="preview-actions" class="flex items-center gap-2 mt-3 pt-2">
 
                                     {{-- Buy Now --}}
-                                    <button id="preview-buynow-btn" class="flex-1 bg-black text-white text-xs font-bold uppercase py-2.5 rounded-lg flex items-center justify-center gap-1.5">
+                                    <button id="preview-buynow-btn" class="flex-1 bg-gray-900 text-white text-xs font-bold uppercase py-2.5 rounded-lg flex items-center justify-center gap-1.5">
                                         <svg id="preview-buynow-icon" class="w-4 h-4 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
                                         <span id="preview-buynow-text">Buy Now</span>
                                     </button>
@@ -268,7 +268,7 @@
 
         <!-- Save Section -->
         <div class="bg-gray-50 border-t border-gray-200 p-5 flex justify-end rounded-b-lg mt-6">
-            <button type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg font-bold text-sm hover:bg-gray-800 transition-colors">
+            <button type="submit" class="bg-gray-900 text-white px-8 py-2.5 rounded-lg font-bold text-sm hover:bg-black transition-colors">
                 Save Global Design
             </button>
         </div>

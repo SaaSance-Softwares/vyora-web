@@ -23,7 +23,7 @@
     
     <script>
         // Fallback JavaScript redirect
-        window.location.replace("{!! addslashes($redirectUrl) !!}");
+        window.location.replace(@json($redirectUrl));
     </script>
 </head>
 <body>

@@ -30,7 +30,7 @@
 
     <div class="overflow-x-auto">
         <table class="w-full text-left text-sm text-gray-500">
-            <thead class="bg-white text-xs font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
+            <thead class="bg-white text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
                 <tr>
                     <th class="px-6 py-4">Template Name</th>
                     <th class="px-6 py-4">Category</th>

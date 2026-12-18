@@ -22,6 +22,118 @@
     </div>
 
     @if(request('tab') === 'add')
+    {{-- ── BARCODE SCAN & QUICK ADD ───────────────────── --}}
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-gray-900">Quick Scan &amp; Move Stock (1D / 2D Barcode)</h3>
+                <p class="text-xs text-gray-500 mt-0.5">Scan a product's 1D barcode or 2D QR tag using a barcode gun or camera to add it directly to {{ $market->name }} (repeated scans increment stock by +1).</p>
+            </div>
+            <button
+                type="button"
+                @click="openCameraScanner()"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-900 hover:bg-gray-900 text-white rounded-xl text-xs font-bold transition-colors shadow-sm shrink-0"
+            >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>Camera Scan (1D / 2D)</span>
+            </button>
+        </div>
+
+        <form @submit.prevent="submitBarcodeScan()" class="flex flex-col sm:flex-row gap-2.5">
+            <div class="relative flex-1">
+                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                    <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h2v16H3V4zm4 0h1v16H7V4zm3 0h2v16h-2V4zm4 0h1v16h-1V4zm3 0h2v16h-2V4zm3 0h1v16h-1V4z" />
+                    </svg>
+                </div>
+                <input
+                    type="text"
+                    x-ref="barcodeInputEl"
+                    x-model="barcodeInput"
+                    placeholder="Focus here & scan 1D/2D barcode or type SKU code..."
+                    class="w-full border border-gray-200 rounded-xl pl-10 pr-4 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-gray-900 bg-gray-50/70 focus:bg-white"
+                    autofocus
+                >
+            </div>
+            <button
+                type="submit"
+                :disabled="isScanningSubmitting || !barcodeInput.trim()"
+                class="px-5 py-2.5 bg-gray-900 hover:bg-gray-900 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
+            >
+                <span x-text="isScanningSubmitting ? 'Adding...' : 'Scan & Add'"></span>
+            </button>
+        </form>
+
+        <template x-if="scanStatus">
+            <div
+                class="rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between gap-2 border"
+                :class="scanStatus.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-800 border-rose-200'"
+            >
+                <span x-text="scanStatus.message"></span>
+                <button type="button" @click="scanStatus = null" class="opacity-60 hover:opacity-100 font-bold">✕</button>
+            </div>
+        </template>
+
+        <template x-if="scannedItems.length > 0">
+            <div class="pt-2 border-t border-gray-100 space-y-2">
+                <div class="flex items-center justify-between">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                        Scanned This Session (<span x-text="scannedItems.length"></span>)
+                    </p>
+                    <a href="{{ route('admin.pos-markets.show', ['slug' => $market->slug, 'tab' => 'manage']) }}" class="text-xs font-bold text-gray-900 underline">
+                        View in Manage Products &rarr;
+                    </a>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    <template x-for="item in scannedItems" :key="item.sku_id">
+                        <div class="flex items-center gap-3 p-2.5 rounded-xl border border-gray-100 bg-gray-50/70">
+                            <img :src="item.image || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(item.product_name)" class="w-11 h-11 rounded-lg object-cover border border-gray-200 shrink-0">
+                            <div class="flex-1 min-w-0">
+                                <p class="text-xs font-bold text-gray-900 truncate" x-text="item.product_name"></p>
+                                <p class="text-[11px] text-gray-500 truncate">
+                                    <span x-text="item.color_name"></span> · <span x-text="item.size_name"></span>
+                                </p>
+                                <div class="flex items-center justify-between mt-0.5">
+                                    <span class="text-xs font-black text-gray-900" x-text="'₹' + item.override_price"></span>
+                                    <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold" x-text="'Stock: ' + item.stock"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    {{-- Camera Scanner Modal --}}
+    <div x-show="showCameraModal" x-cloak class="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="closeCameraScanner()">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-gray-100">
+            <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                    <h4 class="text-sm font-bold text-gray-900">Scan 1D / 2D Product Barcode</h4>
+                    <p class="text-[11px] text-gray-500">Point camera at barcode or QR code</p>
+                </div>
+                <button type="button" @click="closeCameraScanner()" class="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center font-bold">✕</button>
+            </div>
+            <div class="p-4 space-y-3 bg-gray-50">
+                <div id="pos-market-barcode-reader" class="w-full rounded-xl overflow-hidden bg-black min-h-[260px]"></div>
+                <template x-if="cameraError">
+                    <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold" x-text="cameraError"></div>
+                </template>
+                <div class="flex items-center justify-between pt-1">
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
+                        <input type="checkbox" x-model="continuousScan" class="rounded border-gray-300 text-gray-900 focus:ring-gray-900">
+                        <span>Continuous Scan (keep camera open)</span>
+                    </label>
+                    <button type="button" @click="closeCameraScanner()" class="px-3.5 py-1.5 bg-gray-900 text-white rounded-lg text-xs font-bold">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- ── ADD PRODUCT (MASTER LIST) ───────────────────── --}}
     <div class="bg-white rounded-lg shadow">
         <div class="p-6 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -87,7 +199,7 @@
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                         Edit Price &amp; Stock
                     </button>
-                    <button @click="bulkPrintTags" type="button" class="text-sm font-medium bg-black text-white hover:bg-gray-800 px-3 py-1.5 rounded-md transition-colors shadow-sm flex items-center gap-1.5">
+                    <button @click="bulkPrintTags" type="button" class="text-sm font-medium bg-gray-900 text-white hover:bg-black px-3 py-1.5 rounded-md transition-colors shadow-sm flex items-center gap-1.5">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
                         Print Tags
                     </button>
@@ -280,7 +392,7 @@
                         <button type="button" @click="closeBulkEditModal()" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-gray-50 transition-colors">
                             Cancel
                         </button>
-                        <button type="submit" :disabled="isUpdatingBulk || (bulkEditPrice === '' && bulkEditStock === '')" class="bg-black text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors disabled:opacity-50">
+                        <button type="submit" :disabled="isUpdatingBulk || (bulkEditPrice === '' && bulkEditStock === '')" class="bg-gray-900 text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-black transition-colors disabled:opacity-50">
                             <span x-text="isUpdatingBulk ? 'Updating...' : 'Apply Changes'">Apply Changes</span>
                         </button>
                     </div>
@@ -427,7 +539,7 @@
                             <button type="button" @click="closeModal()" class="bg-white border border-gray-300 text-gray-700 px-6 py-2 rounded-md font-bold hover:bg-gray-50 transition-colors shadow-sm">
                                 Cancel
                             </button>
-                            <button type="submit" class="bg-black text-white px-8 py-2 rounded-md font-bold hover:bg-gray-800 transition-colors shadow-sm disabled:opacity-50" :disabled="selectedCount === 0">
+                            <button type="submit" class="bg-gray-900 text-white px-8 py-2 rounded-md font-bold hover:bg-black transition-colors shadow-sm disabled:opacity-50" :disabled="selectedCount === 0">
                                 Add Selected to Store
                             </button>
                         </div>
@@ -1034,6 +1146,17 @@
             searchQuery: '',
             isLoading: false,
             searchTimeout: null,
+
+            barcodeInput: '',
+            isScanningSubmitting: false,
+            scanStatus: null,
+            scannedItems: [],
+            showCameraModal: false,
+            continuousScan: true,
+            cameraError: '',
+            html5QrCodeInstance: null,
+            lastScannedCode: '',
+            lastScannedAt: 0,
             
             showModal: false,
             activeProduct: null,
@@ -1132,6 +1255,160 @@
                 if (this.selectedCount === 0) {
                     e.preventDefault();
                     alert('Please select at least one variant to add.');
+                }
+            },
+
+            playScanBeep() {
+                try {
+                    if (navigator.vibrate) navigator.vibrate(100);
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.frequency.value = 1200;
+                    gain.gain.value = 0.08;
+                    osc.start();
+                    setTimeout(() => { osc.stop(); ctx.close(); }, 90);
+                } catch {}
+            },
+
+            async submitBarcodeScan(explicitCode = null) {
+                const code = (explicitCode !== null ? explicitCode : this.barcodeInput).trim();
+                if (!code || this.isScanningSubmitting) return;
+
+                this.isScanningSubmitting = true;
+                try {
+                    const res = await fetch(`{{ route('admin.pos-markets.scanAdd', $market->slug) }}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        },
+                        body: JSON.stringify({ barcode: code })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        this.playScanBeep();
+                        const item = data.item;
+                        const existingIdx = this.scannedItems.findIndex(i => i.sku_id === item.sku_id);
+                        if (existingIdx !== -1) {
+                            this.scannedItems.splice(existingIdx, 1);
+                        }
+                        this.scannedItems.unshift(item);
+                        this.scanStatus = {
+                            type: 'success',
+                            message: `${data.is_new ? 'Added' : 'Incremented'} ${item.product_name} (${item.color_name} / ${item.size_name}) · Store Stock: ${item.stock}`
+                        };
+                        this.fetchProducts();
+                    } else {
+                        this.scanStatus = {
+                            type: 'error',
+                            message: data.message || `No product found for barcode: ${code}`
+                        };
+                    }
+                } catch (err) {
+                    this.scanStatus = {
+                        type: 'error',
+                        message: 'Network error while scanning barcode.'
+                    };
+                } finally {
+                    this.isScanningSubmitting = false;
+                    if (explicitCode === null) {
+                        this.barcodeInput = '';
+                        this.$nextTick(() => this.$refs.barcodeInputEl?.focus());
+                    }
+                }
+            },
+
+            async loadHtml5Qrcode() {
+                if (window.Html5Qrcode) return;
+                await new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+                    script.onload = resolve;
+                    script.onerror = () => reject(new Error('Failed to load barcode scanner library.'));
+                    document.head.appendChild(script);
+                });
+            },
+
+            async openCameraScanner() {
+                this.cameraError = '';
+                this.showCameraModal = true;
+                try {
+                    await this.loadHtml5Qrcode();
+                    await this.$nextTick();
+
+                    const formats = window.Html5QrcodeSupportedFormats ? [
+                        Html5QrcodeSupportedFormats.QR_CODE,
+                        Html5QrcodeSupportedFormats.CODE_128,
+                        Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8,
+                        Html5QrcodeSupportedFormats.UPC_A,
+                        Html5QrcodeSupportedFormats.UPC_E,
+                        Html5QrcodeSupportedFormats.DATA_MATRIX,
+                    ] : undefined;
+
+                    const qr = new Html5Qrcode('pos-market-barcode-reader', formats ? { formatsToSupport: formats } : undefined);
+                    this.html5QrCodeInstance = qr;
+
+                    const cameras = await Html5Qrcode.getCameras();
+                    if (!cameras || cameras.length === 0) {
+                        this.cameraError = 'No cameras found on this device.';
+                        return;
+                    }
+                    let camId = cameras[0].id;
+                    for (const cam of cameras) {
+                        const lbl = (cam.label || '').toLowerCase();
+                        if (lbl.includes('back') || lbl.includes('rear') || lbl.includes('environment')) {
+                            camId = cam.id;
+                            break;
+                        }
+                    }
+
+                    await qr.start(
+                        camId,
+                        {
+                            fps: 15,
+                            disableFlip: false,
+                            qrbox: (vw, vh) => {
+                                const size = Math.floor(Math.min(vw, vh) * 0.75);
+                                return { width: size, height: size };
+                            }
+                        },
+                        (decodedText) => {
+                            const now = Date.now();
+                            if (decodedText === this.lastScannedCode && (now - this.lastScannedAt) < 1800) {
+                                return;
+                            }
+                            this.lastScannedCode = decodedText;
+                            this.lastScannedAt = now;
+                            this.submitBarcodeScan(decodedText);
+                            if (!this.continuousScan) {
+                                this.closeCameraScanner();
+                            }
+                        },
+                        () => {}
+                    );
+                } catch (err) {
+                    this.cameraError = 'Camera error: ' + (err?.message || err);
+                }
+            },
+
+            closeCameraScanner() {
+                this.showCameraModal = false;
+                if (this.html5QrCodeInstance) {
+                    const inst = this.html5QrCodeInstance;
+                    this.html5QrCodeInstance = null;
+                    try {
+                        if (inst.isScanning) {
+                            inst.stop().then(() => inst.clear()).catch(() => {});
+                        } else {
+                            inst.clear();
+                        }
+                    } catch {}
                 }
             }
         }));

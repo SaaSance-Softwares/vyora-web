@@ -908,10 +908,16 @@ export default function ProductDetailClient({ product, policies = {}, coupons = 
                                                     selectedColor === color.value ? "ring-2 ring-offset-2 ring-black shadow-lg scale-[1.03]" : "border-2 border-transparent hover:border-gray-300 opacity-85 hover:opacity-100"
                                                 )}
                                             >
-                                                {matchingImg.url.match(/\.(mp4|webm|mov|qt)$/i) ? (
-                                                    <video src={matchingImg.url} className="w-full h-full object-cover absolute inset-0" autoPlay loop muted playsInline />
+                                                {matchingImg?.url ? (
+                                                    matchingImg.url.match(/\.(mp4|webm|mov|qt)$/i) ? (
+                                                        <video src={matchingImg.url} className="w-full h-full object-cover absolute inset-0" autoPlay loop muted playsInline />
+                                                    ) : (
+                                                        <img src={matchingImg.url} alt={swatchAlt} className="w-full h-full absolute inset-0 object-cover" />
+                                                    )
                                                 ) : (
-                                                    <img src={matchingImg.url} alt={swatchAlt} className="w-full h-full absolute inset-0 object-cover" />
+                                                    <div className="w-full h-full bg-gray-200 flex items-center justify-center text-[10px] font-bold text-gray-500 uppercase">
+                                                        {color.value}
+                                                    </div>
                                                 )}
                                                 {/* Hover Tooltip Overlay mapped over visually */}
                                                 <span className={cn(

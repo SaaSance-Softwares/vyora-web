@@ -18,7 +18,7 @@
             </button>
             <form action="{{ route('admin.online-store.marketing.search-queries.export') }}" method="POST">
                 @csrf
-                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-sm font-semibold rounded-lg hover:bg-gray-800 focus:ring-4 focus:ring-gray-200 transition-all">
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-sm font-semibold rounded-lg hover:bg-black focus:ring-4 focus:ring-gray-200 transition-all">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
                     Export CSV
                 </button>
@@ -27,7 +27,7 @@
     </div>
 
     {{-- Data Table --}}
-    <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+    <div class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden shadow-sm">
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm text-gray-500">
                 <thead class="bg-gray-50/50 text-xs uppercase font-semibold text-gray-400 border-b border-gray-100">

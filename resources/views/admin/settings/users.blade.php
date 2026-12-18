@@ -3,27 +3,35 @@
 @section('header', 'Admin User Settings')
 
 @section('content')
-<div class="grid grid-cols-1 xl:grid-cols-3 gap-8 pb-12">
+<div class="w-full space-y-6 pb-12">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black tracking-tight text-gray-900">Admin Users & Permissions</h1>
+            <p class="text-sm text-gray-500 mt-0.5">Manage administrative accounts, roles, and module-level access.</p>
+        </div>
+        <span class="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-bold bg-gray-900 text-white shadow-sm w-max">
+            {{ $users->count() }} Total Users
+        </span>
+    </div>
+
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
     {{-- ── USER DIRECTORY ─────────────────────────────────── --}}
-    <div class="xl:col-span-2 bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <div class="px-6 py-5 border-b border-gray-150 bg-gray-50 flex items-center justify-between">
+    <div class="xl:col-span-2 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 bg-gray-50/70 flex items-center justify-between">
             <div>
-                <h3 class="text-lg font-semibold text-gray-900">User Directory</h3>
-                <p class="text-sm text-gray-500">A list of all users who have administrative access to this system.</p>
+                <h3 class="text-base font-bold text-gray-900">User Directory</h3>
+                <p class="text-xs text-gray-500">All users with administrative access to this system.</p>
             </div>
-            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-black text-white">
-                {{ $users->count() }} Total
-            </span>
         </div>
 
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200">
-                <thead class="bg-gray-50">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-gray-50/70 border-b border-gray-100">
                     <tr>
-                        <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">User Details</th>
-                        <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Role</th>
-                        <th scope="col" class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Module Access</th>
-                        <th scope="col" class="px-6 py-3 class=text-right text-xs font-semibold text-gray-500 uppercase tracking-wider relative px-6 py-3"></th>
+                        <th scope="col" class="py-3.5 px-4 text-[11px] font-bold text-gray-500 uppercase tracking-wider">User Details</th>
+                        <th scope="col" class="py-3.5 px-4 text-[11px] font-bold text-gray-500 uppercase tracking-wider">Role</th>
+                        <th scope="col" class="py-3.5 px-4 text-[11px] font-bold text-gray-500 uppercase tracking-wider">Module Access</th>
+                        <th scope="col" class="py-3.5 px-4 text-right text-[11px] font-bold text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="bg-white divide-y divide-gray-200">
@@ -173,7 +181,7 @@
 
                 <div class="pt-4 flex items-center space-x-3">
                     <button type="submit" id="btn-submit"
-                        class="flex-1 bg-black text-white px-4 py-2.5 rounded-md hover:bg-gray-800 text-sm font-medium transition-colors shadow-sm">
+                        class="flex-1 bg-gray-900 text-white px-4 py-2.5 rounded-md hover:bg-black text-sm font-medium transition-colors shadow-sm">
                         Create Account
                     </button>
                     <button type="button" id="btn-cancel" onclick="resetForm()"
@@ -184,6 +192,7 @@
             </div>
         </form>
     </div>
+</div>
 </div>
 @endsection
 

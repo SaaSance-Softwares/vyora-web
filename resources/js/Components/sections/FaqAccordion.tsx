@@ -51,7 +51,7 @@ export function FaqAccordion({ faqs }: Props) {
                             className={`overflow-hidden transition-all duration-300 ease-in-out ${openIndex === index ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}
                         >
                             <div className="p-5 md:p-6 pt-0 text-gray-600 prose prose-sm max-w-none border-t border-gray-100/0">
-                                <div dangerouslySetInnerHTML={{ __html: faq.answer.replace(/\n/g, '<br />') }} />
+                                <div className="whitespace-pre-line">{faq.answer}</div>
                             </div>
                         </div>
                     </div>

@@ -3,13 +3,13 @@ import { useCartStore, CartItem } from '@/store/cart';
 import { useWishlistStore, WishlistItem } from '@/store/wishlist';
 import { useAuthStore } from '@/store/auth';
 import { useUIStore } from '@/store/ui';
-import { formatPrice } from '@/lib/utils';
+import { formatPrice, getStoreCurrency } from '@/lib/utils';
 import { trackInitiateCheckout } from '@/lib/tracking';
 import { getStoredReferralCode } from '@/lib/referral';
 
 import { Link, Head, usePage } from '@inertiajs/react';
 import api from '@/lib/api';
-import CheckoutAddress from '@/components/checkout/CheckoutAddress';
+import CheckoutAddress from '@/Components/checkout/CheckoutAddress';
 import CountryCodePicker from '@/Components/auth/CountryCodePicker';
 import { MilestoneTimeline, MilestoneCoupon } from '@/Components/checkout/MilestoneTimeline';
 import {
@@ -257,6 +257,17 @@ export default function CheckoutPage() {
     const [orderUUID, setOrderUUID] = useState('');
     const [settings, setSettings] = useState<any>(null);
     const [paymentMethod, setPaymentMethod] = useState<'prepaid' | 'cod'>('prepaid');
+    const stripeEnabled = settings?.integrations?.['integration.stripe']?.enabled === '1';
+    const paypalEnabled = settings?.integrations?.['integration.paypal']?.enabled === '1';
+    const razorpayEnabled = settings?.integrations?.['integration.razorpay']?.enabled === '1';
+    const enabledGateways: Array<{ id: 'stripe' | 'paypal' | 'razorpay'; label: string; sub: string }> = [
+        ...(stripeEnabled ? [{ id: 'stripe' as const, label: 'Card / Apple Pay / Google Pay (Stripe)', sub: 'Global credit & debit cards via Stripe' }] : []),
+        ...(paypalEnabled ? [{ id: 'paypal' as const, label: 'PayPal', sub: 'Pay with PayPal balance or card' }] : []),
+        ...(razorpayEnabled ? [{ id: 'razorpay' as const, label: 'Online Payment / UPI / Cards (Razorpay)', sub: 'UPI, Net Banking, Wallets & Cards' }] : []),
+    ];
+    const [selectedGateway, setSelectedGateway] = useState<'stripe' | 'paypal' | 'razorpay'>(
+        enabledGateways[0]?.id || 'razorpay'
+    );
     const [paymentModal, setPaymentModal] = useState(false);
 
     // Gift card
@@ -580,7 +591,13 @@ export default function CheckoutPage() {
         finally { setGcValidating(false); }
     };
 
+    const maxOrderAmount = parseFloat(settings?.max_order_amount || '0') || 0;
+
     const handlePlaceOrder = async () => {
+        if (maxOrderAmount > 0 && total > maxOrderAmount) {
+            setOrderErr(`Maximum order value allowed per order is ${formatPrice(maxOrderAmount)}.`);
+            return;
+        }
         if (placing) return;
         setOrderErr('');
         let addrPayload: any, custPayload: any;
@@ -628,13 +645,48 @@ export default function CheckoutPage() {
                     return;
                 }
 
-                // Prepaid Flow: Initiate Razorpay
+                // Prepaid / Upfront Flow: Route to selected gateway
+                const activeGateway = enabledGateways.find(g => g.id === selectedGateway)?.id || enabledGateways[0]?.id || 'razorpay';
+
+                if (activeGateway === 'stripe') {
+                    try {
+                        const stripeRes = await api.post('/api/payments/stripe/initiate', { order_uuid: orderUUID });
+                        if (stripeRes.data?.checkout_url) {
+                            window.location.href = stripeRes.data.checkout_url;
+                            return;
+                        }
+                        throw new Error('Could not initiate Stripe checkout.');
+                    } catch (err: any) {
+                        setOrderErr(err.response?.data?.message || 'Could not initiate Stripe payment.');
+                        setPlacing(false);
+                        try { await api.post('/api/payment/failed', { order_uuid: orderUUID }); } catch (e) {}
+                    }
+                    return;
+                }
+
+                if (activeGateway === 'paypal') {
+                    try {
+                        const paypalRes = await api.post('/api/payments/paypal/initiate', { order_uuid: orderUUID });
+                        if (paypalRes.data?.approve_url) {
+                            window.location.href = paypalRes.data.approve_url;
+                            return;
+                        }
+                        throw new Error('Could not initiate PayPal checkout.');
+                    } catch (err: any) {
+                        setOrderErr(err.response?.data?.message || 'Could not initiate PayPal payment.');
+                        setPlacing(false);
+                        try { await api.post('/api/payment/failed', { order_uuid: orderUUID }); } catch (e) {}
+                    }
+                    return;
+                }
+
+                // Razorpay Flow
                 try {
                     const initRes = await api.post('/api/payment/initiate', { order_uuid: orderUUID });
                     const options = {
                         key: initRes.data.key,
                         amount: initRes.data.amount,
-                        currency: 'INR',
+                        currency: getStoreCurrency(),
                         name: initRes.data.name,
                         description: initRes.data.description,
                         order_id: initRes.data.order_id,
@@ -862,6 +914,8 @@ export default function CheckoutPage() {
     const total = taxInclusive 
         ? Math.max(0, subtotal - discount + shipping - prepaidDiscount - gcDiscount) 
         : Math.max(0, subtotal - discount + shipping + taxAmount - prepaidDiscount - gcDiscount);
+
+    const exceedsMaxOrder = maxOrderAmount > 0 && total > maxOrderAmount;
 
     const totalSavings = mrpDiscount + discount + prepaidDiscount + gcDiscount;
 
@@ -1111,7 +1165,7 @@ export default function CheckoutPage() {
                             <div className="flex items-center justify-between bg-violet-50 border border-violet-100 rounded-xl px-4 py-3">
                                 <div>
                                     <p className="text-xs font-black text-violet-700 tracking-widest uppercase">{gcApplied.code}</p>
-                                    <p className="text-xs text-violet-500 mt-0.5">−{formatPrice(gcDiscount)} applied · ₹{(gcApplied.balance - gcDiscount).toFixed(0)} left on card</p>
+                                    <p className="text-xs text-violet-500 mt-0.5">−{formatPrice(gcDiscount)} applied · {formatPrice(gcApplied.balance - gcDiscount)} left on card</p>
                                 </div>
                                 <button onClick={() => setGcApplied(null)} className="text-violet-300 hover:text-violet-700 transition-colors p-1"><X size={15} /></button>
                             </div>
@@ -1380,7 +1434,7 @@ export default function CheckoutPage() {
                             <div className="flex items-center justify-between bg-violet-50 border border-violet-100 rounded-xl px-4 py-3">
                                 <div>
                                     <p className="text-xs font-black text-violet-700 tracking-widest uppercase">{gcApplied.code}</p>
-                                    <p className="text-xs text-violet-500 mt-0.5">−{formatPrice(gcDiscount)} applied · ₹{(gcApplied.balance - gcDiscount).toFixed(0)} left on card</p>
+                                    <p className="text-xs text-violet-500 mt-0.5">−{formatPrice(gcDiscount)} applied · {formatPrice(gcApplied.balance - gcDiscount)} left on card</p>
                                 </div>
                                 <button onClick={() => setGcApplied(null)} className="text-violet-300 hover:text-violet-700 transition-colors p-1"><X size={15} /></button>
                             </div>
@@ -1500,7 +1554,14 @@ export default function CheckoutPage() {
                             </div>
                         </div>
 
-                        <button onClick={handlePlaceOrder} disabled={placing || (!!user && !selectedAddr)}
+                        {exceedsMaxOrder && (
+                            <div className="mt-4 flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
+                                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                                <span>Maximum order value allowed per order is <strong>{formatPrice(maxOrderAmount)}</strong>. Please reduce your cart total to proceed.</span>
+                            </div>
+                        )}
+
+                        <button onClick={handlePlaceOrder} disabled={placing || exceedsMaxOrder || (!!user && !selectedAddr)}
                             className="mt-5 w-full bg-gray-900 text-white py-3.5 rounded-xl font-semibold text-sm hover:bg-black transition-all active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
                             {placing ? 'Placing Order…' : 'Place Order'}
                             {!placing && <ArrowRight size={16} />}
@@ -1557,7 +1618,7 @@ export default function CheckoutPage() {
                     <button
                         type="button"
                         onClick={handleMobilePlaceOrder}
-                        disabled={placing}
+                        disabled={placing || exceedsMaxOrder}
                         style={{ backgroundColor: buynowBg, color: buynowText }}
                         className="flex-1 max-w-[230px] rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-md active:scale-[0.98] transition-all disabled:opacity-50"
                     >
@@ -1655,17 +1716,26 @@ export default function CheckoutPage() {
                             <button onClick={() => setPaymentModal(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"><X size={16} /></button>
                         </div>
                         <div className="p-5 space-y-3">
-                            <label className={`block border rounded-xl p-4 cursor-pointer transition-all ${paymentMethod === 'prepaid' ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"}`}>
-                                <div className="flex items-center gap-3">
-                                    <input type="radio" name="payment_method" value="prepaid" checked={paymentMethod === 'prepaid'} onChange={() => { setPaymentMethod('prepaid'); setPaymentModal(false); }} className="w-4 h-4 text-black focus:ring-black" />
-                                    <div className="flex-1">
-                                        <p className="text-sm font-bold text-gray-900">Online Payment / UPI / Cards</p>
-                                        <p className="text-xs text-green-600 font-medium mt-0.5">Get extra discounts on prepaid orders</p>
+                            {(enabledGateways.length > 0 ? enabledGateways : [{ id: 'razorpay' as const, label: 'Online Payment / UPI / Cards', sub: 'Get extra discounts on prepaid orders' }]).map((gw) => (
+                                <label key={gw.id} className={`block border rounded-xl p-4 cursor-pointer transition-all ${paymentMethod === 'prepaid' && selectedGateway === gw.id ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"}`}>
+                                    <div className="flex items-center gap-3">
+                                        <input
+                                            type="radio"
+                                            name="payment_method"
+                                            value={`prepaid_${gw.id}`}
+                                            checked={paymentMethod === 'prepaid' && selectedGateway === gw.id}
+                                            onChange={() => { setPaymentMethod('prepaid'); setSelectedGateway(gw.id); setPaymentModal(false); }}
+                                            className="w-4 h-4 text-black focus:ring-black"
+                                        />
+                                        <div className="flex-1">
+                                            <p className="text-sm font-bold text-gray-900">{gw.label}</p>
+                                            <p className="text-xs text-green-600 font-medium mt-0.5">{gw.sub}</p>
+                                        </div>
                                     </div>
-                                </div>
-                            </label>
+                                </label>
+                            ))}
 
-                            {settings?.shipping_rules?.cod && (
+                            {settings?.shipping_rules?.cod && settings.shipping_rules.cod.enabled !== '0' && settings.shipping_rules.cod.enabled !== false && (
                                 <label className={`block border rounded-xl p-4 transition-all ${!isCodAvailable ? "opacity-50 cursor-not-allowed bg-gray-50 border-gray-100" : (paymentMethod === 'cod' ? "border-black bg-gray-50 cursor-pointer" : "border-gray-200 hover:border-gray-300 cursor-pointer")}`}>
                                     <div className="flex items-center gap-3">
                                         <input type="radio" name="payment_method" value="cod" disabled={!isCodAvailable} checked={paymentMethod === 'cod'} onChange={() => { if(isCodAvailable) { setPaymentMethod('cod'); setPaymentModal(false); } }} className="w-4 h-4 text-black focus:ring-black disabled:opacity-50" />

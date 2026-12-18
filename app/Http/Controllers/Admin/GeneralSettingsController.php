@@ -147,14 +147,20 @@ class GeneralSettingsController extends Controller
         });
 
         $currencies = [
-            'INR' => 'Indian Rupee (₹)',
             'USD' => 'US Dollar ($)',
             'EUR' => 'Euro (€)',
             'GBP' => 'British Pound (£)',
+            'INR' => 'Indian Rupee (₹)',
             'AUD' => 'Australian Dollar (A$)',
             'CAD' => 'Canadian Dollar (C$)',
-            'JPY' => 'Japanese Yen (¥)',
+            'SGD' => 'Singapore Dollar (S$)',
             'AED' => 'UAE Dirham (د.إ)',
+            'SAR' => 'Saudi Riyal (﷼)',
+            'JPY' => 'Japanese Yen (¥)',
+            'CHF' => 'Swiss Franc (CHF)',
+            'NZD' => 'New Zealand Dollar (NZ$)',
+            'MYR' => 'Malaysian Ringgit (RM)',
+            'ZAR' => 'South African Rand (R)',
         ];
 
         $indianStates = array_values(array_unique(self::GST_STATE_CODE_MAP));
@@ -269,8 +275,12 @@ class GeneralSettingsController extends Controller
 
         // 3. Handle File Uploads (Logos)
         if ($request->hasFile('logos')) {
+            $request->validate([
+                'logos.*' => ['file', 'mimes:jpeg,png,jpg,gif,webp,ico', 'max:2048', new \App\Rules\SafeMediaFile()],
+            ]);
             foreach ($request->file('logos') as $key => $file) {
-                $fileName = time().'_'.$key.'.'.$file->getClientOriginalExtension();
+                $ext = $file->guessExtension() ?: 'png';
+                $fileName = time().'_'.\Illuminate\Support\Str::slug((string) $key).'.'.$ext;
                 $relativePath = 'storage/theme/logos';
                 $backendPath = public_path($relativePath);
                 if (! file_exists($backendPath)) {

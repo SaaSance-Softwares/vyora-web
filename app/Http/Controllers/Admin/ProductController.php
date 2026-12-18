@@ -473,10 +473,15 @@ class ProductController extends Controller
             $file->move($destinationPath, $fileName);
             $data['preview_image'] = "{$relativePath}/{$fileName}";
         } elseif ($request->file('preview_image') && ! $request->file('preview_image')->isValid()) {
+            $file = $request->file('preview_image');
+            $msg = in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+                ? 'Media should be less than 2 MB.'
+                : 'Upload failed: '.$file->getErrorMessage();
+
             return redirect()->back()
                 ->withInput()
                 ->withFragment($request->input('redirect_tab', 'media'))
-                ->withErrors(['preview_image' => 'Upload failed: '.$request->file('preview_image')->getErrorMessage()]);
+                ->withErrors(['preview_image' => $msg]);
         }
 
         $product->update($data);
@@ -630,7 +635,7 @@ class ProductController extends Controller
                     }
                 }
 
-                fputcsv($file, [
+                \App\Support\CsvHelper::putCsv($file, [
                     $product->name,
                     $skus,
                     $hsn,
@@ -696,7 +701,7 @@ class ProductController extends Controller
                         $itemName .= ' - ' . implode(' - ', $attributes);
                     }
 
-                    fputcsv($file, [
+                    \App\Support\CsvHelper::putCsv($file, [
                         $itemName,                   // Item Name
                         $sku->code,                  // SKU
                         $hsn,                        // HSN/SAC

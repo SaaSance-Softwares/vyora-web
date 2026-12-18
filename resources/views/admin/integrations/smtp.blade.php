@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('content')
-<div class="max-w-6xl mx-auto space-y-6">
+<div class="w-full space-y-6">
 
     {{-- Header --}}
     <div class="flex items-center gap-4">
@@ -30,7 +30,7 @@
             <div class="lg:col-span-2 space-y-6">
                 
                 {{-- Status --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-6">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6">
                     <div class="flex items-center justify-between">
                         <div>
                             <h2 class="text-base font-bold text-gray-900 mb-1">Enable Integration</h2>
@@ -44,7 +44,7 @@
                 </div>
 
                 {{-- Abandoned Cart Auto Email --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-6">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6">
                     <div class="flex items-center justify-between">
                         <div>
                             <h2 class="text-base font-bold text-gray-900 mb-1">Abandoned Cart Auto Email</h2>
@@ -58,7 +58,7 @@
                 </div>
 
                 {{-- Quick Prefill --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-6">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6">
                     <h2 class="text-base font-bold text-gray-900 mb-4">Quick Setup</h2>
                     <p class="text-sm text-gray-500 mb-4">Click below to auto-fill SMTP details for popular providers.</p>
                     <div class="flex flex-wrap gap-3">
@@ -78,7 +78,7 @@
                 </div>
 
                 {{-- SMTP Configuration --}}
-                <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
                     <div class="px-6 py-5 border-b border-gray-100">
                         <h2 class="text-base font-bold text-gray-900">Server Configuration</h2>
                     </div>
@@ -127,7 +127,7 @@
                 </div>
 
                 {{-- Sender Configuration --}}
-                <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
                     <div class="px-6 py-5 border-b border-gray-100">
                         <h2 class="text-base font-bold text-gray-900">Sender Details</h2>
                     </div>
@@ -150,10 +150,10 @@
 
                 {{-- Action Buttons --}}
                 <div class="flex items-center gap-3 pt-2">
-                    <button type="submit" class="px-8 py-3 bg-gray-900 hover:bg-black text-white text-sm font-bold rounded-xl transition-all shadow-sm">
+                    <button type="submit" class="px-8 py-3 bg-gray-900 hover:bg-gray-900 text-white text-sm font-bold rounded-xl transition-all shadow-sm">
                         Save Configuration
                     </button>
-                    <a href="{{ route('admin.online-store.integrations.index') }}" class="px-5 py-3 border border-gray-200 text-sm font-bold rounded-xl text-gray-600 hover:bg-gray-50 transition-all">
+                    <a href="{{ route('admin.online-store.integrations.index') }}" class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm">
                         Cancel
                     </a>
                 </div>
@@ -162,8 +162,8 @@
             {{-- Sidebar --}}
             <div class="space-y-5">
                 {{-- Info --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-5">
-                    <h3 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Note on Passwords</h3>
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-5">
+                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-4">Note on Passwords</h3>
                     <div class="text-sm text-gray-600 leading-relaxed space-y-3">
                         <p>Most popular email providers (like Google Workspace and Zoho) require <strong>App Passwords</strong> instead of your regular account password due to Two-Factor Authentication (2FA).</p>
                         <p>Generate an App Password in your email provider's security settings and paste it here.</p>

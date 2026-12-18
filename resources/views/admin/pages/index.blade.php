@@ -6,7 +6,7 @@
 <div class="space-y-6">
     <div class="flex justify-between items-center">
         <h1 class="text-2xl font-bold">Storefront Customizer</h1>
-        <a href="{{ route('admin.online-store.mnpages.create') }}" class="px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800 text-sm font-medium flex items-center gap-2">
+        <a href="{{ route('admin.online-store.mnpages.create') }}" class="px-4 py-2 bg-gray-900 text-white rounded-lg hover:bg-black text-sm font-medium flex items-center gap-2">
             <span>+</span> Create New Page
         </a>
     </div>
@@ -56,7 +56,7 @@
                             <td class="px-6 py-4">
                                 <div class="flex justify-end gap-3">
                                     <a href="{{ route('admin.online-store.mnpages.design', $page) }}" target="_blank"
-                                        class="px-3 py-1 bg-black text-white rounded text-[10px] font-bold uppercase hover:bg-gray-800 transition-colors">
+                                        class="px-3 py-1 bg-gray-900 text-white rounded text-[10px] font-bold uppercase hover:bg-black transition-colors">
                                         Design
                                     </a>
                                     <a href="{{ route('admin.online-store.mnpages.edit', $page) }}" class="text-gray-400 hover:text-black">

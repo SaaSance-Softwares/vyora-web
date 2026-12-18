@@ -20,15 +20,37 @@ class RedirectUrlController extends Controller
         return view('admin.redirects.create');
     }
 
+    private function safeTargetRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            if ($value === null || trim((string) $value) === '') {
+                return;
+            }
+            $url = trim((string) $value);
+            if (str_starts_with($url, '//')) {
+                $fail('Protocol-relative redirect URLs are not allowed.');
+                return;
+            }
+            $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+            if ($scheme !== '' && ! in_array($scheme, ['http', 'https'], true)) {
+                $fail('Only relative paths or HTTP/HTTPS redirect URLs are allowed.');
+            }
+        };
+    }
+
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'old_url' => 'required|string|unique:redirect_urls,old_url',
-            'new_url' => 'nullable|string',
-            'is_active' => 'boolean'
+            'new_url' => ['nullable', 'string', $this->safeTargetRule()],
+            'is_active' => 'boolean',
         ]);
 
-        RedirectUrl::create($request->all());
+        RedirectUrl::create([
+            'old_url' => $validated['old_url'],
+            'new_url' => $validated['new_url'] ?? null,
+            'is_active' => $request->boolean('is_active', true),
+        ]);
 
         return redirect()->route('admin.settings.redirects.index')->with('success', 'Redirect created successfully.');
     }
@@ -40,13 +62,17 @@ class RedirectUrlController extends Controller
 
     public function update(Request $request, RedirectUrl $redirect)
     {
-        $request->validate([
+        $validated = $request->validate([
             'old_url' => 'required|string|unique:redirect_urls,old_url,' . $redirect->id,
-            'new_url' => 'nullable|string',
-            'is_active' => 'boolean'
+            'new_url' => ['nullable', 'string', $this->safeTargetRule()],
+            'is_active' => 'boolean',
         ]);
 
-        $redirect->update($request->all());
+        $redirect->update([
+            'old_url' => $validated['old_url'],
+            'new_url' => $validated['new_url'] ?? null,
+            'is_active' => $request->boolean('is_active', false),
+        ]);
 
         return redirect()->route('admin.settings.redirects.index')->with('success', 'Redirect updated successfully.');
     }

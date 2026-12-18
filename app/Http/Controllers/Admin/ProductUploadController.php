@@ -135,7 +135,22 @@ class ProductUploadController extends Controller
 
         $file = $request->file('file');
         $handle = fopen($file->getPathname(), 'r');
-        $header = fgetcsv($handle);
+        $header = $handle ? fgetcsv($handle) : false;
+
+        if (!is_array($header) || empty(array_filter($header, fn ($h) => trim((string) $h) !== ''))) {
+            if ($handle) {
+                fclose($handle);
+            }
+
+            return redirect()
+                ->route('admin.upload', ['tab' => $request->type])
+                ->withErrors(['error' => 'CSV file is empty or missing a valid header row.'])
+                ->withInput();
+        }
+
+        // Strip UTF-8 BOM and trim header names
+        $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]);
+        $header = array_map(fn ($h) => trim((string) $h), $header);
 
         $count = 0;
         $rowNumber = 1; // Start from 1 (header row is 0)
@@ -144,7 +159,12 @@ class ProductUploadController extends Controller
         while (($row = fgetcsv($handle)) !== false) {
             $rowNumber++; // Increment for each data row
 
-            // Basic check to avoid index errors on empty lines
+            // Skip blank lines
+            if ($row === [null] || empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
+                continue;
+            }
+
+            // Basic check to avoid index errors on incomplete lines
             if (count($row) < count($header)) {
                 continue;
             }

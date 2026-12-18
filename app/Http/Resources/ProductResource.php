@@ -218,7 +218,7 @@ class ProductResource extends JsonResource
             'reviews' => $this->reviews->map(fn ($r) => [
                 'id' => $r->id,
                 'user' => [
-                    'name' => $r->user->name,
+                    'name' => $r->user?->name ?? $r->reviewer_name ?? 'Verified Buyer',
                 ],
                 'rating' => $r->rating,
                 'comment' => $r->comment,

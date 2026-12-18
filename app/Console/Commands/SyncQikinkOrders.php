@@ -51,14 +51,20 @@ class SyncQikinkOrders extends Command
         $baseUrl = $mode === 'live' ? 'https://api.qikink.com' : 'https://sandbox.qikink.com';
 
         // 1. Get Token
-        $tokenResponse = Http::asForm()->post("$baseUrl/api/token", [
-            'ClientId' => $clientId,
-            'client_secret' => $clientSecret,
-        ]);
+        try {
+            $tokenResponse = Http::timeout(15)->asForm()->post("$baseUrl/api/token", [
+                'ClientId' => $clientId,
+                'client_secret' => $clientSecret,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Qikink token request failed: ' . $e->getMessage());
+            $this->error('Failed to connect to Qikink authentication endpoint.');
+            return self::FAILURE;
+        }
 
         if (! $tokenResponse->successful() || ! $tokenResponse->json('Accesstoken')) {
             $this->error('Failed to authenticate with Qikink.');
-            return;
+            return self::FAILURE;
         }
 
         $accessToken = $tokenResponse->json('Accesstoken');

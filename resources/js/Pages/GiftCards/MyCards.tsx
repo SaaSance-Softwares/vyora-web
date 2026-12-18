@@ -25,6 +25,13 @@ interface GiftCard {
     purchased_by: string | null;
     created_by: string | null;
     is_redeemable: boolean;
+    used_orders?: Array<{
+        order_number: string;
+        order_uuid: string;
+        amount_used: number;
+        type: string;
+        date: string;
+    }>;
 }
 
 interface WalletSummary {
@@ -411,6 +418,27 @@ function GiftCardChip({ card, onShare, onAssign, onUse }: {
                         <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest whitespace-nowrap">
                             Used ₹{card.used_amount.toLocaleString()}
                         </p>
+                    </div>
+                )}
+                {card.used_orders && card.used_orders.length > 0 && (
+                    <div className="mt-3 pt-3 border-t border-gray-100">
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Order History</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {card.used_orders.map((ord, idx) => (
+                                <Link
+                                    key={`${ord.order_uuid}-${ord.type}-${idx}`}
+                                    href={`/orders/${ord.order_uuid}`}
+                                    className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border transition-colors ${
+                                        ord.type === 'refund'
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                                    }`}
+                                >
+                                    <span className="font-mono">#{ord.order_number}</span>
+                                    <span>({ord.type === 'refund' ? '+' : '-'}₹{Number(ord.amount_used).toLocaleString()})</span>
+                                </Link>
+                            ))}
+                        </div>
                     </div>
                 )}
             </div>

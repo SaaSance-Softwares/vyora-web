@@ -2854,7 +2854,8 @@
                                 triggerAutoSave();
                             }
                         } else {
-                            alert('Upload failed: ' + (data.error || 'Unknown error'));
+                            const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+                            alert(firstErr || data.message || data.error || 'Upload failed');
                         }
                     })
                     .catch(error => {

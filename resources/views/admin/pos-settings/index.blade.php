@@ -34,7 +34,7 @@
                 <label class="relative inline-flex items-center cursor-pointer">
                     <input type="hidden" name="pos_enabled" value="0">
                     <input type="checkbox" name="pos_enabled" value="1" :checked="enabled" class="sr-only peer" @click.prevent="togglePos()">
-                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                 </label>
             </div>
         </div>
@@ -161,7 +161,7 @@
 
     {{-- ── SAVE BAR ──────────────────────────────────── --}}
     <div class="fixed bottom-0 left-0 right-0 md:left-64 bg-white border-t border-gray-200 p-4 flex justify-end z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-        <button type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg hover:bg-gray-800 text-sm font-bold transition shadow-lg">
+        <button type="submit" class="bg-gray-900 text-white px-8 py-2.5 rounded-lg hover:bg-black text-sm font-bold transition shadow-lg">
             Save POS Settings
         </button>
     </div>

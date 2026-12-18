@@ -452,47 +452,47 @@
                                     <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Dims (W/H/L/Kg)</th>
                                 </tr>
                             </thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
+                            <tbody class="bg-white divide-y divide-gray-100">
                                 @foreach($product->skus as $sku)
-                                    <tr>
-                                        <td class="px-3 py-4">
-                                            <input type="text" name="skus[{{ $sku->id }}][code]" value="{{ $sku->code }}" class="block w-full border-gray-300 rounded-md sm:text-xs">
+                                    <tr class="hover:bg-gray-50/70 transition-colors">
+                                        <td class="px-3 py-3.5">
+                                            <input type="text" name="skus[{{ $sku->id }}][code]" value="{{ $sku->code }}" class="w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
                                         </td>
-                                        <td class="px-3 py-4 text-xs">
-                                            <div class="flex items-center gap-2 font-medium">
+                                        <td class="px-3 py-3.5 text-xs">
+                                            <div class="flex items-center gap-2 font-medium text-gray-800">
                                                 @if(isset($sku->color->hex_code))
                                                     <div class="w-3.5 h-3.5 rounded-full border border-gray-100 shadow-sm shrink-0" style="background-color: {{ $sku->color->hex_code }}"></div>
                                                 @endif
                                                 {{ $sku->color->name ?? 'N/A' }}
                                             </div>
                                         </td>
-                                        <td class="px-3 py-4 text-xs">
+                                        <td class="px-3 py-3.5 text-xs font-medium text-gray-800">
                                             {{ $sku->size->name ?? 'N/A' }}
                                         </td>
-                                        <td class="px-3 py-4">
-                                            <input type="text" name="skus[{{ $sku->id }}][design_sku]" value="{{ $sku->design_sku }}" class="block w-full border-gray-300 rounded-md sm:text-xs font-mono" placeholder="Design SKU">
+                                        <td class="px-3 py-3.5">
+                                            <input type="text" name="skus[{{ $sku->id }}][design_sku]" value="{{ $sku->design_sku }}" class="w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs font-mono bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="Design SKU">
                                         </td>
-                                        <td class="px-3 py-4">
-                                            <input type="text" name="skus[{{ $sku->id }}][product_sku]" value="{{ $sku->product_sku }}" class="block w-full border-gray-300 rounded-md sm:text-xs font-mono" placeholder="Product SKU">
+                                        <td class="px-3 py-3.5">
+                                            <input type="text" name="skus[{{ $sku->id }}][product_sku]" value="{{ $sku->product_sku }}" class="w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs font-mono bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="Product SKU">
                                         </td>
-                                        <td class="px-3 py-4">
-                                            <input type="number" step="0.01" name="skus[{{ $sku->id }}][price]" value="{{ $sku->price }}" class="sku-price block w-full border-gray-300 rounded-md sm:text-xs" placeholder="Price">
+                                        <td class="px-3 py-3.5">
+                                            <input type="number" step="0.01" name="skus[{{ $sku->id }}][price]" value="{{ $sku->price }}" class="sku-price w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="Price">
                                         </td>
-                                        <td class="px-3 py-4">
-                                            <input type="number" step="0.01" name="skus[{{ $sku->id }}][mrp]" value="{{ $sku->mrp }}" class="sku-mrp block w-full border-gray-300 rounded-md sm:text-xs text-gray-500" placeholder="MRP">
+                                        <td class="px-3 py-3.5">
+                                            <input type="number" step="0.01" name="skus[{{ $sku->id }}][mrp]" value="{{ $sku->mrp }}" class="sku-mrp w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs text-gray-600 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="MRP">
                                         </td>
-                                        <td class="px-3 py-4">
-                                            <input type="number" step="0.01" name="skus[{{ $sku->id }}][purchase_price]" value="{{ $sku->purchase_price }}" class="sku-purchase block w-full border-gray-300 rounded-md sm:text-xs text-blue-500" placeholder="0.00">
+                                        <td class="px-3 py-3.5">
+                                            <input type="number" step="0.01" name="skus[{{ $sku->id }}][purchase_price]" value="{{ $sku->purchase_price }}" class="sku-purchase w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs text-blue-600 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="0.00">
                                         </td>
-                                        <td class="px-3 py-4">
-                                            <input type="number" name="skus[{{ $sku->id }}][stock]" value="{{ $sku->stock }}" class="sku-stock block w-full border-gray-300 rounded-md sm:text-xs">
+                                        <td class="px-3 py-3.5">
+                                            <input type="number" name="skus[{{ $sku->id }}][stock]" value="{{ $sku->stock }}" class="sku-stock w-full px-2.5 py-2 border border-gray-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
                                         </td>
-                                        <td class="px-3 py-4">
-                                            <div class="grid grid-cols-2 gap-1 max-w-[120px]">
-                                                <input type="number" step="0.01" name="skus[{{ $sku->id }}][width]" value="{{ $sku->width }}" class="sku-width block w-full border-gray-300 rounded-md sm:text-[10px]" placeholder="W">
-                                                <input type="number" step="0.01" name="skus[{{ $sku->id }}][height]" value="{{ $sku->height }}" class="sku-height block w-full border-gray-300 rounded-md sm:text-[10px]" placeholder="H">
-                                                <input type="number" step="0.01" name="skus[{{ $sku->id }}][length]" value="{{ $sku->length }}" class="sku-length block w-full border-gray-300 rounded-md sm:text-[10px]" placeholder="L">
-                                                <input type="number" step="0.01" name="skus[{{ $sku->id }}][weight]" value="{{ $sku->weight }}" class="sku-weight block w-full border-gray-300 rounded-md sm:text-[10px]" placeholder="Kg">
+                                        <td class="px-3 py-3.5">
+                                            <div class="grid grid-cols-2 gap-1.5 max-w-[130px]">
+                                                <input type="number" step="0.01" name="skus[{{ $sku->id }}][width]" value="{{ $sku->width }}" class="sku-width w-full px-2 py-1.5 border border-gray-200 rounded-lg text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="W">
+                                                <input type="number" step="0.01" name="skus[{{ $sku->id }}][height]" value="{{ $sku->height }}" class="sku-height w-full px-2 py-1.5 border border-gray-200 rounded-lg text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="H">
+                                                <input type="number" step="0.01" name="skus[{{ $sku->id }}][length]" value="{{ $sku->length }}" class="sku-length w-full px-2 py-1.5 border border-gray-200 rounded-lg text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="L">
+                                                <input type="number" step="0.01" name="skus[{{ $sku->id }}][weight]" value="{{ $sku->weight }}" class="sku-weight w-full px-2 py-1.5 border border-gray-200 rounded-lg text-[11px] bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" placeholder="Kg">
                                             </div>
                                         </td>
                                     </tr>
@@ -720,7 +720,7 @@
                             </div>
 
                             <div class="pt-4">
-                                <button type="submit" class="w-full bg-black text-white px-6 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition-all shadow-sm">Generate Shortlink</button>
+                                <button type="submit" class="w-full bg-gray-900 text-white px-6 py-2 rounded-lg text-sm font-medium hover:bg-black transition-all shadow-sm">Generate Shortlink</button>
                             </div>
                         </div>
                     </form>
@@ -841,7 +841,7 @@
 
     <!-- Compact Save Area (Mobile Floating) -->
     <div class="md:hidden fixed bottom-6 right-6 z-50">
-        <button type="submit" form="edit-product-form" class="bg-black text-white p-4 rounded-full shadow-2xl active:scale-95 transition-all">
+        <button type="submit" form="edit-product-form" class="bg-gray-900 text-white p-4 rounded-full shadow-2xl active:scale-95 transition-all">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
         </button>
     </div>
@@ -1013,7 +1013,7 @@
                             alert('Validation failed: ' + errorMsg);
                             overlay.style.opacity = '0';
                         } else if (xhr.status === 413) {
-                            alert('Upload failed: The file is too large. It exceeds the server\'s maximum upload limit (e.g. 2MB or 8MB).');
+                            alert((data && (data.message || data.error)) || 'Media should be less than 50 MB.');
                             overlay.style.opacity = '0';
                         } else {
                             alert('Upload failed: ' + (data.message || xhr.statusText));
@@ -1105,7 +1105,7 @@
                             alert('Validation failed: ' + errorMsg);
                             overlay.style.opacity = '0';
                         } else if (xhr.status === 413) {
-                            alert('Upload failed: The file is too large. It exceeds the server\'s maximum upload limit (e.g. 2MB or 8MB).');
+                            alert((data && (data.message || data.error)) || 'Media should be less than 50 MB.');
                             overlay.style.opacity = '0';
                         } else {
                             alert('Upload failed: ' + (data.message || xhr.statusText));
@@ -1169,7 +1169,7 @@
                             alert('Validation failed: ' + errorMsg);
                             overlay.style.opacity = '0';
                         } else if (xhr.status === 413) {
-                            alert('Upload failed: The file is too large. It exceeds the server\'s maximum upload limit (e.g. 2MB or 8MB).');
+                            alert((data && (data.message || data.error)) || 'Media should be less than 50 MB.');
                             overlay.style.opacity = '0';
                         } else {
                             alert('Upload failed: ' + (data.message || xhr.statusText));

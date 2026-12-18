@@ -12,7 +12,7 @@ class PageUploadController extends Controller
     public function upload(Request $request)
     {
         $request->strictValidate([
-            'image' => 'required|file|image|max:2048', // Max 2MB
+            'image' => ['required', 'file', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048', new \App\Rules\SafeMediaFile()], // Max 2MB
         ]);
 
         if ($request->hasFile('image')) {

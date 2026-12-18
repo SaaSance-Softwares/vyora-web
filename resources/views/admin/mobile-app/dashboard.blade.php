@@ -21,7 +21,7 @@
     </div>
 
     {{-- Status Banner --}}
-    <div class="bg-black text-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden shadow-xl">
+    <div class="bg-gray-900 text-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden shadow-xl">
         <div class="space-y-2 z-10">
             <div class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-2 animate-pulse"></span>
@@ -50,7 +50,7 @@
     {{-- Platform Cards --}}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         {{-- Android Platform --}}
-        <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
             <div class="flex items-center justify-between">
                 <div class="flex items-center space-x-3">
                     <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
@@ -69,7 +69,7 @@
         </div>
 
         {{-- Apple iOS Platform --}}
-        <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
             <div class="flex items-center justify-between">
                 <div class="flex items-center space-x-3">
                     <div class="w-10 h-10 rounded-xl bg-gray-100 border border-gray-200 flex items-center justify-center text-gray-900">
@@ -89,7 +89,7 @@
     </div>
 
     {{-- Deployment Pipeline Overview --}}
-    <div class="bg-white rounded-2xl border border-gray-200 p-6 sm:p-8 shadow-sm">
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 shadow-sm">
         <h3 class="text-base font-black text-gray-900 tracking-tight mb-1">Release & Compilation Pipeline</h3>
         <p class="text-xs text-gray-500 mb-6">Build process flow for brand white-labeling.</p>
 

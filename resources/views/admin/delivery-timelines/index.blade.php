@@ -34,7 +34,7 @@
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Show to User (Optional)</label>
                         <textarea name="show_to_user" rows="2" placeholder="e.g. Your order will arrive within 4-5 working days." class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-black focus:border-black outline-none transition-all"></textarea>
                     </div>
-                    <button type="submit" class="w-full bg-black text-white rounded-lg px-4 py-2.5 text-sm font-bold uppercase tracking-wider hover:bg-gray-800 transition-colors">
+                    <button type="submit" class="w-full bg-gray-900 text-white rounded-lg px-4 py-2.5 text-sm font-bold uppercase tracking-wider hover:bg-black transition-colors">
                         Add Timeline
                     </button>
                 </form>

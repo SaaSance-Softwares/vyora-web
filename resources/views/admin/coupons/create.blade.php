@@ -3,7 +3,7 @@
 @section('header', 'Create Coupon')
 
 @section('content')
-<div class="max-w-5xl mx-auto pb-24">
+<div class="w-full pb-24">
     <form action="{{ route('admin.online-store.coupons.store') }}" method="POST" class="space-y-8">
         @csrf
         
@@ -14,7 +14,7 @@
             </div>
             <div class="flex gap-3">
                 <a href="{{ route('admin.online-store.coupons.index') }}" class="px-4 py-2 border border-gray-300 rounded-lg text-sm font-bold">Cancel</a>
-                <button type="submit" class="px-6 py-2 bg-black text-white rounded-lg text-sm font-bold hover:bg-gray-800">Create Coupon</button>
+                <button type="submit" class="px-6 py-2 bg-gray-900 text-white rounded-lg text-sm font-bold hover:bg-black">Create Coupon</button>
             </div>
         </div>
 
@@ -179,11 +179,13 @@
                     <h3 class="font-bold border-b pb-4 uppercase text-xs tracking-widest text-gray-400">Usage Limits</h3>
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Total Limit</label>
-                        <input type="number" name="usage_limit" class="w-full border border-gray-300 rounded px-3 py-2 text-sm font-bold">
+                        <input type="number" min="0" name="usage_limit" placeholder="Unlimited" class="w-full border border-gray-300 rounded px-3 py-2 text-sm font-bold">
+                        <p class="text-[11px] text-gray-400 mt-1">Leave blank or enter 0 for unlimited.</p>
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Per User Limit</label>
-                        <input type="number" name="usage_limit_per_user" value="1" class="w-full border border-gray-300 rounded px-3 py-2 text-sm font-bold">
+                        <input type="number" min="0" name="usage_limit_per_user" value="1" placeholder="Unlimited" class="w-full border border-gray-300 rounded px-3 py-2 text-sm font-bold">
+                        <p class="text-[11px] text-gray-400 mt-1">Leave blank or enter 0 for unlimited.</p>
                     </div>
                 </div>
 

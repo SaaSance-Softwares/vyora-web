@@ -21,7 +21,7 @@
                 </nav>
                 <div class="flex items-center gap-3">
                     <a href="{{ route('admin.products.index') }}" class="text-xs font-bold text-gray-500 hover:text-black">Cancel</a>
-                    <button type="submit" form="create-product-form" class="bg-black text-white px-6 py-2 rounded-lg text-xs font-bold hover:bg-gray-800 transition-all shadow-lg active:scale-95">Create Product</button>
+                    <button type="submit" form="create-product-form" class="bg-gray-900 text-white px-6 py-2 rounded-lg text-xs font-bold hover:bg-black transition-all shadow-lg active:scale-95">Create Product</button>
                 </div>
             </div>
 
@@ -522,7 +522,7 @@
 
     <!-- Compact Save Area (Mobile Floating) -->
     <div class="md:hidden fixed bottom-6 right-6 z-50">
-        <button type="submit" form="create-product-form" class="bg-black text-white p-4 rounded-full shadow-2xl active:scale-95 transition-all">
+        <button type="submit" form="create-product-form" class="bg-gray-900 text-white p-4 rounded-full shadow-2xl active:scale-95 transition-all">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
         </button>
     </div>

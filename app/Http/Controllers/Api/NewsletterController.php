@@ -11,11 +11,20 @@ class NewsletterController extends Controller
     public function subscribe(Request $request)
     {
         $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:newsletter_subscribers,email']
+            'email' => ['required', 'string', 'email', 'max:255'],
         ]);
 
+        $email = strtolower(trim((string) $request->email));
+
+        if (NewsletterSubscriber::whereRaw('LOWER(email) = ?', [$email])->exists()) {
+            return response()->json([
+                'message' => 'The email has already been taken.',
+                'errors' => ['email' => ['This email is already subscribed to the newsletter.']],
+            ], 422);
+        }
+
         NewsletterSubscriber::create([
-            'email' => $request->email,
+            'email' => $email,
             'ip_address' => $request->ip(),
             'status' => 'subscribed',
         ]);

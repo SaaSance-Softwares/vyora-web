@@ -82,11 +82,11 @@ $shipping = $order->shippingAddress;
     $reqFee = $reqData['fee'] ?? 0;
     $reqItems = $reqData['items'] ?? [];
     
-    // Calculate max refund
+    // Calculate max refund using net purchase price after order discounts
     $maxRefund = 0;
     foreach($reqItems as $reqItem) {
         $oi = $order->items->firstWhere('id', $reqItem['id']);
-        if ($oi) $maxRefund += ($oi->price * $reqItem['quantity']);
+        if ($oi) $maxRefund += ($order->getEffectiveItemUnitPrice($oi) * $reqItem['quantity']);
     }
     $suggestedRefund = max(0, $maxRefund - $reqFee);
 @endphp
@@ -109,7 +109,7 @@ $shipping = $order->shippingAddress;
                         <span class="font-medium text-gray-900">{{ $reqItem['quantity'] }}x {{ $oi->product_name }}</span>
                         @if($oi->variant_name)<span class="text-gray-500 ml-2">({{ $oi->variant_name }})</span>@endif
                     </div>
-                    <span class="font-semibold text-gray-700">₹{{ number_format($oi->price * $reqItem['quantity'], 2) }}</span>
+                    <span class="font-semibold text-gray-700">₹{{ number_format($order->getEffectiveItemUnitPrice($oi) * $reqItem['quantity'], 2) }}</span>
                 </div>
                 @endif
             @endforeach
@@ -306,26 +306,37 @@ $shipping = $order->shippingAddress;
         </div>
 
         @php
-            $displayCouponDiscount = $order->discount_amount;
-            $displayPrepaidDiscount = 0;
-            
-            if (strtolower($order->payment_method) !== 'cod' && $order->discount_amount > 0) {
-                $shippingRules = json_decode(\App\Models\ThemeSetting::where('key', 'shipping_rules')->value('value') ?? '{}', true);
-                if (isset($shippingRules['prepaid'])) {
-                    $rule = $shippingRules['prepaid'];
-                    if (($rule['discount_type'] ?? '') === 'percent') {
-                        $p = floatval($rule['discount_value'] ?? 0) / 100;
-                        if ($p > 0 && $p < 1) {
-                            $displayCouponDiscount = ($order->discount_amount - ($order->subtotal * $p)) / (1 - $p);
-                            if ($displayCouponDiscount < 0) $displayCouponDiscount = 0;
-                            $displayPrepaidDiscount = $order->discount_amount - $displayCouponDiscount;
-                        }
-                    } elseif (($rule['discount_type'] ?? '') === 'flat') {
-                        $displayPrepaidDiscount = floatval($rule['discount_value'] ?? 0);
-                        $displayCouponDiscount = $order->discount_amount - $displayPrepaidDiscount;
-                        if ($displayCouponDiscount < 0) {
-                            $displayCouponDiscount = 0;
-                            $displayPrepaidDiscount = $order->discount_amount;
+            $hasStoredBreakdown = ($order->coupon_discount_amount ?? 0) > 0
+                || ($order->prepaid_discount_amount ?? 0) > 0
+                || ($order->gift_card_discount_amount ?? 0) > 0;
+
+            if ($hasStoredBreakdown) {
+                $displayCouponDiscount = floatval($order->coupon_discount_amount ?? 0);
+                $displayPrepaidDiscount = floatval($order->prepaid_discount_amount ?? 0);
+                $displayGiftCardDiscount = floatval($order->gift_card_discount_amount ?? 0);
+            } else {
+                $displayCouponDiscount = floatval($order->discount_amount ?? 0);
+                $displayPrepaidDiscount = 0;
+                $displayGiftCardDiscount = 0;
+
+                if (strtolower($order->payment_method) !== 'cod' && $order->discount_amount > 0) {
+                    $shippingRules = json_decode(\App\Models\ThemeSetting::where('key', 'shipping_rules')->value('value') ?? '{}', true);
+                    if (isset($shippingRules['prepaid'])) {
+                        $rule = $shippingRules['prepaid'];
+                        if (($rule['discount_type'] ?? '') === 'percent') {
+                            $p = floatval($rule['discount_value'] ?? 0) / 100;
+                            if ($p > 0 && $p < 1) {
+                                $displayCouponDiscount = ($order->discount_amount - ($order->subtotal * $p)) / (1 - $p);
+                                if ($displayCouponDiscount < 0) $displayCouponDiscount = 0;
+                                $displayPrepaidDiscount = $order->discount_amount - $displayCouponDiscount;
+                            }
+                        } elseif (($rule['discount_type'] ?? '') === 'flat') {
+                            $displayPrepaidDiscount = floatval($rule['discount_value'] ?? 0);
+                            $displayCouponDiscount = $order->discount_amount - $displayPrepaidDiscount;
+                            if ($displayCouponDiscount < 0) {
+                                $displayCouponDiscount = 0;
+                                $displayPrepaidDiscount = $order->discount_amount;
+                            }
                         }
                     }
                 }
@@ -335,14 +346,21 @@ $shipping = $order->shippingAddress;
         @if($displayCouponDiscount > 0)
         <div class="flex justify-between text-sm text-emerald-600">
           <span>Coupon Discount{{ $order->coupon_code ? ' ('.$order->coupon_code.')' : '' }}</span>
-          <span>-₹{{ number_format($displayCouponDiscount) }}</span>
+          <span>-₹{{ number_format($displayCouponDiscount, fmod($displayCouponDiscount, 1) != 0 ? 2 : 0) }}</span>
         </div>
         @endif
 
         @if($displayPrepaidDiscount > 0)
         <div class="flex justify-between text-sm text-emerald-600">
           <span>Prepaid Discount</span>
-          <span>-₹{{ number_format($displayPrepaidDiscount) }}</span>
+          <span>-₹{{ number_format($displayPrepaidDiscount, fmod($displayPrepaidDiscount, 1) != 0 ? 2 : 0) }}</span>
+        </div>
+        @endif
+
+        @if($displayGiftCardDiscount > 0)
+        <div class="flex justify-between text-sm text-emerald-600">
+          <span>Gift Card Discount{{ !empty($order->gift_card_code) ? ' ('.$order->gift_card_code.')' : '' }}</span>
+          <span>-₹{{ number_format($displayGiftCardDiscount, fmod($displayGiftCardDiscount, 1) != 0 ? 2 : 0) }}</span>
         </div>
         @endif
 

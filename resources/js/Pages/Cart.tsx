@@ -348,8 +348,8 @@ export default function CartPage() {
         }
 
         // Case C: A non-milestone manual coupon is applied (e.g. VIP or influencer promo)
-        // Keep it and re-calculate discount against current subtotal
-        if (cart.appliedCoupon && !isCurrentAMilestone) {
+        // Keep it and re-calculate discount against current subtotal (skip if upgrading magic coupon to milestone)
+        if (cart.appliedCoupon && !isCurrentAMilestone && !(bestMilestone && isCurrentAMagic)) {
             const revalidateManual = async () => {
                 try {
                     const res = await api.post('/api/coupons/apply', {
@@ -373,7 +373,7 @@ export default function CartPage() {
             };
             revalidateManual();
         }
-    }, [mounted, subtotal, milestoneCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), cart.appliedCoupon?.code]);
+    }, [mounted, subtotal, milestoneCoupons, magicCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), cart.appliedCoupon?.code]);
 
     if (!mounted) return <div className="min-h-[60vh]" />;
 

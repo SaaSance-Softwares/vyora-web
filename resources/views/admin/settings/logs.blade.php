@@ -87,7 +87,7 @@
     {{-- Level Summary Cards --}}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <a href="{{ route('admin.settings.logs', ['file' => $selectedFile]) }}"
-            class="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm hover:border-gray-300 transition-all">
+            class="bg-white border border-gray-100 rounded-2xl shadow-sm p-4 shadow-sm hover:border-gray-300 transition-all">
             <div class="text-[11px] font-black uppercase tracking-widest text-gray-400">Parsed Entries</div>
             <div class="text-2xl font-black text-gray-900 mt-1">{{ number_format($totalParsed) }}</div>
             <div class="text-[11px] text-gray-500 mt-0.5">Matching current filter: {{ number_format($paginatedLogs->total()) }}</div>
@@ -116,7 +116,7 @@
     </div>
 
     {{-- Filter Toolbar --}}
-    <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+    <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-5 shadow-sm">
         <form method="GET" action="{{ route('admin.settings.logs') }}" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div class="md:col-span-3">
                 <label for="file" class="block text-[11px] font-black uppercase tracking-widest text-gray-500 mb-1.5">Log File</label>
@@ -170,7 +170,7 @@
     </div>
 
     {{-- Log Entries Table --}}
-    <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+    <div class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden shadow-sm">
         <div class="px-6 py-3.5 border-b border-gray-100 bg-gray-50/70 flex flex-wrap items-center justify-between gap-3">
             <div class="text-xs font-bold text-gray-700">
                 Showing {{ $paginatedLogs->firstItem() ?? 0 }}–{{ $paginatedLogs->lastItem() ?? 0 }} of {{ number_format($paginatedLogs->total()) }} entries

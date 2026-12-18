@@ -263,13 +263,24 @@
                             </div>
 
                             <div>
-                                <h4 class="text-[10px] font-bold text-blue-700 uppercase tracking-wide mb-2">Abandoned Carts</h4>
+                                <h4 class="text-xs font-bold text-blue-700 uppercase tracking-wide mb-2">Abandoned Carts</h4>
                                 <ul class="space-y-1 mb-3">
-                                    <li class="text-xs font-mono bg-white px-2 py-1 rounded border border-blue-100 text-blue-900">{product_name}</li>
-                                    <li class="text-xs font-mono bg-white px-2 py-1 rounded border border-blue-100 text-blue-900">{cart_token}</li>
+                                    <li class="text-xs font-mono bg-white px-2.5 py-1.5 rounded border border-blue-100 text-blue-900">{product_name}</li>
+                                    <li class="text-xs font-mono bg-white px-2.5 py-1.5 rounded border border-blue-100 text-blue-900">{cart_token}</li>
                                 </ul>
-                                <div class="bg-blue-100/50 p-2 rounded text-[10px] text-blue-800 border border-blue-200">
-                                    <strong>To setup abandoned carts:</strong> Create a Marketing template named <code>abandoned_cart</code> in Meta. Set Header to Image (the product image is sent automatically). Map <code>{cart_token}</code> to a Dynamic URL button formatted like: <code>https://yoursite.com/cart/recover/{{1}}</code>
+                                <div class="bg-blue-100/60 p-3 rounded-lg text-xs sm:text-sm leading-relaxed text-blue-900 border border-blue-200 break-words">
+                                    <strong>To setup abandoned carts:</strong> Create a Marketing template named <code>abandoned_cart</code> in Meta. Set Header to Image (the product image is sent automatically). Map <code>{cart_token}</code> to a Dynamic URL button formatted like: <code class="block mt-1.5 bg-white/80 px-2 py-1 rounded border border-blue-200 text-xs break-all select-all">{{ url('/cart/recover') }}/@{{1}}</code>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 class="text-xs font-bold text-blue-700 uppercase tracking-wide mb-2">Product Reviews (Auto-Send)</h4>
+                                <ul class="space-y-1 mb-3">
+                                    <li class="text-xs font-mono bg-white px-2.5 py-1.5 rounded border border-blue-100 text-blue-900">@{{1}} → Customer Name</li>
+                                    <li class="text-xs font-mono bg-white px-2.5 py-1.5 rounded border border-blue-100 text-blue-900">@{{2}} → Product / Order</li>
+                                </ul>
+                                <div class="bg-blue-100/60 p-3 rounded-lg text-xs sm:text-sm leading-relaxed text-blue-900 border border-blue-200 break-words">
+                                    <strong>To setup auto product reviews:</strong> Create a Utility/Marketing template named <code>product_review_request</code>. Use <code>@{{1}}</code> for customer name and <code>@{{2}}</code> for product/order name. Add a <strong>Dynamic URL</strong> button: <code class="block mt-1.5 bg-white/80 px-2 py-1 rounded border border-blue-200 text-xs break-all select-all">{{ url('/review') }}/@{{1}}</code>
                                 </div>
                             </div>
 

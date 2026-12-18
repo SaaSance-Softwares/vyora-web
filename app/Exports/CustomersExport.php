@@ -60,7 +60,7 @@ class CustomersExport implements FromQuery, WithHeadings, WithMapping
      */
     public function map($user): array
     {
-        return [
+        return \App\Support\CsvHelper::sanitizeRow([
             $user->id,
             $user->name,
             $user->email,
@@ -79,7 +79,7 @@ class CustomersExport implements FromQuery, WithHeadings, WithMapping
             $user->registration_ip,
             $this->formatAddress($user->addresses->where('type', 'shipping')->first() ?? $user->addresses->first()),
             $this->formatAddress($user->addresses->where('type', 'billing')->first() ?? $user->addresses->first()),
-        ];
+        ]);
     }
 
     /**

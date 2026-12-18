@@ -45,7 +45,7 @@
 
     @if(empty($apiKey))
         {{-- ── INITIAL STATE: NO KEYS GENERATED YET ── --}}
-        <div class="bg-white rounded-2xl border border-gray-200 p-8 sm:p-12 text-center shadow-sm">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 sm:p-12 text-center shadow-sm">
             <div class="w-20 h-20 bg-gray-50 border border-gray-200 rounded-3xl mx-auto flex items-center justify-center mb-6 shadow-inner">
                 <svg class="w-10 h-10 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path>
@@ -87,7 +87,7 @@
     @else
         {{-- ── ACTIVE STATE: 2 KEYS ARE CONFIGURED ── --}}
         
-        <div class="bg-white rounded-2xl border border-gray-200 p-6 sm:p-8 shadow-sm space-y-6">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 shadow-sm space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-gray-100 gap-4">
                 <div>
                     <h3 class="text-lg font-black text-gray-900 tracking-tight">Active Security Keys</h3>
@@ -110,7 +110,7 @@
 
                 <div class="bg-gray-50 border border-gray-200 rounded-xl p-3.5 flex flex-col md:flex-row items-center justify-between gap-3">
                     <div class="w-full flex items-center space-x-3 overflow-hidden">
-                        <div class="w-8 h-8 rounded-lg bg-black text-white flex items-center justify-center flex-shrink-0">
+                        <div class="w-8 h-8 rounded-lg bg-gray-900 text-white flex items-center justify-center flex-shrink-0">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
                         </div>
                         <div class="flex-1 min-w-0">
@@ -196,7 +196,7 @@
         </div>
 
         {{-- 2. App Build & Platform Settings --}}
-        <form action="{{ route('admin.mobile-app.settings.update') }}" method="POST" class="bg-white rounded-2xl border border-gray-200 p-6 sm:p-8 shadow-sm space-y-6">
+        <form action="{{ route('admin.mobile-app.settings.update') }}" method="POST" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 shadow-sm space-y-6">
             @csrf
 
             <div>
@@ -220,7 +220,7 @@
 
                 <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
                     <input type="checkbox" name="build_enabled" value="1" {{ $buildEnabled ? 'checked' : '' }} class="sr-only peer">
-                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                 </label>
             </div>
 
@@ -253,7 +253,7 @@
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <a href="{{ route('admin.mobile-app.dashboard') }}" class="group p-5 bg-white rounded-2xl border border-gray-200 hover:border-black hover:shadow-md transition">
+                    <a href="{{ route('admin.mobile-app.dashboard') }}" class="group p-5 bg-white rounded-2xl border border-gray-100 shadow-sm hover:border-black hover:shadow-md transition">
                         <div class="w-10 h-10 rounded-xl bg-gray-100 group-hover:bg-black group-hover:text-white text-gray-800 flex items-center justify-center mb-3 transition">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
                         </div>
@@ -261,7 +261,7 @@
                         <p class="text-xs text-gray-500">View build status, target platforms (iOS/Android), and releases.</p>
                     </a>
 
-                    <a href="{{ route('admin.mobile-app.analytics') }}" class="group p-5 bg-white rounded-2xl border border-gray-200 hover:border-black hover:shadow-md transition">
+                    <a href="{{ route('admin.mobile-app.analytics') }}" class="group p-5 bg-white rounded-2xl border border-gray-100 shadow-sm hover:border-black hover:shadow-md transition">
                         <div class="w-10 h-10 rounded-xl bg-gray-100 group-hover:bg-black group-hover:text-white text-gray-800 flex items-center justify-center mb-3 transition">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
                         </div>
@@ -269,7 +269,7 @@
                         <p class="text-xs text-gray-500">Real-time mobile engagement, active devices, and checkout metrics.</p>
                     </a>
 
-                    <a href="{{ route('admin.mobile-app.ui') }}" class="group p-5 bg-white rounded-2xl border border-gray-200 hover:border-black hover:shadow-md transition">
+                    <a href="{{ route('admin.mobile-app.ui') }}" class="group p-5 bg-white rounded-2xl border border-gray-100 shadow-sm hover:border-black hover:shadow-md transition">
                         <div class="w-10 h-10 rounded-xl bg-gray-100 group-hover:bg-black group-hover:text-white text-gray-800 flex items-center justify-center mb-3 transition">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                         </div>

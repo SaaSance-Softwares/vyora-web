@@ -468,8 +468,21 @@ export default function OrderDetailsPage({ uuid }: { uuid: string }) {
             setReviewLoading(false);
         }
     };
+    const getEffectiveUnitPrice = (item: any) => {
+        const rawPrice = Number(item?.price) || 0;
+        if (!order?.items?.length) return rawPrice;
+        const itemsSubtotal = order.items.reduce((sum: number, i: any) => sum + (Number(i.price) || 0) * (i.quantity || 1), 0);
+        const giftCardDiscount = Number(order.gift_card_discount_amount) || 0;
+        const hasCouponOrPrepaid = order.coupon_discount_amount != null || order.prepaid_discount_amount != null;
+        const orderDiscount = hasCouponOrPrepaid
+            ? ((Number(order.coupon_discount_amount) || 0) + (Number(order.prepaid_discount_amount) || 0))
+            : Math.max(0, (Number(order.discount_amount) || 0) - giftCardDiscount);
+        if (itemsSubtotal <= 0 || orderDiscount <= 0) return rawPrice;
+        const discountRatio = Math.min(1, orderDiscount / itemsSubtotal);
+        return Math.max(0, Math.round(rawPrice * (1 - discountRatio) * 100) / 100);
+    };
     const getActionBreakup = (action: string) => {
-        if (!settings?.shipping_rules || !order) return { baseValue: 0, fee: 0, finalRefund: 0 };
+        if (!settings?.shipping_rules || !order) return { baseValue: 0, fee: 0, finalRefund: 0, cashRefund: 0, giftCardRefund: 0 };
         const method = String(order.payment_method).toLowerCase() === 'cod' ? 'cod' : 'prepaid';
         const feePercent = parseFloat(settings.shipping_rules[method]?.[`${action}_fee`] || '0');
         
@@ -479,20 +492,28 @@ export default function OrderDetailsPage({ uuid }: { uuid: string }) {
             if (itemsToCalculate.length > 0) {
                 itemsToCalculate.forEach(([id, qty]) => {
                     const item = order.items?.find(i => i.id === Number(id));
-                    if (item) baseOrderValue += Number(item.price) * qty;
+                    if (item) baseOrderValue += getEffectiveUnitPrice(item) * qty;
                 });
             } else {
-                baseOrderValue = order.items?.reduce((sum, item) => sum + (Number(item.price) * (item.quantity - (item.returned_quantity || 0))), 0) || 0;
+                baseOrderValue = order.items?.reduce((sum, item) => sum + (getEffectiveUnitPrice(item) * (item.quantity - (item.returned_quantity || 0))), 0) || 0;
             }
         } else {
-            baseOrderValue = order.items?.reduce((sum, item) => sum + (Number(item.price) * item.quantity), 0) || 0;
+            baseOrderValue = order.items?.reduce((sum, item) => sum + (getEffectiveUnitPrice(item) * item.quantity), 0) || 0;
         }
         
         const fee = (feePercent / 100) * baseOrderValue;
+        const finalRefund = Math.max(0, baseOrderValue - fee);
+        const giftCardUsed = Number(order.gift_card_discount_amount) || 0;
+        const maxCashPaid = Math.max(0, (Number(order.total_amount) || 0) - (Number(order.amount_refunded) || 0));
+        const cashRefund = giftCardUsed > 0 ? Math.min(finalRefund, maxCashPaid) : finalRefund;
+        const giftCardRefund = giftCardUsed > 0 ? Math.min(giftCardUsed, Math.max(0, finalRefund - cashRefund)) : 0;
+
         return {
             baseValue: baseOrderValue,
             fee: fee,
-            finalRefund: Math.max(0, baseOrderValue - fee)
+            finalRefund,
+            cashRefund,
+            giftCardRefund,
         };
     };
 
@@ -1212,7 +1233,12 @@ export default function OrderDetailsPage({ uuid }: { uuid: string }) {
                                                         <div className="flex-1 min-w-0 flex flex-col justify-center">
                                                             <span className="text-sm font-bold text-gray-900 line-clamp-1 leading-tight">{item.product_name}</span>
                                                             {getVariantName(item) && <span className="text-[11px] font-medium text-gray-500 mt-0.5">{getVariantName(item)}</span>}
-                                                            <span className="text-xs font-semibold text-gray-900 mt-1">{formatPrice(item.price)}</span>
+                                                            <div className="flex items-center gap-1.5 mt-1">
+                                                                <span className="text-xs font-semibold text-gray-900">{formatPrice(getEffectiveUnitPrice(item))}</span>
+                                                                {getEffectiveUnitPrice(item) < Number(item.price) && (
+                                                                    <span className="text-[10px] text-gray-400 line-through">{formatPrice(item.price)}</span>
+                                                                )}
+                                                            </div>
                                                         </div>
 
                                                         {selectedQty > 0 && (
@@ -1278,8 +1304,14 @@ export default function OrderDetailsPage({ uuid }: { uuid: string }) {
                                                     </div>
                                                     <div className="flex justify-between items-center text-sm font-bold pt-1">
                                                         <span className="text-gray-900">Estimated Refund</span>
-                                                        <span className="text-emerald-600">{formatPrice(breakup.finalRefund)}</span>
+                                                        <span className="text-emerald-600">{formatPrice(breakup.cashRefund)}</span>
                                                     </div>
+                                                    {breakup.giftCardRefund > 0 && (
+                                                        <div className="flex justify-between items-center text-xs font-semibold text-indigo-700">
+                                                            <span>Credit Back to Same Gift Card</span>
+                                                            <span>{formatPrice(breakup.giftCardRefund)}</span>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             );
                                         }

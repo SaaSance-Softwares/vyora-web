@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { formatPrice, getStoreCurrency } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { useUIStore } from '@/store/ui';
 import api from '@/lib/api';
-import { Link, Head, usePage } from '@inertiajs/react';
+import { Link, Head, router, usePage } from '@inertiajs/react';
 import { 
     Gift, ArrowRight, Check, Clock, ShieldCheck, 
     ShoppingBag, CreditCard, Users, Sparkles,
@@ -217,6 +218,45 @@ export default function GiftCardsPage() {
             .then(r => setCards(r.data))
             .catch(() => {})
             .finally(() => setLoading(false));
+
+        if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+            const gateway = params.get('gateway');
+            const sessionId = params.get('session_id');
+            const paypalToken = params.get('token');
+
+            if (gateway === 'stripe' && sessionId) {
+                api.post('/api/payments/stripe/verify', { session_id: sessionId })
+                    .then(async (res) => {
+                        if (res.data?.success && res.data?.template_id && res.data?.activation_token) {
+                            const activateRes = await api.post('/api/gift-cards/activate', {
+                                template_id: res.data.template_id,
+                                activation_token: res.data.activation_token,
+                            });
+                            if (activateRes.data?.success) {
+                                setSuccess('Gift card added to your wallet!');
+                                router.visit('/gift-cards/my-cards');
+                            }
+                        }
+                    })
+                    .catch(() => {});
+            } else if (gateway === 'paypal' && paypalToken) {
+                api.post('/api/payments/paypal/capture', { paypal_order_id: paypalToken })
+                    .then(async (res) => {
+                        if (res.data?.success && res.data?.template_id && res.data?.activation_token) {
+                            const activateRes = await api.post('/api/gift-cards/activate', {
+                                template_id: res.data.template_id,
+                                activation_token: res.data.activation_token,
+                            });
+                            if (activateRes.data?.success) {
+                                setSuccess('Gift card added to your wallet!');
+                                router.visit('/gift-cards/my-cards');
+                            }
+                        }
+                    })
+                    .catch(() => {});
+            }
+        }
     }, []);
 
     const handleBuy = async (card: GiftCardTemplate) => {
@@ -225,8 +265,26 @@ export default function GiftCardsPage() {
             return;
         }
 
+        const stripeEnabled = settings?.integrations?.['integration.stripe']?.enabled === '1';
+        const paypalEnabled = settings?.integrations?.['integration.paypal']?.enabled === '1';
+        const razorpayEnabled = settings?.integrations?.['integration.razorpay']?.enabled === '1';
+
         setBuying(card.id);
         try {
+            if (stripeEnabled && !razorpayEnabled) {
+                const res = await api.post('/api/payments/stripe/initiate', { type: 'gift_card', template_id: card.id });
+                if (res.data?.checkout_url) {
+                    window.location.href = res.data.checkout_url;
+                    return;
+                }
+            } else if (paypalEnabled && !razorpayEnabled) {
+                const res = await api.post('/api/payments/paypal/initiate', { type: 'gift_card', template_id: card.id });
+                if (res.data?.approve_url) {
+                    window.location.href = res.data.approve_url;
+                    return;
+                }
+            }
+
             const orderRes = await api.post('/api/payment/initiate', {
                 type: 'gift_card',
                 template_id: card.id,
@@ -237,8 +295,8 @@ export default function GiftCardsPage() {
             const options = {
                 key: orderRes.data.key,
                 amount: orderRes.data.amount,
-                currency: 'INR',
-                name: orderRes.data.name || 'Vyora',
+                currency: getStoreCurrency(),
+                name: orderRes.data.name || settings?.store_name || 'Store',
                 description: orderRes.data.description,
                 order_id: orderRes.data.order_id,
                 handler: async (response: any) => {
@@ -248,17 +306,18 @@ export default function GiftCardsPage() {
                         template_id: card.id,
                     });
 
-                    if (verifyRes.data.success) {
+                    if (verifyRes.data.success && verifyRes.data.activation_token) {
                         const activateRes = await api.post('/api/gift-cards/activate', {
                             template_id: card.id,
+                            activation_token: verifyRes.data.activation_token,
                         });
 
                         if (activateRes.data.success) {
-                            setSuccess(`₹${card.amount} gift card added to your wallet!`);
+                            setSuccess(`${formatPrice(card.amount)} gift card added to your wallet!`);
                             setCards(prev => prev.map(c =>
                                 c.id === card.id ? { ...c, purchased_count: c.purchased_count + 1 } : c
                             ));
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            router.visit('/gift-cards/my-cards');
                         }
                     }
                 },

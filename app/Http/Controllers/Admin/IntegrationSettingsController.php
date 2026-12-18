@@ -35,9 +35,27 @@ class IntegrationSettingsController extends Controller
             'label' => 'Search & Authentication',
             'description' => 'Power instant storefront search and one-click social login.',
         ],
+        'artificial_intelligence' => [
+            'label' => 'Artificial Intelligence',
+            'description' => 'Automate product copy, SEO metadata, and AEO FAQs aligned with your brand DNA.',
+        ],
     ];
 
     private $integrations = [
+        'stripe' => [
+            'name' => 'Stripe',
+            'description' => 'Accept global Credit/Debit Cards, Apple Pay & Google Pay via Stripe',
+            'icon' => 'stripe',
+            'category' => 'payments_accounting',
+            'status' => 'active',
+        ],
+        'paypal' => [
+            'name' => 'PayPal',
+            'description' => 'Accept PayPal balance, cards & pay-later globally via PayPal',
+            'icon' => 'paypal',
+            'category' => 'payments_accounting',
+            'status' => 'active',
+        ],
         'razorpay' => [
             'name' => 'Razorpay',
             'description' => 'Accept UPI, Cards, Net Banking & Wallets via Razorpay',
@@ -143,6 +161,13 @@ class IntegrationSettingsController extends Controller
             'icon' => 'google-merchant',
             'category' => 'analytics_ads',
             'status' => 'active',
+        ],
+        'gemini' => [
+            'name' => 'Google Gemini AI',
+            'description' => 'Generate brand-aligned product titles, descriptions, SEO metadata & AEO FAQs from your Business DNA',
+            'icon' => 'gemini',
+            'category' => 'artificial_intelligence',
+            'status' => 'soon',
         ],
         'ondc' => [
             'name' => 'ONDC Network Integration',
@@ -259,6 +284,10 @@ class IntegrationSettingsController extends Controller
             'client_id' => $rows->get('client_id') ? $this->maybeDecrypt($rows->get('client_id')->value) : '',
             'key_id' => $rows->get('key_id') ? $this->maybeDecrypt($rows->get('key_id')->value) : '',
             'key_secret' => $rows->get('key_secret') ? $this->maskedSecret($rows->get('key_secret')->value) : '',
+            'publishable_key' => $rows->get('publishable_key') ? $this->maybeDecrypt($rows->get('publishable_key')->value) : '',
+            'secret_key' => $rows->get('secret_key') ? $this->maskedSecret($rows->get('secret_key')->value) : '',
+            'webhook_secret' => $rows->get('webhook_secret') ? $this->maskedSecret($rows->get('webhook_secret')->value) : '',
+            'webhook_id' => $rows->get('webhook_id') ? $this->maybeDecrypt($rows->get('webhook_id')->value) : '',
             'client_secret' => $rows->get('client_secret') ? $this->maskedSecret($rows->get('client_secret')->value) : '',
             'measurement_id' => $rows->get('measurement_id') ? $this->maybeDecrypt($rows->get('measurement_id')->value) : '',
             'pixel_id' => $rows->get('pixel_id') ? $this->maybeDecrypt($rows->get('pixel_id')->value) : '',
@@ -315,6 +344,7 @@ class IntegrationSettingsController extends Controller
             'whatsapp_phone_id' => $rows->get('whatsapp_phone_id') ? $this->maybeDecrypt($rows->get('whatsapp_phone_id')->value) : '',
             'whatsapp_business_account_id' => $rows->get('whatsapp_business_account_id') ? $this->maybeDecrypt($rows->get('whatsapp_business_account_id')->value) : '',
             'whatsapp_webhook_verify_token' => $rows->get('whatsapp_webhook_verify_token') ? $this->maskedSecret($rows->get('whatsapp_webhook_verify_token')->value) : '',
+            'whatsapp_app_secret' => $rows->get('whatsapp_app_secret') ? $this->maskedSecret($rows->get('whatsapp_app_secret')->value) : '',
             'whatsapp_template_confirmed' => $rows->get('whatsapp_template_confirmed') ? $this->maybeDecrypt($rows->get('whatsapp_template_confirmed')->value) : '',
             'whatsapp_template_shipped' => $rows->get('whatsapp_template_shipped') ? $this->maybeDecrypt($rows->get('whatsapp_template_shipped')->value) : '',
             'whatsapp_template_cancelled' => $rows->get('whatsapp_template_cancelled') ? $this->maybeDecrypt($rows->get('whatsapp_template_cancelled')->value) : '',
@@ -368,6 +398,14 @@ class IntegrationSettingsController extends Controller
 
         if ($slug === 'razorpay') {
             return $this->updateRazorpay($request);
+        }
+
+        if ($slug === 'stripe') {
+            return $this->updateStripe($request);
+        }
+
+        if ($slug === 'paypal') {
+            return $this->updatePayPal($request);
         }
 
         if ($slug === 'qikink') {
@@ -545,6 +583,7 @@ class IntegrationSettingsController extends Controller
             'whatsapp_phone_id' => 'required|string|max:255',
             'whatsapp_business_account_id' => 'required|string|max:255',
             'whatsapp_webhook_verify_token' => 'nullable|string|max:255',
+            'whatsapp_app_secret' => 'nullable|string|max:255',
             'whatsapp_template_confirmed' => 'nullable|string|max:255',
             'whatsapp_template_shipped' => 'nullable|string|max:255',
             'whatsapp_template_cancelled' => 'nullable|string|max:255',
@@ -587,6 +626,9 @@ class IntegrationSettingsController extends Controller
 
         if ($request->filled('whatsapp_webhook_verify_token') && ! str_contains($request->whatsapp_webhook_verify_token, '****')) {
             ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'whatsapp_webhook_verify_token'], ['value' => Crypt::encryptString(trim($request->whatsapp_webhook_verify_token)), 'type' => 'string']);
+        }
+        if ($request->filled('whatsapp_app_secret') && ! str_contains($request->whatsapp_app_secret, '****')) {
+            ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'whatsapp_app_secret'], ['value' => Crypt::encryptString(trim($request->whatsapp_app_secret)), 'type' => 'string']);
         }
 
         return redirect()->back()->with('success', 'WhatsApp settings saved successfully.');
@@ -645,6 +687,113 @@ class IntegrationSettingsController extends Controller
         }
 
         return redirect()->back()->with('success', 'Razorpay settings saved successfully.');
+    }
+
+    private function updateStripe(Request $request)
+    {
+        $request->strictValidate([
+            'enabled' => 'nullable|boolean',
+            'mode' => 'required|in:test,live',
+            'publishable_key' => 'required|string|max:255',
+            'secret_key' => 'required|string|max:255|min:4',
+            'webhook_secret' => 'nullable|string|max:255',
+        ]);
+
+        $group = 'integration.stripe';
+
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'enabled'], ['value' => $request->boolean('enabled') ? '1' : '0']);
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'mode'], ['value' => $request->mode]);
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'publishable_key'], ['value' => Crypt::encryptString($request->publishable_key)]);
+
+        if (! str_contains($request->secret_key, '****')) {
+            ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'secret_key'], ['value' => Crypt::encryptString($request->secret_key)]);
+        }
+
+        if ($request->filled('webhook_secret') && ! str_contains($request->webhook_secret, '****')) {
+            ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'webhook_secret'], ['value' => Crypt::encryptString($request->webhook_secret)]);
+        }
+
+        return redirect()->back()->with('success', 'Stripe settings saved successfully.');
+    }
+
+    public function testStripe(Request $request)
+    {
+        $rows = ThemeSetting::where('group', 'integration.stripe')->get()->keyBy('key');
+
+        try {
+            $secretKey = $this->maybeDecrypt($rows->get('secret_key')?->value ?? '');
+            if (! $secretKey) {
+                return response()->json(['success' => false, 'message' => 'Stripe Secret Key not configured. Save your keys first.']);
+            }
+
+            $response = \Illuminate\Support\Facades\Http::withBasicAuth($secretKey, '')
+                ->timeout(10)
+                ->get('https://api.stripe.com/v1/balance');
+
+            if ($response->successful()) {
+                return response()->json(['success' => true, 'message' => 'Connection successful! Stripe credentials are valid.']);
+            }
+
+            return response()->json(['success' => false, 'message' => $response->json('error.message') ?? 'Authentication failed. Check your Stripe Secret Key.']);
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => 'Connection failed: '.$e->getMessage()]);
+        }
+    }
+
+    private function updatePayPal(Request $request)
+    {
+        $request->strictValidate([
+            'enabled' => 'nullable|boolean',
+            'mode' => 'required|in:sandbox,live',
+            'client_id' => 'required|string|max:255',
+            'client_secret' => 'required|string|max:255|min:4',
+            'webhook_id' => 'nullable|string|max:255',
+        ]);
+
+        $group = 'integration.paypal';
+
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'enabled'], ['value' => $request->boolean('enabled') ? '1' : '0']);
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'mode'], ['value' => $request->mode]);
+        ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'client_id'], ['value' => Crypt::encryptString($request->client_id)]);
+
+        if (! str_contains($request->client_secret, '****')) {
+            ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'client_secret'], ['value' => Crypt::encryptString($request->client_secret)]);
+        }
+
+        if ($request->filled('webhook_id')) {
+            ThemeSetting::updateOrCreate(['group' => $group, 'key' => 'webhook_id'], ['value' => Crypt::encryptString($request->webhook_id)]);
+        }
+
+        return redirect()->back()->with('success', 'PayPal settings saved successfully.');
+    }
+
+    public function testPayPal(Request $request)
+    {
+        $rows = ThemeSetting::where('group', 'integration.paypal')->get()->keyBy('key');
+
+        try {
+            $clientId = $this->maybeDecrypt($rows->get('client_id')?->value ?? '');
+            $clientSecret = $this->maybeDecrypt($rows->get('client_secret')?->value ?? '');
+            $mode = $rows->get('mode')?->value ?? 'sandbox';
+
+            if (! $clientId || ! $clientSecret) {
+                return response()->json(['success' => false, 'message' => 'PayPal credentials not configured. Save your keys first.']);
+            }
+
+            $baseUrl = $mode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+            $response = \Illuminate\Support\Facades\Http::withBasicAuth($clientId, $clientSecret)
+                ->asForm()
+                ->timeout(10)
+                ->post("{$baseUrl}/v1/oauth2/token", ['grant_type' => 'client_credentials']);
+
+            if ($response->successful() && $response->json('access_token')) {
+                return response()->json(['success' => true, 'message' => 'Connection successful! PayPal credentials are valid.']);
+            }
+
+            return response()->json(['success' => false, 'message' => $response->json('error_description') ?? 'Authentication failed. Check your Client ID and Secret.']);
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => 'Connection failed: '.$e->getMessage()]);
+        }
     }
 
     // ── Test Connection (AJAX) ────────────────────────────────────────────────

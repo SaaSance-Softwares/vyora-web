@@ -3,7 +3,7 @@
 @section('header', 'Edit Page')
 
 @section('content')
-<div class="max-w-5xl mx-auto">
+<div class="w-full">
     <div class="bg-white rounded-lg shadow-sm border border-gray-200">
         <div class="p-6 border-b border-gray-100 flex justify-between items-center">
             <h1 class="text-xl font-bold">Page Settings: {{ $mnpage->title }}</h1>
@@ -109,7 +109,7 @@
                         <span class="text-xs text-gray-400 italic px-3 py-2">Home Page cannot be deleted</span>
                     @endif
                 </div>
-                <button type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors">
+                <button type="submit" class="bg-gray-900 text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-black transition-colors">
                     Update Page
                 </button>
             </div>

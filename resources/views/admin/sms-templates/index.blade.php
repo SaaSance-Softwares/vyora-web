@@ -6,7 +6,7 @@
 <div class="w-full">
     <div class="flex items-center justify-between mb-6">
         <p class="text-sm text-gray-500">Manage SMS templates for automated notifications.</p>
-        <a href="{{ route('admin.sms-templates.create') }}" class="px-4 py-2 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition-colors shadow-sm">
+        <a href="{{ route('admin.sms-templates.create') }}" class="px-4 py-2 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-black transition-colors shadow-sm">
             + Create Template
         </a>
     </div>
@@ -17,10 +17,10 @@
     </div>
     @endif
 
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm text-gray-500">
-                <thead class="bg-gray-50/50 text-xs font-black uppercase tracking-widest text-gray-400 border-b border-gray-100">
+                <thead class="bg-gray-50/50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
                     <tr>
                         <th class="px-6 py-4">Template Name</th>
                         <th class="px-6 py-4 w-1/2">Content Preview</th>

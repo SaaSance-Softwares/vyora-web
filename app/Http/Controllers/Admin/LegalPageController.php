@@ -29,7 +29,7 @@ class LegalPageController extends Controller
             'content' => 'required|string|max:2000000',
             'meta_title' => 'nullable|string|max:255',
             'meta_description' => 'nullable|string|max:5000',
-            'meta_image' => 'nullable|image|max:2048',
+            'meta_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048', new \App\Rules\SafeMediaFile()],
             'is_published' => 'boolean',
         ]);
 
@@ -69,7 +69,7 @@ class LegalPageController extends Controller
             'content' => 'required|string|max:2000000',
             'meta_title' => 'nullable|string|max:255',
             'meta_description' => 'nullable|string|max:5000',
-            'meta_image' => 'nullable|image|max:2048',
+            'meta_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048', new \App\Rules\SafeMediaFile()],
             'is_published' => 'boolean',
         ]);
 

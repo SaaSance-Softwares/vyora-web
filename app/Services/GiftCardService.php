@@ -224,28 +224,37 @@ class GiftCardService
         }
 
         return DB::transaction(function () use ($card, $requestedAmount, $performedBy, $orderId) {
-            $deduct = min($card->remaining_amount, $requestedAmount);
-            $newUsed = $card->used_amount + $deduct;
-            $newRemaining = $card->remaining_amount - $deduct;
+            $lockedCard = GiftCard::where('id', $card->id)->lockForUpdate()->first();
+            if (! $lockedCard || ! $lockedCard->isRedeemable() || $lockedCard->remaining_amount <= 0) {
+                return ['success' => false, 'amount_deducted' => 0, 'message' => 'This gift card is no longer valid or has no remaining balance.'];
+            }
+
+            $deduct = min((float) $lockedCard->remaining_amount, $requestedAmount);
+            if ($deduct <= 0) {
+                return ['success' => false, 'amount_deducted' => 0, 'message' => 'Invalid redemption amount.'];
+            }
+
+            $newUsed = $lockedCard->used_amount + $deduct;
+            $newRemaining = $lockedCard->remaining_amount - $deduct;
             $newStatus = $newRemaining <= 0 ? 'used' : 'partially_used';
 
-            $card->update([
+            $lockedCard->update([
                 'used_amount' => $newUsed,
                 'remaining_amount' => $newRemaining,
                 'status' => $newStatus,
             ]);
 
             GiftCardTransaction::create([
-                'gift_card_id' => $card->id,
+                'gift_card_id' => $lockedCard->id,
                 'order_id' => $orderId,
                 'type' => 'redemption',
                 'amount_used' => $deduct,
-                'description' => "Redeemed ₹{$deduct} for order#{$orderId}",
+                'description' => "Redeemed {$deduct} for order#{$orderId}",
                 'performed_by' => $performedBy,
                 'transaction_date' => now(),
             ]);
 
-            return ['success' => true, 'amount_deducted' => $deduct, 'message' => "₹{$deduct} redeemed successfully.", 'card' => $card->fresh()];
+            return ['success' => true, 'amount_deducted' => $deduct, 'message' => "{$deduct} redeemed successfully.", 'card' => $lockedCard->fresh()];
         });
     }
 
@@ -273,6 +282,66 @@ class GiftCardService
                 'remaining_amount' => 0,
                 'status' => 'withdrawn',
             ]);
+        });
+    }
+
+    /**
+     * Credit a refund amount back onto the original GiftCard used for an order.
+     */
+    public function refundToCardForOrder(\App\Models\Order $order, float $amount, ?int $performedBy = null): float
+    {
+        if ($amount <= 0) {
+            return 0.0;
+        }
+
+        $redemptionTx = GiftCardTransaction::where('order_id', $order->id)
+            ->where('type', 'redemption')
+            ->latest('id')
+            ->first();
+
+        if (! $redemptionTx) {
+            return 0.0;
+        }
+
+        return DB::transaction(function () use ($order, $redemptionTx, $amount, $performedBy) {
+            $lockedCard = GiftCard::where('id', $redemptionTx->gift_card_id)->lockForUpdate()->first();
+            if (! $lockedCard) {
+                return 0.0;
+            }
+
+            $alreadyRefunded = (float) GiftCardTransaction::where('gift_card_id', $lockedCard->id)
+                ->where('order_id', $order->id)
+                ->where('type', 'refund')
+                ->sum('amount_used');
+
+            $maxRefundableToCard = max(0.0, min((float) $redemptionTx->amount_used - $alreadyRefunded, (float) $lockedCard->used_amount));
+            $credit = round(min($amount, $maxRefundableToCard), 2);
+
+            if ($credit <= 0) {
+                return 0.0;
+            }
+
+            $newUsed = max(0.0, round((float) $lockedCard->used_amount - $credit, 2));
+            $newRemaining = min((float) $lockedCard->amount, round((float) $lockedCard->remaining_amount + $credit, 2));
+            $newStatus = $newUsed <= 0 ? 'active' : ($newRemaining > 0 ? 'partially_used' : 'used');
+
+            $lockedCard->update([
+                'used_amount' => $newUsed,
+                'remaining_amount' => $newRemaining,
+                'status' => $newStatus,
+            ]);
+
+            GiftCardTransaction::create([
+                'gift_card_id' => $lockedCard->id,
+                'order_id' => $order->id,
+                'type' => 'refund',
+                'amount_used' => $credit,
+                'description' => "Refunded ₹{$credit} from Order #{$order->order_number}",
+                'performed_by' => $performedBy,
+                'transaction_date' => now(),
+            ]);
+
+            return $credit;
         });
     }
 }

@@ -182,13 +182,13 @@ class ReturnRequestController extends Controller
 
             return response()->streamDownload(function () use ($exportRows) {
                 $out = fopen('php://output', 'w');
-                fputcsv($out, [
+                \App\Support\CsvHelper::putCsv($out, [
                     'RMA UUID', 'Order Number', 'Type', 'Status', 'Customer Name', 'Email',
                     'Items Count', 'Reason', 'Fee Deducted', 'Refund Amount', 'Fee Payment Status',
                     'Requested At', 'Approved At', 'Received At', 'Completed At',
                 ]);
                 foreach ($exportRows as $r) {
-                    fputcsv($out, [
+                    \App\Support\CsvHelper::putCsv($out, [
                         $r->uuid,
                         $r->order?->order_number ?? 'N/A',
                         strtoupper($r->type),
@@ -241,7 +241,7 @@ class ReturnRequestController extends Controller
 
     public function show($id)
     {
-        $returnRequest = ReturnRequest::with(['order', 'user', 'items.orderItem.product'])->findOrFail($id);
+        $returnRequest = ReturnRequest::with(['order.items', 'user', 'items.orderItem.product'])->findOrFail($id);
         return view('admin.returns.show', compact('returnRequest'));
     }
 
@@ -249,7 +249,8 @@ class ReturnRequestController extends Controller
     {
         $request->validate([
             'status' => 'required|in:pending,approved,rejected,received,completed',
-            'refund_amount' => 'nullable|numeric|min:0'
+            'refund_amount' => 'nullable|numeric|min:0',
+            'gift_card_refund_amount' => 'nullable|numeric|min:0',
         ]);
 
         $returnRequest = ReturnRequest::with('items.orderItem')->findOrFail($id);
@@ -267,27 +268,50 @@ class ReturnRequestController extends Controller
             }
 
             if ($request->status === 'completed' && $oldStatus !== 'completed') {
-                // If it's a return, update amount refunded and returned quantities
-                if ($returnRequest->type === 'return') {
-                    $refundAmount = $request->input('refund_amount', 0);
-                    $returnRequest->refund_amount = $refundAmount;
-                    
-                    $order = $returnRequest->order;
-                    $order->amount_refunded = ($order->amount_refunded ?? 0) + $refundAmount;
-                    $order->balance_due = max(0, $order->total_amount - $order->amount_paid - $order->amount_refunded);
-                    $order->save();
+                $order = $returnRequest->order;
 
-                    // Update returned quantity on items
+                // If it's a return, update amount refunded, gift card credit back, returned quantities, stock, and order status
+                if ($returnRequest->type === 'return') {
+                    $refundAmount = (float) $request->input('refund_amount', 0);
+                    $giftCardRefundRequested = (float) $request->input('gift_card_refund_amount', 0);
+
+                    if ($order && $giftCardRefundRequested > 0) {
+                        $creditedToCard = app(\App\Services\GiftCardService::class)
+                            ->refundToCardForOrder($order, $giftCardRefundRequested, auth()->id());
+                    }
+
+                    $returnRequest->refund_amount = $refundAmount;
+
+                    // Update returned quantity on items and restock inventory
                     foreach ($returnRequest->items as $item) {
                         $orderItem = $item->orderItem;
                         if ($orderItem) {
                             $orderItem->returned_quantity = ($orderItem->returned_quantity ?? 0) + $item->quantity;
                             $orderItem->save();
-                            
-                            // Restock inventory
+
                             DB::table('skus')->where('id', $orderItem->sku_id)->increment('stock', $item->quantity);
                         }
                     }
+
+                    if ($order) {
+                        $order->load('items');
+                        $totalOrdered = (int) $order->items->sum('quantity');
+                        $totalReturned = (int) $order->items->sum(fn ($i) => (int) ($i->returned_quantity ?? 0));
+                        $hasPartialStatus = \App\Models\OrderStatus::whereRaw('LOWER(name) = ?', ['partially returned'])->exists();
+
+                        $order->amount_refunded = ($order->amount_refunded ?? 0) + $refundAmount;
+                        $order->balance_due = max(0, $order->total_amount - $order->amount_paid - $order->amount_refunded);
+                        $order->status = ($totalOrdered > 0 && $totalReturned < $totalOrdered && $hasPartialStatus)
+                            ? 'partially returned'
+                            : 'returned';
+                        if ($order->amount_paid > 0 && $order->amount_refunded >= $order->amount_paid) {
+                            $order->payment_status = 'refunded';
+                        }
+                        $order->save();
+                    }
+                } elseif ($returnRequest->type === 'exchange' && $order) {
+                    $order->status = 'exchanged';
+                    $order->save();
                 }
             }
 

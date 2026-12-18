@@ -1,4 +1,6 @@
 // Declare global window properties for TS
+import { getStoreCurrency } from './utils';
+
 declare global {
     interface Window {
         dataLayer: any[];
@@ -172,7 +174,7 @@ export const trackViewContent = (product: any, variantSkuCode?: string) => {
     
     // GA4
     gtag('event', 'view_item', {
-        currency: 'INR',
+        currency: getStoreCurrency(),
         value: value,
         items: [
             {
@@ -190,7 +192,7 @@ export const trackViewContent = (product: any, variantSkuCode?: string) => {
         content_name: title,
         content_type: 'product',
         value: value,
-        currency: 'INR'
+        currency: getStoreCurrency()
     });
 
     // Snapchat
@@ -198,7 +200,7 @@ export const trackViewContent = (product: any, variantSkuCode?: string) => {
         item_ids: [productId],
         item_category: 'product',
         price: value,
-        currency: 'INR'
+        currency: getStoreCurrency()
     });
 };
 
@@ -211,7 +213,7 @@ export const trackAddToCart = (product: any, quantity: number = 1, variantSkuCod
 
     // GA4
     gtag('event', 'add_to_cart', {
-        currency: 'INR',
+        currency: getStoreCurrency(),
         value: value,
         items: [
             {
@@ -229,14 +231,14 @@ export const trackAddToCart = (product: any, quantity: number = 1, variantSkuCod
         content_name: title,
         content_type: 'product',
         value: value,
-        currency: 'INR'
+        currency: getStoreCurrency()
     });
 
     // Snapchat
     snaptr('track', 'ADD_CART', {
         item_ids: [productId],
         price: value,
-        currency: 'INR'
+        currency: getStoreCurrency()
     });
 };
 
@@ -248,7 +250,7 @@ export const trackAddToWishlist = (product: any, variantSkuCode?: string) => {
 
     // GA4
     gtag('event', 'add_to_wishlist', {
-        currency: 'INR',
+        currency: getStoreCurrency(),
         value: value,
         items: [
             {
@@ -266,14 +268,14 @@ export const trackAddToWishlist = (product: any, variantSkuCode?: string) => {
         content_name: title,
         content_type: 'product',
         value: value,
-        currency: 'INR'
+        currency: getStoreCurrency()
     });
 
     // Snapchat
     snaptr('track', 'SAVE', {
         item_ids: [productId],
         price: value,
-        currency: 'INR'
+        currency: getStoreCurrency()
     });
 };
 
@@ -290,7 +292,7 @@ export const trackInitiateCheckout = (cartTotal: number, items: any[], customerD
 
     // GA4
     gtag('event', 'begin_checkout', {
-        currency: 'INR',
+        currency: getStoreCurrency(),
         value: cartTotal,
         items: gaItems
     });
@@ -301,14 +303,14 @@ export const trackInitiateCheckout = (cartTotal: number, items: any[], customerD
         content_type: 'product',
         value: cartTotal,
         num_items: items.reduce((sum, item) => sum + (item.quantity || 1), 0),
-        currency: 'INR'
+        currency: getStoreCurrency()
     }, customerData);
 
     // Snapchat
     snaptr('track', 'START_CHECKOUT', {
         item_ids: productIds,
         price: cartTotal,
-        currency: 'INR',
+        currency: getStoreCurrency(),
         number_items: items.reduce((sum, item) => sum + (item.quantity || 1), 0)
     });
 };
@@ -327,7 +329,7 @@ export const trackPurchase = (transactionId: string, total: number, items: any[]
     gtag('event', 'purchase', {
         transaction_id: transactionId,
         value: total,
-        currency: 'INR',
+        currency: getStoreCurrency(),
         items: gaItems
     });
 
@@ -336,7 +338,7 @@ export const trackPurchase = (transactionId: string, total: number, items: any[]
         content_ids: productIds,
         content_type: 'product',
         value: total,
-        currency: 'INR',
+        currency: getStoreCurrency(),
         num_items: items.reduce((sum, item) => sum + (item.quantity || 1), 0)
     }, customerData, `purchase_${transactionId}`);
 
@@ -345,7 +347,7 @@ export const trackPurchase = (transactionId: string, total: number, items: any[]
         transaction_id: transactionId,
         item_ids: productIds,
         price: total,
-        currency: 'INR',
+        currency: getStoreCurrency(),
         number_items: items.reduce((sum, item) => sum + (item.quantity || 1), 0)
     });
 };

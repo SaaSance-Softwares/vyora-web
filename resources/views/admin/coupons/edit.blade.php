@@ -233,7 +233,7 @@
                         <span class="text-sm font-bold">Active Status</span>
                         <div class="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" name="is_active" value="1" {{ $isActive ? 'checked' : '' }} class="sr-only peer">
-                            <div class="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-emerald-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                            <div class="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-green-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
                         </div>
                     </label>
 
@@ -274,15 +274,17 @@
                         </div>
                         <div>
                             <label for="usage_limit" class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">Global Usage Limit</label>
-                            <input id="usage_limit" type="number" name="usage_limit" value="{{ old('usage_limit', $coupon->usage_limit) }}"
+                            <input id="usage_limit" type="number" min="0" name="usage_limit" value="{{ old('usage_limit', $coupon->usage_limit) }}"
                                    placeholder="Unlimited"
                                    class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+                            <p class="text-[11px] text-gray-400 mt-1">Leave blank or enter 0 for unlimited.</p>
                         </div>
                         <div>
                             <label for="usage_limit_per_user" class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">Per User Limit</label>
-                            <input id="usage_limit_per_user" type="number" name="usage_limit_per_user" value="{{ old('usage_limit_per_user', $coupon->usage_limit_per_user) }}"
+                            <input id="usage_limit_per_user" type="number" min="0" name="usage_limit_per_user" value="{{ old('usage_limit_per_user', $coupon->usage_limit_per_user) }}"
                                    placeholder="Unlimited"
                                    class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+                            <p class="text-[11px] text-gray-400 mt-1">Leave blank or enter 0 for unlimited.</p>
                         </div>
                     </div>
                 </div>

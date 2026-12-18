@@ -36,7 +36,7 @@
                             </select>
                         </div>
                         <div class="pt-5">
-                            <button type="submit" class="w-full bg-black text-white px-6 py-2 rounded-lg font-bold shadow-sm hover:bg-gray-800 transition-colors flex justify-center items-center gap-1.5 text-[11px] uppercase tracking-wide">
+                            <button type="submit" class="w-full bg-gray-900 text-white px-6 py-2 rounded-lg font-bold shadow-sm hover:bg-black transition-colors flex justify-center items-center gap-1.5 text-[11px] uppercase tracking-wide">
                                 Save Footer
                             </button>
                         </div>
@@ -309,7 +309,8 @@
                     if (data.success) {
                         this.columns[colIndex].items[itemIndex].image_url = data.url;
                     } else {
-                        alert(data.error || 'Upload failed');
+                        const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+                        alert(firstErr || data.message || data.error || 'Upload failed');
                     }
                 } catch (err) {
                     alert('Upload failed: ' + err.message);

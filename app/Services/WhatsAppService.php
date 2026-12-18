@@ -996,6 +996,103 @@ class WhatsAppService
     }
 
     /**
+     * Send a WhatsApp review request with a strict single-use token link for a delivered order (Online or POS).
+     */
+    public function sendOrderReviewWhatsApp(Order $order, string $token, ?\App\Models\WhatsappTemplate $template = null): bool
+    {
+        if (! $this->isEnabled()) {
+            return false;
+        }
+
+        $order->loadMissing(['user', 'shippingAddress', 'items.product']);
+
+        if ($order->user) {
+            $prefs = is_array($order->user->marketing_preferences) ? $order->user->marketing_preferences : [];
+            if ($order->user->has_consented_to_marketing === false || ($prefs['whatsapp'] ?? true) === false) {
+                return false;
+            }
+        }
+
+        $phone = $order->customer_phone
+            ?? $order->user?->phone
+            ?? $order->shippingAddress?->phone;
+
+        if (! $phone) {
+            return false;
+        }
+
+        if (! $template) {
+            $templateName = ThemeSetting::where('group', 'integration.whatsapp')->where('key', 'whatsapp_review_template')->value('value')
+                ?? 'product_review_request';
+            $template = \App\Models\WhatsappTemplate::where('name', $templateName)->first();
+        }
+
+        if (! $template) {
+            return false;
+        }
+
+        $customerName = $order->user?->name
+            ?? $order->customer_name
+            ?? $order->shippingAddress?->name
+            ?? 'Customer';
+
+        $firstItemName = $order->items->first()?->product_name
+            ?? $order->items->first()?->product?->name
+            ?? ('Order #' . $order->order_number);
+
+        $components = [];
+        $hasBodyVars = false;
+        $hasUrlButton = false;
+
+        if (is_array($template->components)) {
+            foreach ($template->components as $c) {
+                $type = strtoupper((string) ($c['type'] ?? ''));
+                if ($type === 'BODY' && str_contains((string) ($c['text'] ?? ''), '{{1}}')) {
+                    $hasBodyVars = true;
+                }
+                if ($type === 'BUTTONS' && is_array($c['buttons'] ?? null)) {
+                    foreach ($c['buttons'] as $btnIndex => $btn) {
+                        if (strtoupper((string) ($btn['type'] ?? '')) === 'URL' && str_contains((string) ($btn['url'] ?? ''), '{{1}}')) {
+                            $hasUrlButton = true;
+                            $components[] = [
+                                'type' => 'button',
+                                'sub_type' => 'url',
+                                'index' => (string) $btnIndex,
+                                'parameters' => [
+                                    ['type' => 'text', 'text' => $token],
+                                ],
+                            ];
+                        }
+                    }
+                }
+            }
+        }
+
+        if ($hasBodyVars) {
+            $bodyParams = [
+                ['type' => 'text', 'text' => (string) $customerName],
+            ];
+            if (is_array($template->components)) {
+                foreach ($template->components as $c) {
+                    if (strtoupper((string) ($c['type'] ?? '')) === 'BODY' && str_contains((string) ($c['text'] ?? ''), '{{2}}')) {
+                        $bodyParams[] = ['type' => 'text', 'text' => (string) $firstItemName];
+                        break;
+                    }
+                }
+            }
+            array_unshift($components, [
+                'type' => 'body',
+                'parameters' => $bodyParams,
+            ]);
+        }
+
+        // If template has no dynamic URL button placeholder, ensure review URL is still passed if body has {{2}}
+        unset($hasUrlButton);
+
+        return (bool) $this->sendTemplate($phone, $template->name, $template->language ?? 'en_US', $components);
+    }
+
+    /**
      * Send a promotional campaign template to a single recipient and return detailed status + Meta message_id.
      */
     public function sendCampaignTemplate(

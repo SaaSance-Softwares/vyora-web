@@ -455,11 +455,12 @@ class MobileAppController extends Controller
         $this->ensureBuildEnabled();
 
         $request->validate([
-            'image' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:10240',
+            'image' => ['required', 'image', 'mimes:jpeg,png,jpg,webp,gif', 'max:10240', new \App\Rules\SafeMediaFile()],
         ]);
 
         $file = $request->file('image');
-        $filename = 'app_section_' . time() . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
+        $ext = $file->guessExtension() ?: 'jpg';
+        $filename = 'app_section_' . time() . '_' . Str::random(8) . '.' . $ext;
         $destination = public_path('storage/mobile-app/sections');
         if (!file_exists($destination)) {
             mkdir($destination, 0755, true);

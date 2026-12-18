@@ -53,8 +53,49 @@ class SystemUpdateController extends Controller
         return null;
     }
 
-    public function index()
+    private function ensureSuperAdmin(Request $request): void
     {
+        abort_unless($request->user()?->role === 'administrator', 403, 'Only administrators can perform system updates.');
+    }
+
+    private function validateDownloadUrl(string $downloadUrl): void
+    {
+        $parsed = parse_url($downloadUrl);
+        if (! is_array($parsed)) {
+            throw new \Exception('Invalid update URL.');
+        }
+
+        if (($parsed['scheme'] ?? '') !== 'https') {
+            throw new \Exception('Invalid update source scheme. Only HTTPS release URLs are allowed.');
+        }
+
+        if (isset($parsed['user']) || isset($parsed['pass'])) {
+            throw new \Exception('Update URL must not contain credentials.');
+        }
+
+        if (isset($parsed['port']) && (int) $parsed['port'] !== 443) {
+            throw new \Exception('Invalid update source port.');
+        }
+
+        $host = strtolower((string) ($parsed['host'] ?? ''));
+        $allowedHosts = ['github.com', 'api.github.com', 'objects.githubusercontent.com', 'codeload.github.com'];
+        if (! in_array($host, $allowedHosts, true)) {
+            throw new \Exception('Invalid update source host. Only official GitHub HTTPS release URLs are allowed.');
+        }
+
+        // Scope repo-bearing GitHub hosts to the official backend repository
+        if (in_array($host, ['github.com', 'api.github.com', 'codeload.github.com'], true)) {
+            $path = strtolower((string) ($parsed['path'] ?? ''));
+            if (! str_contains($path, strtolower($this->backendRepo))) {
+                throw new \Exception('Invalid update repository. Only official Vyora release packages are allowed.');
+            }
+        }
+    }
+
+    public function index(Request $request)
+    {
+        $this->ensureSuperAdmin($request);
+
         $backendCurrent = config('app.version', '1.0.0');
 
         $backendRelease = $this->getLatestRelease($this->backendRepo);
@@ -69,6 +110,8 @@ class SystemUpdateController extends Controller
 
     public function update(Request $request)
     {
+        $this->ensureSuperAdmin($request);
+
         $request->strictValidate([
             'download_url' => 'required|string|url|max:2048',
             'type' => 'required|string|max:255|in:backend',
@@ -77,6 +120,9 @@ class SystemUpdateController extends Controller
         try {
             $type = $request->type;
             $downloadUrl = $request->download_url;
+
+            $this->validateDownloadUrl($downloadUrl);
+
             $tempZipPath = storage_path('app/temp_update_'.$type.'.zip');
 
             // 1. Download the Zip File
@@ -87,7 +133,17 @@ class SystemUpdateController extends Controller
             }
 
             $response = Http::withHeaders($headers)
-                ->withOptions(['sink' => $tempZipPath])
+                ->timeout(60)
+                ->withOptions([
+                    'sink' => $tempZipPath,
+                    'allow_redirects' => [
+                        'max' => 5,
+                        'strict' => true,
+                        'on_redirect' => function ($req, $res, $uri) {
+                            $this->validateDownloadUrl((string) $uri);
+                        },
+                    ],
+                ])
                 ->get($downloadUrl);
 
             if (! $response->successful()) {
@@ -97,6 +153,14 @@ class SystemUpdateController extends Controller
             // 2. Extract the Zip File
             $zip = new \ZipArchive;
             if ($zip->open($tempZipPath) === true) {
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $entryName = (string) $zip->getNameIndex($i);
+                    if (str_contains($entryName, '..') || str_starts_with($entryName, '/') || str_starts_with($entryName, '\\')) {
+                        $zip->close();
+                        File::delete($tempZipPath);
+                        throw new \Exception('Unsafe archive entry detected.');
+                    }
+                }
 
                 $tempExtractDir = storage_path('app/temp_extract_'.time());
                 $zip->extractTo($tempExtractDir);
@@ -157,6 +221,8 @@ class SystemUpdateController extends Controller
 
     public function toggleMaintenance(Request $request)
     {
+        $this->ensureSuperAdmin($request);
+
         try {
             if (file_exists(storage_path('framework/down'))) {
                 Artisan::call('up');

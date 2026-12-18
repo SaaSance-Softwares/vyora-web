@@ -46,6 +46,8 @@ export function CartDrawer() {
     const [loadingRecommendations, setLoadingRecommendations] = useState(false);
     const [addingProductId, setAddingProductId] = useState<number | null>(null);
     const [applyingCoupon, setApplyingCoupon] = useState(false);
+    const [couponError, setCouponError] = useState<string | null>(null);
+    const userDismissedRef = useRef(false);
 
     // In-Drawer Option Selector & Size Chart states
     const [selectedProduct, setSelectedProduct] = useState<ProductDetail | null>(null);
@@ -63,7 +65,7 @@ export function CartDrawer() {
     // Summary calculations (matching Cart.tsx)
     const mrpTotal = cart.items.reduce((s, i) => s + Math.max(Number(i.mrp) || 0, Number(i.price)) * (i.quantity || 1), 0);
     const mrpDiscount = mrpTotal > subtotal ? mrpTotal - subtotal : 0;
-    const discount = cart.appliedCoupon?.discountAmount || 0;
+    const discount = Number(cart.appliedCoupon?.discountAmount) || 0;
 
     let shippingLabel = 'Calculated at checkout';
     if (sharedSettings?.shipping_rules?.prepaid) {
@@ -191,12 +193,14 @@ export function CartDrawer() {
     // Apply Coupon (for milestone clicks)
     const handleApplyCoupon = async (code: string) => {
         setApplyingCoupon(true);
+        setCouponError(null);
+        userDismissedRef.current = false;
         try {
             const items = cart.items.map(i => ({
                 product_id: i.productId,
                 price: i.price,
                 original_price: i.mrp || i.price,
-                quantity: i.quantity
+                quantity: i.quantity || 1
             }));
             const res = await api.post('/api/coupons/apply', {
                 code,
@@ -205,10 +209,13 @@ export function CartDrawer() {
             if (res.data.success) {
                 cart.setAppliedCoupon({
                     code: res.data.data.coupon.code,
-                    discountAmount: res.data.data.discount_amount
+                    discountAmount: Number(res.data.data.discount_amount) || 0
                 });
+            } else {
+                setCouponError(res.data.message || 'Unable to apply coupon.');
             }
-        } catch (e) {
+        } catch (e: any) {
+            setCouponError(e?.response?.data?.message || 'Unable to apply coupon to these items.');
             console.error('Failed to apply milestone coupon', e);
         } finally {
             setApplyingCoupon(false);
@@ -219,7 +226,11 @@ export function CartDrawer() {
     useEffect(() => {
         if (!isOpen) return;
 
+        let cancelled = false;
+        setCouponError(null);
+
         if (cart.items.length === 0) {
+            userDismissedRef.current = false;
             if (cart.appliedCoupon) {
                 cart.setAppliedCoupon(null);
             }
@@ -245,7 +256,7 @@ export function CartDrawer() {
 
         // Case A: Best milestone available
         if (bestMilestone) {
-            if (!cart.appliedCoupon || isCurrentAMilestone || isCurrentAMagic) {
+            if ((!cart.appliedCoupon && !userDismissedRef.current) || isCurrentAMilestone || isCurrentAMagic) {
                 if (currentCode !== bestMilestone.code.toUpperCase()) {
                     // Upgrade or downgrade to best milestone
                     const autoApply = async () => {
@@ -254,15 +265,16 @@ export function CartDrawer() {
                                 code: bestMilestone.code,
                                 cart: { subtotal: sub, items }
                             });
-                            if (res.data.success) {
+                            if (!cancelled && res.data.success) {
                                 cart.setAppliedCoupon({
                                     code: res.data.data.coupon.code,
-                                    discountAmount: res.data.data.discount_amount
+                                    discountAmount: Number(res.data.data.discount_amount) || 0
                                 });
                             }
                         } catch (e) {}
                     };
                     autoApply();
+                    return () => { cancelled = true; };
                 } else {
                     // Already on this milestone, re-sync discount amount if subtotal changed
                     const revalidate = async () => {
@@ -271,43 +283,49 @@ export function CartDrawer() {
                                 code: bestMilestone.code,
                                 cart: { subtotal: sub, items }
                             });
+                            if (cancelled) return;
                             if (res.data.success) {
-                                if (res.data.data.discount_amount !== cart.appliedCoupon?.discountAmount) {
+                                const nextDiscount = Number(res.data.data.discount_amount) || 0;
+                                if (nextDiscount !== (Number(cart.appliedCoupon?.discountAmount) || 0)) {
                                     cart.setAppliedCoupon({
                                         code: res.data.data.coupon.code,
-                                        discountAmount: res.data.data.discount_amount
+                                        discountAmount: nextDiscount
                                     });
                                 }
                             } else {
                                 cart.setAppliedCoupon(null);
                             }
                         } catch (e) {
-                            cart.setAppliedCoupon(null);
+                            if (!cancelled) cart.setAppliedCoupon(null);
                         }
                     };
                     revalidate();
+                    return () => { cancelled = true; };
                 }
             }
         } else {
             // Case B: Subtotal dropped below all milestone tiers
             if (isCurrentAMilestone) {
                 cart.setAppliedCoupon(null);
+                return;
             }
         }
 
-        // Case C: A manual/custom coupon is applied (not a milestone)
-        if (cart.appliedCoupon && !isCurrentAMilestone) {
+        // Case C: A manual/custom coupon is applied (not a milestone, and not a magic coupon being upgraded)
+        if (cart.appliedCoupon && !isCurrentAMilestone && !(bestMilestone && isCurrentAMagic)) {
             const revalidateManual = async () => {
                 try {
                     const res = await api.post('/api/coupons/apply', {
                         code: cart.appliedCoupon!.code,
                         cart: { subtotal: sub, items }
                     });
+                    if (cancelled) return;
                     if (res.data.success) {
-                        if (res.data.data.discount_amount !== cart.appliedCoupon!.discountAmount) {
+                        const nextDiscount = Number(res.data.data.discount_amount) || 0;
+                        if (nextDiscount !== (Number(cart.appliedCoupon!.discountAmount) || 0)) {
                             cart.setAppliedCoupon({
                                 code: cart.appliedCoupon!.code,
-                                discountAmount: res.data.data.discount_amount
+                                discountAmount: nextDiscount
                             });
                         }
                     } else {
@@ -315,12 +333,14 @@ export function CartDrawer() {
                         cart.setAppliedCoupon(null);
                     }
                 } catch (e) {
-                    cart.setAppliedCoupon(null);
+                    if (!cancelled) cart.setAppliedCoupon(null);
                 }
             };
             revalidateManual();
         }
-    }, [isOpen, subtotal, cart.items, milestones]);
+
+        return () => { cancelled = true; };
+    }, [isOpen, subtotal, cart.items, milestones, magicCoupons, cart.appliedCoupon?.code]);
 
     // Quick add recommended product
     const handleQuickAdd = async (product: RecommendedProduct) => {
@@ -938,6 +958,11 @@ export function CartDrawer() {
                                         applying={applyingCoupon}
                                         showContinueShoppingLink={false}
                                     />
+                                    {couponError && (
+                                        <p className="mt-2 text-[11px] font-medium text-red-600 px-1">
+                                            {couponError}
+                                        </p>
+                                    )}
                                 </div>
                             )}
 
@@ -1186,7 +1211,7 @@ export function CartDrawer() {
                                                     isBreakdownOpen ? 'rotate-180 text-black' : ''
                                                 }`}
                                             />
-                                            {mrpDiscount > 0 && !isBreakdownOpen && (
+                                            {(mrpDiscount + discount) > 0 && !isBreakdownOpen && (
                                                 <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.5 rounded ml-1">
                                                     Save {formatPrice(mrpDiscount + discount)}
                                                 </span>
@@ -1233,6 +1258,7 @@ export function CartDrawer() {
                                                             type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
+                                                                userDismissedRef.current = true;
                                                                 cart.setAppliedCoupon(null);
                                                             }}
                                                             className="text-gray-400 hover:text-red-500 p-0.5 rounded transition-colors cursor-pointer"

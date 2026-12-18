@@ -48,7 +48,7 @@
             </div>
 
             <div class="pt-6 flex gap-3">
-                <button type="submit" class="px-6 py-2.5 bg-black text-white rounded-lg hover:bg-gray-800 text-sm font-medium transition-colors">
+                <button type="submit" class="px-6 py-2.5 bg-gray-900 text-white rounded-lg hover:bg-black text-sm font-medium transition-colors">
                     Update Redirect
                 </button>
                 <a href="{{ route('admin.settings.redirects.index') }}" class="px-6 py-2.5 bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium transition-colors">

@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ThemeSetting;
+use App\Services\OrderPaymentService;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
 
 class WhatsAppWebhookController extends Controller
 {
@@ -20,10 +20,10 @@ class WhatsAppWebhookController extends Controller
         $challenge = $request->query('hub_challenge');
 
         $savedTokenStr = ThemeSetting::where('group', 'integration.whatsapp')->where('key', 'whatsapp_webhook_verify_token')->value('value');
-        $savedToken = $savedTokenStr ? Crypt::decryptString($savedTokenStr) : null;
+        $savedToken = OrderPaymentService::decryptSetting($savedTokenStr);
 
         if ($mode && $token) {
-            if ($mode === 'subscribe' && $token === $savedToken) {
+            if ($mode === 'subscribe' && $savedToken !== '' && hash_equals($savedToken, (string) $token)) {
                 return response($challenge, 200);
             }
 
@@ -38,14 +38,31 @@ class WhatsAppWebhookController extends Controller
      */
     public function handle(Request $request)
     {
+        $appSecretRow = ThemeSetting::where('group', 'integration.whatsapp')->where('key', 'whatsapp_app_secret')->value('value');
+        $appSecret = OrderPaymentService::decryptSetting($appSecretRow);
+
+        if ($appSecret === '') {
+            \Illuminate\Support\Facades\Log::warning('WhatsApp Webhook rejected: whatsapp_app_secret is not configured.');
+
+            return response('Forbidden', 403);
+        }
+
+        $signatureHeader = (string) $request->header('X-Hub-Signature-256', '');
+        $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $appSecret);
+        if ($signatureHeader === '' || ! hash_equals($expected, $signatureHeader)) {
+            \Illuminate\Support\Facades\Log::warning('WhatsApp Webhook rejected: invalid X-Hub-Signature-256.');
+
+            return response('Forbidden', 403);
+        }
+
         $payload = $request->all();
         \Illuminate\Support\Facades\Log::info('WhatsApp Webhook Payload:', $payload);
 
         try {
             if (isset($payload['object']) && $payload['object'] === 'whatsapp_business_account') {
 
-                foreach ($payload['entry'] as $entry) {
-                    foreach ($entry['changes'] as $change) {
+                foreach (($payload['entry'] ?? []) as $entry) {
+                    foreach (($entry['changes'] ?? []) as $change) {
                         if (! isset($change['value']['messaging_product']) || strtolower($change['value']['messaging_product']) === 'whatsapp') {
 
                             // Check if it's an incoming message

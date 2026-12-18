@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('content')
-<div class="max-w-6xl mx-auto space-y-6">
+<div class="w-full space-y-6">
 
     {{-- Header --}}
     <div class="flex items-center gap-4">
@@ -28,7 +28,7 @@
             <div class="lg:col-span-2 space-y-6">
                 
                 {{-- Status --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-6">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6">
                     <div class="flex items-center justify-between">
                         <div>
                             <h2 class="text-base font-bold text-gray-900 mb-1">Enable Integration</h2>
@@ -42,7 +42,7 @@
                 </div>
 
                 {{-- Tracking ID --}}
-                <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
                     <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
                         <h2 class="text-base font-bold text-gray-900">Pixel & CAPI Credentials</h2>
                         <span class="text-xs font-semibold text-gray-400">Snapchat Events Manager</span>
@@ -79,7 +79,7 @@
                     <button type="submit" class="px-8 py-3 bg-yellow-500 hover:bg-yellow-600 text-white text-sm font-bold rounded-xl transition-all shadow-sm shadow-yellow-200">
                         Save Configuration
                     </button>
-                    <a href="{{ route('admin.online-store.integrations.index') }}" class="px-5 py-3 border border-gray-200 text-sm font-bold rounded-xl text-gray-600 hover:bg-gray-50 transition-all">
+                    <a href="{{ route('admin.online-store.integrations.index') }}" class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm">
                         Cancel
                     </a>
                 </div>
@@ -88,8 +88,8 @@
             {{-- Sidebar --}}
             <div class="space-y-5">
                 {{-- How it Works --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-5">
-                    <h3 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">How it works</h3>
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-5">
+                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-4">How it works</h3>
                     <ol class="space-y-3">
                         <li class="flex items-start gap-3">
                             <span class="w-5 h-5 rounded-full bg-gray-900 text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">1</span>
@@ -113,8 +113,8 @@
                 </div>
 
                 {{-- How to get Access Token --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-5">
-                    <h3 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">How to get Access Token</h3>
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-5">
+                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-4">How to get Access Token</h3>
                     <ol class="space-y-3">
                         <li class="flex items-start gap-3">
                             <span class="w-5 h-5 rounded-full bg-gray-900 text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">1</span>

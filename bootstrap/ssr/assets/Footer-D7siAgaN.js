@@ -9,7 +9,6 @@ import "axios";
 import "clsx";
 import "tailwind-merge";
 import "react-confetti";
-import "react-use";
 import "swiper/react";
 import "swiper/modules";
 import "html5-qrcode";

@@ -174,7 +174,7 @@
                             </button>
 
                             <div x-show="open" x-cloak
-                                 class="absolute z-30 mt-2 w-full bg-white border border-gray-200 rounded-2xl shadow-lg overflow-hidden">
+                                 class="absolute z-30 mt-2 w-full bg-white border border-gray-100 rounded-2xl shadow-sm shadow-lg overflow-hidden">
                                 <div class="p-2.5 border-b border-gray-100 bg-gray-50/70">
                                     <div class="relative">
                                         <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>

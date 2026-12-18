@@ -150,7 +150,7 @@ class ReferralApiController extends Controller
             'payout_details' => [
                 'upi_id' => $referrer->upi_id,
                 'bank_account_name' => $referrer->bank_account_name,
-                'bank_account_number' => $referrer->bank_account_number,
+                'bank_account_number' => $this->maskAccountNumber($referrer->bank_account_number),
                 'bank_ifsc' => $referrer->bank_ifsc,
                 'bank_name' => $referrer->bank_name,
                 'is_complete' => ! empty($referrer->upi_id) && ! empty($referrer->bank_account_name) && ! empty($referrer->bank_account_number) && ! empty($referrer->bank_ifsc),
@@ -291,7 +291,7 @@ class ReferralApiController extends Controller
             'payout_details' => [
                 'upi_id' => $updated->upi_id,
                 'bank_account_name' => $updated->bank_account_name,
-                'bank_account_number' => $updated->bank_account_number,
+                'bank_account_number' => $this->maskAccountNumber($updated->bank_account_number),
                 'bank_ifsc' => $updated->bank_ifsc,
                 'bank_name' => $updated->bank_name,
                 'is_complete' => true,
@@ -372,8 +372,8 @@ class ReferralApiController extends Controller
             'category_ids.*' => 'integer|exists:categories,id',
             'product_ids' => 'nullable|array',
             'product_ids.*' => 'integer|exists:products,id',
-            'avatar' => 'nullable|image|max:4096',
-            'banner' => 'nullable|image|max:6144',
+            'avatar' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:4096', new \App\Rules\SafeMediaFile()],
+            'banner' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:6144', new \App\Rules\SafeMediaFile()],
         ]);
 
         $referrer = Referrer::where('user_id', $request->user()->id)->firstOrFail();
@@ -386,7 +386,8 @@ class ReferralApiController extends Controller
         $avatarUrl = $referrer->avatar_url;
         if ($request->hasFile('avatar')) {
             $file = $request->file('avatar');
-            $name = 'avatar_'.$referrer->id.'_'.time().'_'.Str::random(6).'.'.$file->getClientOriginalExtension();
+            $ext = $file->guessExtension() ?: 'jpg';
+            $name = 'avatar_'.$referrer->id.'_'.time().'_'.Str::random(6).'.'.$ext;
             $file->move($dir, $name);
             $avatarUrl = 'storage/referrals/mini-stores/'.$name;
         }
@@ -394,7 +395,8 @@ class ReferralApiController extends Controller
         $bannerUrl = $referrer->banner_url;
         if ($request->hasFile('banner')) {
             $file = $request->file('banner');
-            $name = 'banner_'.$referrer->id.'_'.time().'_'.Str::random(6).'.'.$file->getClientOriginalExtension();
+            $ext = $file->guessExtension() ?: 'jpg';
+            $name = 'banner_'.$referrer->id.'_'.time().'_'.Str::random(6).'.'.$ext;
             $file->move($dir, $name);
             $bannerUrl = 'storage/referrals/mini-stores/'.$name;
         }
@@ -422,5 +424,18 @@ class ReferralApiController extends Controller
                 'product_ids' => $referrer->store_product_ids ?? [],
             ],
         ]);
+    }
+
+    private function maskAccountNumber(?string $number): ?string
+    {
+        if (! $number) {
+            return $number;
+        }
+        $len = strlen($number);
+        if ($len <= 4) {
+            return str_repeat('*', $len);
+        }
+
+        return '****'.substr($number, -4);
     }
 }

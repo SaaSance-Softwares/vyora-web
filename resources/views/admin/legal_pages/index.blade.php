@@ -9,7 +9,7 @@
         <h1 class="text-2xl font-bold text-gray-900">Legal & Policy Pages</h1>
         <p class="text-sm text-gray-500 mt-1">Manage DPDP compliance policies and custom legal pages.</p>
     </div>
-    <a href="{{ route('admin.legal-pages.create') }}" class="px-4 py-2 bg-black text-white text-sm font-bold rounded-lg hover:bg-gray-800 transition-colors shadow-sm">
+    <a href="{{ route('admin.legal-pages.create') }}" class="px-4 py-2 bg-gray-900 text-white text-sm font-bold rounded-lg hover:bg-black transition-colors shadow-sm">
         + Create Custom Page
     </a>
 </div>

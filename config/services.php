@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    'razorpay' => [
+        'key' => env('RAZORPAY_KEY'),
+        'secret' => env('RAZORPAY_SECRET'),
+    ],
+
+    'saasance' => [
+        'relay_url' => env('SAASANCE_RELAY_URL', 'https://saasance.com/api/sso/push-relay'),
+    ],
+
 ];

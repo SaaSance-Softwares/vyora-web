@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\ThemeSetting;
 use App\Services\ZohoBooksService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class PushZohoBooksOrders extends Command
@@ -82,29 +83,43 @@ class PushZohoBooksOrders extends Command
         $this->info('Found ' . $orders->count() . ' orders to push to Zoho Books.');
 
         foreach ($orders as $order) {
-            $this->info("Pushing order {$order->uuid}...");
-            
-            $result = $zohoBooksService->pushOrder($order);
+            $lock = Cache::lock("zoho_sync_order_{$order->id}", 60);
+            if (! $lock->get()) {
+                continue;
+            }
 
-            if (isset($result['success']) && $result['success']) {
-                $this->info("Successfully pushed order {$order->uuid}.");
-                $order->zoho_books_id = $result['id'] ?? 'synced';
-                $order->zoho_sync_error = null;
-                $order->zoho_sync_attempts = 0;
-                $order->save();
-            } else {
-                $errorMsg = $result['error'] ?? 'Unknown API Error';
-                $this->error("Failed to push order {$order->uuid}: " . $errorMsg);
-                
-                $order->increment('zoho_sync_attempts');
-                
-                if ($order->zoho_sync_attempts >= 3) {
-                    $order->zoho_sync_error = $errorMsg;
-                    $order->save();
-                    Log::error("Order {$order->uuid} completely failed Zoho Books sync after 3 attempts.", [
-                        'error' => $errorMsg
-                    ]);
+            try {
+                $order->refresh();
+                if (!empty($order->zoho_books_id)) {
+                    continue;
                 }
+
+                $this->info("Pushing order {$order->uuid}...");
+
+                $result = $zohoBooksService->pushOrder($order);
+
+                if (isset($result['success']) && $result['success']) {
+                    $this->info("Successfully pushed order {$order->uuid}.");
+                    $order->zoho_books_id = $result['id'] ?? 'synced';
+                    $order->zoho_sync_error = null;
+                    $order->zoho_sync_attempts = 0;
+                    $order->save();
+                } else {
+                    $errorMsg = $result['error'] ?? 'Unknown API Error';
+                    $this->error("Failed to push order {$order->uuid}: " . $errorMsg);
+
+                    $order->increment('zoho_sync_attempts');
+
+                    if ($order->zoho_sync_attempts >= 3) {
+                        $order->zoho_sync_error = $errorMsg;
+                        $order->save();
+                        Log::error("Order {$order->uuid} completely failed Zoho Books sync after 3 attempts.", [
+                            'error' => $errorMsg
+                        ]);
+                    }
+                }
+            } finally {
+                $lock->release();
             }
         }
 

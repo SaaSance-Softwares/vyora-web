@@ -179,7 +179,7 @@
         <div>
             <div class="flex items-center space-x-2">
                 <h1 class="text-2xl font-black text-gray-900 tracking-tight">App UI Customisation Studio</h1>
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-black text-white">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-900 text-white">
                     OTA Engine
                 </span>
             </div>
@@ -226,19 +226,19 @@
             
             {{-- Tab Switcher --}}
             <div class="bg-white rounded-xl border border-gray-200 p-1.5 grid grid-cols-2 sm:grid-cols-5 gap-1 shadow-sm">
-                <button type="button" @click="switchTab('theme', 'home')" :class="activeTab === 'theme' ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
+                <button type="button" @click="switchTab('theme', 'home')" :class="activeTab === 'theme' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
                     🎨 Colors
                 </button>
-                <button type="button" @click="switchTab('header', 'home')" :class="activeTab === 'header' ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
+                <button type="button" @click="switchTab('header', 'home')" :class="activeTab === 'header' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
                     🔝 Top Nav
                 </button>
-                <button type="button" @click="switchTab('explore_menu', 'explore')" :class="activeTab === 'explore_menu' ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
+                <button type="button" @click="switchTab('explore_menu', 'explore')" :class="activeTab === 'explore_menu' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
                     🧭 Explore & Menu
                 </button>
-                <button type="button" @click="switchTab('bottom_nav')" :class="activeTab === 'bottom_nav' ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
+                <button type="button" @click="switchTab('bottom_nav')" :class="activeTab === 'bottom_nav' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
                     📱 Bottom Nav
                 </button>
-                <button type="button" @click="switchTab('home_sections', 'home')" :class="activeTab === 'home_sections' ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
+                <button type="button" @click="switchTab('home_sections', 'home')" :class="activeTab === 'home_sections' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-600 hover:text-black'" class="py-2 px-2 rounded-lg text-xs font-bold transition text-center truncate">
                     🖼️ Home Feed
                 </button>
             </div>
@@ -247,7 +247,7 @@
             <div x-show="activeTab === 'theme'" class="space-y-6">
                 
                 {{-- Quick Presets --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm space-y-3">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 shadow-sm space-y-3">
                     <div class="flex items-center justify-between">
                         <h3 class="text-xs font-black uppercase tracking-wider text-gray-900">Curated Luxury Presets</h3>
                         <span class="text-[11px] text-gray-400">One-click color application</span>
@@ -286,7 +286,7 @@
                 </div>
 
                 {{-- Detailed Color Controls --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-5">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-5">
                     <h3 class="text-sm font-black text-gray-900 tracking-tight">Theme & Component Colors</h3>
                     
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -369,7 +369,7 @@
             <div x-show="activeTab === 'header'" class="space-y-6">
                 
                 {{-- 1. Logo Placement --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
                     <div class="flex items-center justify-between">
                         <div>
                             <h3 class="text-sm font-black text-gray-900 tracking-tight">Navbar Logo Placement</h3>
@@ -422,7 +422,7 @@
                 </div>
 
                 {{-- 2. Search Engine Provider: Regular vs Algolia --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
                     <div>
                         <h3 class="text-sm font-black text-gray-900 tracking-tight">Search Engine Technology</h3>
                         <p class="text-xs text-gray-500 mt-0.5">When users tap the search icon in the navbar, this engine seamlessly handles their search. (No technical switcher is exposed to the user).</p>
@@ -487,7 +487,7 @@
             <div x-show="activeTab === 'explore_menu'" class="space-y-6">
                 
                 {{-- Store Navbar Sync Status & Settings --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
                         <div>
                             <div class="flex items-center space-x-2">
@@ -517,7 +517,7 @@
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
                             <input type="checkbox" x-model="config.explore_menu.sync_with_store_navbar" class="sr-only peer">
-                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                         </label>
                     </div>
 
@@ -571,7 +571,7 @@
                 </div>
 
                 {{-- Search Bar on Explore Screen --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
                     <div class="flex items-center justify-between pb-3 border-b border-gray-100">
                         <div>
                             <h3 class="text-sm font-black text-gray-900 tracking-tight">Explore Search Bar</h3>
@@ -579,7 +579,7 @@
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" x-model="config.explore_menu.show_search" class="sr-only peer">
-                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                         </label>
                     </div>
 
@@ -591,7 +591,7 @@
                 </div>
 
                 {{-- Live Menu Tree Preview from Store Navbar --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
                     <div class="flex items-center justify-between pb-3 border-b border-gray-100">
                         <div>
                             <h3 class="text-sm font-black text-gray-900 tracking-tight">Active Menu Tree Hierarchy</h3>
@@ -610,7 +610,7 @@
                             <div class="border border-gray-200 rounded-xl overflow-hidden bg-gray-50/50">
                                 <div class="p-3.5 bg-gray-100/70 border-b border-gray-200 flex items-center justify-between">
                                     <div class="flex items-center space-x-2">
-                                        <span class="w-6 h-6 rounded-lg bg-black text-white text-[10px] font-black flex items-center justify-center" x-text="iIdx + 1"></span>
+                                        <span class="w-6 h-6 rounded-lg bg-gray-900 text-white text-[10px] font-black flex items-center justify-center" x-text="iIdx + 1"></span>
                                         <span class="text-xs font-black text-gray-900" x-text="item.title || 'Untitled Menu'"></span>
                                         <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-violet-100 text-violet-800" x-text="item.type"></span>
                                     </div>
@@ -650,7 +650,7 @@
             <div x-show="activeTab === 'bottom_nav'" class="space-y-6">
                 
                 {{-- Bar Styling --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
                     <div class="flex items-center justify-between pb-3 border-b border-gray-100">
                         <div>
                             <h3 class="text-sm font-black text-gray-900 tracking-tight">Navigation Bar Colors & Borders</h3>
@@ -698,7 +698,7 @@
                 </div>
 
                 {{-- Navigation Tabs & Icon Selectors --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
                     <div class="flex items-center justify-between pb-3 border-b border-gray-100">
                         <div>
                             <h3 class="text-sm font-black text-gray-900 tracking-tight">Navigation Tabs & Icons (<span x-text="(config.bottom_nav.tabs || []).length"></span>)</h3>
@@ -710,7 +710,7 @@
                         <template x-for="(tab, idx) in config.bottom_nav.tabs" :key="tab.id">
                             <div class="p-4 rounded-xl border border-gray-200 bg-gray-50/60 hover:bg-gray-50 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <div class="flex items-center space-x-3.5">
-                                    <div class="w-10 h-10 rounded-xl bg-black text-white flex items-center justify-center flex-shrink-0 font-mono font-black text-xs shadow-2xs" x-text="'0' + (idx + 1)"></div>
+                                    <div class="w-10 h-10 rounded-xl bg-gray-900 text-white flex items-center justify-center flex-shrink-0 font-mono font-black text-xs shadow-2xs" x-text="'0' + (idx + 1)"></div>
                                     
                                     {{-- Active Icon Visual Glyph Box --}}
                                     <div class="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-gray-900 shadow-2xs flex-shrink-0">
@@ -783,7 +783,7 @@
                 </div>
 
                 {{-- Live Home Sections Feed Manager --}}
-                <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 shadow-sm space-y-4">
                     <div class="flex items-center justify-between pb-3 border-b border-gray-100">
                         <div>
                             <h3 class="text-sm font-black text-gray-900 tracking-tight">Active Home Feed Sections (<span x-text="(config.home_sections || []).length"></span>)</h3>

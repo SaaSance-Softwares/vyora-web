@@ -33,13 +33,15 @@ class SendAbandonedCartEmails extends Command
         $smtpEnabled = ThemeSetting::where('group', 'integration.smtp')->where('key', 'enabled')->value('value') === '1';
         $abandonedEnabled = ThemeSetting::where('group', 'integration.smtp')->where('key', 'enable_abandoned_cart_emails')->value('value') === '1';
 
-        // Check if WhatsApp is configured for abandoned carts
+        // Check if WhatsApp is configured and enabled for abandoned carts
         $waTemplateName = ThemeSetting::where('group', 'auth')->where('key', 'whatsapp_abandoned_cart_template')->value('value') ?? 'abandoned_cart';
         $waTemplate = \App\Models\WhatsappTemplate::where('name', $waTemplateName)->first();
+        $waService = app(\App\Services\WhatsAppService::class);
+        $waEnabled = $waTemplate && $waService->isEnabled();
 
-        if ((!$smtpEnabled || !$abandonedEnabled) && !$waTemplate) {
+        if ((!$smtpEnabled || !$abandonedEnabled) && !$waEnabled) {
             $this->info('Both Abandoned cart emails and WhatsApp are disabled or not configured.');
-            return;
+            return self::SUCCESS;
         }
 
                         $carts = Cart::with(['items.sku.product', 'user'])
@@ -66,9 +68,20 @@ class SendAbandonedCartEmails extends Command
                 continue;
             }
             $email = $cart->user ? $cart->user->email : $cart->guest_email;
+            $prefs = ($cart->user && is_array($cart->user->marketing_preferences)) ? $cart->user->marketing_preferences : [];
+            $emailOptedOut = $cart->user && ($cart->user->has_consented_to_marketing === false || ($prefs['email'] ?? true) === false);
+            $whatsappOptedOut = $cart->user && ($cart->user->has_consented_to_marketing === false || ($prefs['whatsapp'] ?? true) === false);
+
+            // Prevent guest-email spam: at most 1 abandoned cart email per guest_email per 24h
+            $guestRecentlyEmailed = ! $cart->user && $cart->guest_email
+                && Cart::where('guest_email', $cart->guest_email)
+                    ->where('id', '!=', $cart->id)
+                    ->where('abandoned_email_sent_at', '>=', now()->subDay())
+                    ->exists();
+
             $sentEmail = false;
 
-            if ($email && $cart->items->count() > 0 && $smtpEnabled && $abandonedEnabled) {
+            if ($email && ! $emailOptedOut && ! $guestRecentlyEmailed && $cart->items->count() > 0 && $smtpEnabled && $abandonedEnabled) {
                 try {
                     Mail::to($email)->send(new AbandonedCartReminder($cart));
                     $sentEmail = true;
@@ -78,31 +91,45 @@ class SendAbandonedCartEmails extends Command
                 }
             }
 
-            // Also send WhatsApp if template exists and phone exists
+            // Also send WhatsApp if enabled, template exists, phone exists, and user has not opted out
             $waStatus = 'pending';
-            if ($waTemplate) {
+            if ($waEnabled && ! $whatsappOptedOut) {
                 try {
-                    $success = app(\App\Services\WhatsAppService::class)->sendAbandonedCartWhatsApp($cart, $waTemplate);
+                    $success = $waService->sendAbandonedCartWhatsApp($cart, $waTemplate);
                     $waStatus = $success ? 'sent' : 'failed';
                 } catch (\Exception $e) {
                     $waStatus = 'failed';
                     Log::error("Failed to send abandoned cart WhatsApp for cart {$cart->id}: " . $e->getMessage());
                 }
+            } elseif ($whatsappOptedOut) {
+                $waStatus = 'opted_out';
             } else {
-                $waStatus = 'not_configured'; // No template
+                $waStatus = 'not_configured';
             }
-            if (!$cart->user || !$cart->user->phone) {
+            if (!$whatsappOptedOut && (!$cart->user || !$cart->user->phone)) {
                 $waStatus = 'no_phone';
             }
-            
-            // Mark as sent if either email was attempted or WhatsApp was attempted
-            if ($sentEmail || $waTemplate) {
+
+            // Mark as sent if either email was sent or WhatsApp was enabled & attempted
+            if ($sentEmail || ($waEnabled && ! $whatsappOptedOut)) {
                 $cart->update([
                     'status' => 'abandoned',
                     'abandoned_email_sent_at' => now(),
                     'whatsapp_status' => $waStatus,
                 ]);
+                $who = $cart->user?->name ?: ($cart->guest_email ?: 'Guest shopper');
+                \App\Models\AdminNotification::notify(
+                    'abandoned_cart',
+                    'Abandoned Cart',
+                    "{$who} left items in their cart.",
+                    route('admin.abandoned-carts.index'),
+                    'cart',
+                    $cart->id
+                );
                 $count++;
+            } elseif ($sentEmail || $whatsappOptedOut) {
+                // If user opted out of WhatsApp and email wasn't sent either, still record status if email was sent (handled above);
+                // if email was disabled/not sent and user opted out of WA, leave cart untouched unless email was sent.
             }
         }
 

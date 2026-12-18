@@ -104,8 +104,12 @@ class AuthSettingsController extends Controller
     private function handleImageUpload(Request $request, $fileKey, $settingKey)
     {
         if ($request->hasFile($fileKey)) {
+            $request->validate([
+                $fileKey => ['image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048', new \App\Rules\SafeMediaFile()],
+            ]);
             $file = $request->file($fileKey);
-            $filename = time().'_'.$file->getClientOriginalName();
+            $ext = $file->guessExtension() ?: 'jpg';
+            $filename = time().'_'.\Illuminate\Support\Str::random(10).'.'.$ext;
             $path = 'uploads/auth/'.$filename;
 
             // Save to backend public

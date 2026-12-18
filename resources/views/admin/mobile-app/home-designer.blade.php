@@ -310,17 +310,17 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 translate-y-3"
-         class="fixed bottom-6 right-6 z-50 bg-black text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center space-x-3 text-sm font-semibold border border-gray-800"
+         class="fixed bottom-6 right-6 z-50 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center space-x-3 text-sm font-semibold border border-gray-800"
          style="display: none;">
         <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
         <span x-text="toastMessage"></span>
     </div>
 
     {{-- ── Top Action Header Banner ── --}}
-    <div class="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5">
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm/90 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div>
             <div class="flex items-center space-x-3.5">
-                <div class="w-11 h-11 rounded-2xl bg-black text-white flex items-center justify-center font-bold text-xl shadow-xs flex-shrink-0">
+                <div class="w-11 h-11 rounded-2xl bg-gray-900 text-white flex items-center justify-center font-bold text-xl shadow-xs flex-shrink-0">
                     📱
                 </div>
                 <div>
@@ -363,13 +363,13 @@
         <div class="lg:col-span-7 space-y-5">
 
             {{-- Section Controls & Add Bar --}}
-            <div class="flex items-center justify-between bg-white rounded-2xl border border-gray-200/90 p-4 shadow-xs">
+            <div class="flex items-center justify-between bg-white rounded-2xl border border-gray-100 shadow-sm/90 p-4 shadow-xs">
                 <div>
                     <h3 class="text-xs font-black uppercase tracking-wider text-gray-800">Home Feed Layout</h3>
                     <p class="text-[11px] text-gray-500 mt-0.5"><span class="font-bold text-black" x-text="sections.length"></span> sections in order of appearance</p>
                 </div>
                 <button type="button" @click="showAddModal = true"
-                        class="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition-all flex items-center space-x-2 shadow-xs">
+                        class="px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-black transition-all flex items-center space-x-2 shadow-xs">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                     <span>Add Section</span>
                 </button>
@@ -551,7 +551,7 @@
                                             <p class="text-[11px] text-gray-500">Each slide rotates smoothly in the app header feed.</p>
                                         </div>
                                         <button type="button" @click="section.items.push({ title: 'NEW RUNWAY DROP', subtitle: 'Exclusive luxury capsule', button_text: 'EXPLORE COLLECTION', image_url: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?q=80&w=1200', action_type: 'category', action_value: 'all' })"
-                                                class="px-3 py-1.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition flex items-center space-x-1.5 shadow-2xs">
+                                                class="px-3 py-1.5 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-black transition flex items-center space-x-1.5 shadow-2xs">
                                             <span>+ Add Slide</span>
                                         </button>
                                     </div>
@@ -561,7 +561,7 @@
                                             <div class="border border-gray-200/90 rounded-2xl p-5 space-y-4 bg-gray-50/30">
                                                 <div class="flex items-center justify-between pb-3 border-b border-gray-200/60">
                                                     <span class="text-xs font-black uppercase tracking-wider text-gray-700 flex items-center space-x-2">
-                                                        <span class="w-5 h-5 rounded-full bg-black text-white text-[10px] flex items-center justify-center font-mono" x-text="sIdx + 1"></span>
+                                                        <span class="w-5 h-5 rounded-full bg-gray-900 text-white text-[10px] flex items-center justify-center font-mono" x-text="sIdx + 1"></span>
                                                         <span>Slide Details</span>
                                                     </span>
                                                     <button type="button" @click="section.items.splice(sIdx, 1)" 
@@ -717,7 +717,7 @@
                                                            placeholder="Image URL or upload from device" 
                                                            class="flex-1 px-3.5 py-2.5 bg-white rounded-xl border border-gray-300 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-black">
                                                     
-                                                    <label class="px-4 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition cursor-pointer flex items-center space-x-1.5 flex-shrink-0 shadow-2xs">
+                                                    <label class="px-4 py-2.5 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-black transition cursor-pointer flex items-center space-x-1.5 flex-shrink-0 shadow-2xs">
                                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                                                         <span>Upload Image</span>
                                                         <input type="file" accept="image/*" class="hidden" @change="uploadImageFile($event, (url) => { section.image_url = url; })">
@@ -804,7 +804,7 @@
                                         <label class="block text-xs font-bold text-gray-800 tracking-wide mb-2">Display Layout Style</label>
                                         <div class="grid grid-cols-2 gap-3">
                                             <button type="button" @click="section.layout = 'horizontal'"
-                                                    :class="(!section.layout || section.layout === 'horizontal') ? 'bg-black text-white border-black shadow-xs' : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400'"
+                                                    :class="(!section.layout || section.layout === 'horizontal') ? 'bg-gray-900 text-white border-black shadow-xs' : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400'"
                                                     class="p-3 rounded-2xl border text-left transition flex items-center space-x-3">
                                                 <div class="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm"
                                                      :class="(!section.layout || section.layout === 'horizontal') ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-800'">
@@ -817,7 +817,7 @@
                                             </button>
 
                                             <button type="button" @click="section.layout = 'grid'"
-                                                    :class="(section.layout === 'grid') ? 'bg-black text-white border-black shadow-xs' : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400'"
+                                                    :class="(section.layout === 'grid') ? 'bg-gray-900 text-white border-black shadow-xs' : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400'"
                                                     class="p-3 rounded-2xl border text-left transition flex items-center space-x-3">
                                                 <div class="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm"
                                                      :class="(section.layout === 'grid') ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-800'">
@@ -863,7 +863,7 @@
                                                 </template>
                                             </select>
                                             <button type="button" @click="addCategoryToGuide(section)" :disabled="!selectedCategoryToAdd"
-                                                    class="px-4 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 disabled:opacity-40 transition flex-shrink-0 shadow-2xs">
+                                                    class="px-4 py-2.5 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-black disabled:opacity-40 transition flex-shrink-0 shadow-2xs">
                                                 + Add to Guide
                                             </button>
                                         </div>

@@ -11,7 +11,6 @@ import "@inertiajs/react";
 import "clsx";
 import "tailwind-merge";
 import "react-confetti";
-import "react-use";
 import "html5-qrcode";
 import "@inertiajs/react/server";
 import "react-dom/server";

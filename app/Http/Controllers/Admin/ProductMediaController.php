@@ -15,7 +15,7 @@ class ProductMediaController extends Controller
     public function uploadMasterPreview(Request $request, Product $product)
     {
         $request->strictValidate([
-            'file' => 'required|file|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+            'file' => ['required', 'file', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:5120', new \App\Rules\SafeMediaFile()],
         ]);
 
         if ($product->preview_image) {
@@ -107,7 +107,8 @@ class ProductMediaController extends Controller
                     // copy($backendDest, $frontendDest);
                 } else {
                     // Fallback to original if conversion fails
-                    $fileName = time().'_'.$file->getClientOriginalName();
+                    $ext = $file->guessExtension() ?: 'mp4';
+                    $fileName = time().'_'.\Illuminate\Support\Str::random(8).'.'.$ext;
                     $file->move($backendPath, $fileName);
                     \Log::error('FFmpeg conversion failed: '.implode("\n", $output));
                 }

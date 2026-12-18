@@ -133,7 +133,7 @@
         <input type="hidden" name="action" id="bulk-action-input" value="approve">
         <div id="bulk-action-inputs"></div>
 
-        <div class="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
             <span class="text-xs font-bold text-gray-700"><span id="selected-count">0</span> reviews selected</span>
             <div class="flex flex-wrap gap-2">
                 <button type="button" onclick="executeBulkAction('approve')" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg hover:bg-emerald-100 transition-colors">Approve Selected</button>
@@ -186,7 +186,7 @@
                             </td>
 
                             <td class="py-4 px-4">
-                                <div class="font-bold text-gray-900 text-sm">{{ $review->user?->name ?? 'Guest' }}</div>
+                                <div class="font-bold text-gray-900 text-sm">{{ $review->user?->name ?? $review->reviewer_name ?? 'Verified Buyer' }}</div>
                                 @if($review->user?->email)
                                     <div class="text-xs text-gray-400 mt-0.5 truncate max-w-[160px]">{{ $review->user->email }}</div>
                                 @endif
@@ -212,7 +212,7 @@
                             </td>
 
                             <td class="py-4 px-4">
-                                <button type="button" onclick="openReplyModal({{ $review->id }}, `{{ htmlspecialchars($review->admin_reply) }}`, `{{ htmlspecialchars($review->user->name ?? 'Guest') }}`, {{ $review->rating }}, `{{ htmlspecialchars($review->comment) }}`)" class="text-left group w-full">
+                                <button type="button" onclick="openReplyModal({{ $review->id }}, `{{ htmlspecialchars($review->admin_reply) }}`, `{{ htmlspecialchars($review->user?->name ?? $review->reviewer_name ?? 'Verified Buyer') }}`, {{ $review->rating }}, `{{ htmlspecialchars($review->comment) }}`)" class="text-left group w-full">
                                     <p class="text-xs text-gray-700 max-w-xs truncate group-hover:text-gray-900 group-hover:underline">
                                         {{ $review->comment ?: 'No written comment' }}
                                     </p>
@@ -270,7 +270,7 @@
                                             <button type="submit" class="px-2.5 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold hover:bg-emerald-100 transition-colors">Approve</button>
                                         @endif
                                     </form>
-                                    <button type="button" onclick="openReplyModal({{ $review->id }}, `{{ htmlspecialchars($review->admin_reply) }}`, `{{ htmlspecialchars($review->user->name ?? 'Guest') }}`, {{ $review->rating }}, `{{ htmlspecialchars($review->comment) }}`)" class="inline-flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded-lg text-xs font-semibold hover:bg-gray-700 transition-colors">
+                                    <button type="button" onclick="openReplyModal({{ $review->id }}, `{{ htmlspecialchars($review->admin_reply) }}`, `{{ htmlspecialchars($review->user?->name ?? $review->reviewer_name ?? 'Verified Buyer') }}`, {{ $review->rating }}, `{{ htmlspecialchars($review->comment) }}`)" class="inline-flex items-center gap-1 px-3 py-1.5 bg-gray-900 text-white rounded-lg text-xs font-semibold hover:bg-gray-700 transition-colors">
                                         Reply
                                     </button>
                                     <form action="{{ route('admin.reviews.destroy', $review) }}" method="POST" onsubmit="return confirm('Delete this review completely?');">

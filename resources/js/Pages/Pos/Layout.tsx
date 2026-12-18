@@ -88,7 +88,7 @@ export default function PosLayout({
     };
 
     return (
-        <div className="min-h-[100dvh] h-[100dvh] bg-gray-50 flex flex-col font-sans overflow-hidden">
+        <div className="fixed inset-0 bg-gray-50 flex flex-col font-sans overflow-hidden">
             {title && <Head title={title} />}
 
             {/* Top Navbar */}

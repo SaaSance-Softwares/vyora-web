@@ -62,6 +62,12 @@ class ForgotPasswordController extends Controller
             return back()->withErrors(['email' => 'This password reset token is invalid.']);
         }
 
+        if ($record->created_at && Carbon::parse($record->created_at)->addMinutes(60)->isPast()) {
+            DB::table('password_reset_tokens')->where('email', $request->email)->delete();
+
+            return back()->withErrors(['email' => 'This password reset token has expired. Please request a new one.']);
+        }
+
         $user = User::where('email', $request->email)->first();
         if (!$user) {
             return back()->withErrors(['email' => 'We cannot find a user with that email address.']);

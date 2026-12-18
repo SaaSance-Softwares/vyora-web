@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PageController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PayPalPaymentController;
+use App\Http\Controllers\Api\StripePaymentController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\SearchController;
 use App\Http\Controllers\Api\SettingsController;
@@ -29,7 +31,7 @@ Route::middleware('throttle:public_api')->group(function () {
     Route::get('/products', [ProductController::class, 'index']);
     Route::get('/products/{slug}', [ProductController::class, 'show']);
     Route::get('/skus/{id}/price-history', [ProductController::class, 'priceHistory']);
-    Route::post('/subscribe', [NewsletterController::class, 'subscribe']);
+    Route::post('/subscribe', [NewsletterController::class, 'subscribe'])->middleware('throttle:5,1');
     Route::get('/search', [SearchController::class, 'index']);
     Route::get('/search-suggestions', [SearchController::class, 'suggestions']);
     Route::get('/categories', function () {
@@ -46,6 +48,11 @@ Route::middleware('throttle:public_api')->group(function () {
     Route::post('/payment/failed', [PaymentController::class, 'failed']);
     Route::post('/payment/rma/{rma}/initiate', [PaymentController::class, 'initiateRmaPayment']);
     Route::post('/payment/rma/{rma}/verify', [PaymentController::class, 'verifyRmaPayment']);
+
+    Route::post('/payments/stripe/initiate', [StripePaymentController::class, 'initiate']);
+    Route::post('/payments/stripe/verify', [StripePaymentController::class, 'verify']);
+    Route::post('/payments/paypal/initiate', [PayPalPaymentController::class, 'initiate']);
+    Route::post('/payments/paypal/capture', [PayPalPaymentController::class, 'capture']);
 });
 
 // Auth
@@ -87,8 +94,8 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated_api'])->group(functio
 
     // DPDP User Management
     Route::put('/user/consent', [UserController::class, 'updateConsent']);
-    Route::post('/user/delete-account/otp', [UserController::class, 'sendDeleteOtp']);
-    Route::delete('/user/delete-account', [UserController::class, 'deleteAccount']);
+    Route::post('/user/delete-account/otp', [UserController::class, 'sendDeleteOtp'])->middleware('throttle.otp.backoff');
+    Route::delete('/user/delete-account', [UserController::class, 'deleteAccount'])->middleware('throttle.auth.backoff');
 
     // Account
     Route::put('/account/profile', [AccountController::class, 'updateProfile']);
@@ -102,10 +109,11 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated_api'])->group(functio
     // Gift Cards – Authenticated
     Route::get('/gift-cards/my-cards', [GiftCardApiController::class, 'myCards']);
     Route::get('/gift-cards/wallet', [GiftCardApiController::class, 'walletSummary']);
-    Route::post('/gift-cards/lookup-user', [GiftCardApiController::class, 'lookupUser']);
+    Route::post('/gift-cards/lookup-user', [GiftCardApiController::class, 'lookupUser'])->middleware('throttle:10,1');
     Route::post('/gift-cards/assign', [GiftCardApiController::class, 'assignCard']);
     Route::post('/gift-cards/activate', [GiftCardApiController::class, 'activateAfterPurchase']);
-    Route::post('/gift-cards/validate', [GiftCardApiController::class, 'validateCode']);
+    Route::post('/gift-cards/validate', [GiftCardApiController::class, 'validateCode'])->middleware('throttle:15,1');
+    Route::post('/gift-cards/share-email', [GiftCardApiController::class, 'shareEmail'])->middleware('throttle:5,1');
 
     // Refer & Earn – Authenticated
     Route::get('/referrals/dashboard', [\App\Http\Controllers\Api\ReferralApiController::class, 'dashboard']);
@@ -123,7 +131,7 @@ Route::middleware('throttle:public_api')->group(function () {
     // Refer & Earn – Public click tracking
     Route::post('/referrals/track', [\App\Http\Controllers\Api\ReferralApiController::class, 'trackVisit']);
     // Orders
-    Route::get('/my-orders/{uuid}', [\App\Http\Controllers\Api\OrderController::class, 'show']);
+    Route::get('/my-orders/{uuid}', [\App\Http\Controllers\Api\OrderController::class, 'show'])->middleware('throttle:20,1');
     // Settings
     Route::get('/settings', [SettingsController::class, 'index']);
 
@@ -145,15 +153,16 @@ Route::middleware('throttle:public_api')->group(function () {
 
     // Coupons
     Route::get('/coupons/public', [CouponApiController::class, 'getActivePublicCoupons']);
-    Route::post('/coupons/apply', [CouponApiController::class, 'applyCoupon']);
+    Route::post('/coupons/apply', [CouponApiController::class, 'applyCoupon'])->middleware('throttle:20,1');
 
     // Gift Cards – Public
     Route::get('/gift-cards/purchasable', [GiftCardApiController::class, 'getPurchasableOptions']);
     Route::get('/gift-cards/share/{token}', [GiftCardApiController::class, 'resolveShareToken']);
-    Route::post('/gift-cards/share-email', [GiftCardApiController::class, 'shareEmail']);
 
-    // Razorpay Webhook
+    // Payment Webhooks
     Route::post('/webhooks/razorpay', [PaymentController::class, 'handleWebhook']);
+    Route::post('/webhooks/stripe', [StripePaymentController::class, 'handleWebhook']);
+    Route::post('/webhooks/paypal', [PayPalPaymentController::class, 'handleWebhook']);
 
     // WhatsApp Webhook
     Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify']);
@@ -183,7 +192,7 @@ Route::middleware('throttle:public_api')->group(function () {
 
     // Delivery Pincode Check
     Route::post('/check-delivery', [DeliveryPinApiController::class, 'check']);
-    Route::post('/cart/sync', [\App\Http\Controllers\Api\CartController::class, 'sync']);
+    Route::post('/cart/sync', [\App\Http\Controllers\Api\CartController::class, 'sync'])->middleware('throttle:30,1');
     Route::get('/cart/recommendations', [\App\Http\Controllers\Api\CartRecommendationController::class, 'index']);
 
     // Personalized User Product Activity (Recently Viewed & Cart Abandonment)
@@ -201,7 +210,7 @@ Route::middleware('throttle:public_api')->group(function () {
 });
 
 // Mobile App API Routes
-Route::prefix('mobile')->group(function () {
+Route::prefix('mobile')->middleware('mobile.verify')->group(function () {
     // Public Over-The-Air (OTA) UI Configuration
     Route::get('/ui-config', function () {
         $savedConfigJson = \App\Models\ThemeSetting::where('group', 'mobile_app_ui')->where('key', 'ui_config')->value('value');
@@ -253,9 +262,9 @@ Route::prefix('mobile')->group(function () {
         ]);
     });
 
-    Route::post('/login', [\App\Http\Controllers\Api\Mobile\AuthController::class, 'login']);
+    Route::post('/login', [\App\Http\Controllers\Api\Mobile\AuthController::class, 'login'])->middleware('throttle.auth.backoff');
     
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'mobile.admin'])->group(function () {
         Route::post('/logout', [\App\Http\Controllers\Api\Mobile\AuthController::class, 'logout']);
         Route::get('/dashboard', [\App\Http\Controllers\Api\Mobile\DashboardController::class, 'index']);
         Route::get('/subscription', [\App\Http\Controllers\Api\Mobile\DashboardController::class, 'subscription']);

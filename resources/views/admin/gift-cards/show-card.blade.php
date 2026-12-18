@@ -24,7 +24,7 @@
 
             {{-- Core Details --}}
             <div class="bg-white rounded-lg border border-gray-200 p-6">
-                <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-5">📄 Core Details</h2>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-5">📄 Core Details</h2>
                 <div class="grid grid-cols-2 gap-y-4 gap-x-6 text-sm">
                     <div>
                         <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Card Number</p>
@@ -62,7 +62,7 @@
 
             {{-- Financial Tracking --}}
             <div class="bg-white rounded-lg border border-gray-200 p-6">
-                <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-5">💰 Financial Tracking</h2>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-5">💰 Financial Tracking</h2>
                 <div class="grid grid-cols-3 gap-4">
                     <div class="text-center p-4 bg-gray-50 rounded-xl">
                         <p class="text-[10px] font-black uppercase tracking-widest text-gray-400">Total Amount</p>
@@ -93,7 +93,7 @@
 
             {{-- Transaction History --}}
             <div class="bg-white rounded-lg border border-gray-200 p-6">
-                <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-5">📊 Transaction History</h2>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-5">📊 Transaction History</h2>
                 @if($giftCard->transactions->count() > 0)
                     <div class="space-y-3">
                         @foreach($giftCard->transactions as $txn)
@@ -143,13 +143,13 @@
         {{-- RIGHT: Admin Actions --}}
         <div class="space-y-4">
             <div class="bg-white rounded-lg border border-gray-200 p-6">
-                <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-5">⚡ Admin Actions</h2>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-5">⚡ Admin Actions</h2>
 
                 @if(in_array($giftCard->status, ['active', 'partially_used', 'assigned']) && $giftCard->remaining_amount > 0)
                     <div class="p-4 bg-red-50 border border-red-100 rounded-xl mb-4">
                         <p class="text-xs font-bold text-red-700 mb-1">Withdraw Remaining Balance</p>
                         <p class="text-xs text-red-500 mb-3">This will move ₹{{ number_format($giftCard->remaining_amount, 0) }} out of the card and mark it as Withdrawn. This cannot be undone.</p>
-                        <form action="{{ route('admin.online-store.gift-cards.withdraw', $giftCard->id) }}" method="POST"
+                        <form action="{{ route('admin.online-store.gift-cards.cards.withdraw', $giftCard->id) }}" method="POST"
                             onsubmit="return confirm('Withdraw ₹{{ $giftCard->remaining_amount }} from this card? This cannot be undone.')">
                             @csrf
                             <button type="submit" class="w-full py-2 bg-red-600 text-white text-xs font-black rounded-lg hover:bg-red-700 transition-all">
@@ -174,7 +174,7 @@
 
             {{-- Card Code (encrypted display) --}}
             <div class="bg-white rounded-lg border border-gray-200 p-6">
-                <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-3">🔑 Redemption Code</h2>
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-3">🔑 Redemption Code</h2>
                 <p class="text-[10px] text-gray-400 mb-3">Reveal to assist a user with their redemption code. Do not share publicly.</p>
                 <div class="relative">
                     <input type="password" value="{{ $giftCard->plain_code }}" id="codeField" readonly

@@ -29,7 +29,7 @@
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" name="cart_drawer_enabled" value="1" class="sr-only peer" {{ ($settings['cart_drawer_enabled'] ?? '1') === '1' ? 'checked' : '' }} onchange="updatePreview()">
-                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                         </label>
                     </div>
 
@@ -46,7 +46,7 @@
                                 <span class="text-xs text-gray-700 font-medium">Show Milestone Progress & Confetti</span>
                                 <label class="relative inline-flex items-center cursor-pointer">
                                     <input type="checkbox" name="cart_drawer_show_milestones" value="1" class="sr-only peer" {{ ($settings['cart_drawer_show_milestones'] ?? '1') === '1' ? 'checked' : '' }} onchange="updatePreview()">
-                                    <div class="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+                                    <div class="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-gray-900"></div>
                                 </label>
                             </div>
                             <p class="text-[11px] text-gray-400 mt-1">Incentivizes buyers to add more items to unlock discounts.</p>
@@ -63,7 +63,7 @@
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" name="cart_drawer_show_recommendations" id="cart_drawer_show_recommendations" value="1" class="sr-only peer" {{ ($settings['cart_drawer_show_recommendations'] ?? '1') === '1' ? 'checked' : '' }} onchange="toggleRecommendations()">
-                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                         </label>
                     </div>
 
@@ -316,7 +316,7 @@
                                         <div class="font-semibold text-gray-900 truncate text-[10px]">Canvas Crossbody Bag</div>
                                         <div class="text-[10px] font-bold text-emerald-600">₹299 <span class="line-through text-gray-300 font-normal">₹599</span></div>
                                     </div>
-                                    <button type="button" class="px-2.5 py-1 bg-black text-white rounded text-[10px] font-bold shrink-0 hover:bg-gray-800">
+                                    <button type="button" class="px-2.5 py-1 bg-gray-900 text-white rounded text-[10px] font-bold shrink-0 hover:bg-black">
                                         + Add
                                     </button>
                                 </div>
@@ -335,7 +335,7 @@
                                 </div>
                             </div>
 
-                            <button type="button" class="w-full py-3 bg-black text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md flex items-center justify-center gap-1.5">
+                            <button type="button" class="w-full py-3 bg-gray-900 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md flex items-center justify-center gap-1.5">
                                 <span>Proceed to Checkout</span>
                                 <span>→</span>
                             </button>

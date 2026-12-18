@@ -3,82 +3,82 @@
 @section('header', 'Edit Size Chart')
 
 @section('content')
-<div class="max-w-6xl mx-auto pb-24">
-    <form action="{{ route('admin.size-charts.update', $sizeChart) }}" method="POST" id="size-chart-form" class="space-y-8">
+<div class="w-full space-y-6 pb-24">
+    <form action="{{ route('admin.size-charts.update', $sizeChart) }}" method="POST" id="size-chart-form" class="space-y-6">
         @csrf
         @method('PUT')
         
-        <!-- Header -->
-        <div class="flex justify-between items-center bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+        {{-- Header --}}
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-                <h1 class="text-xl font-bold">Edit Chart: {{ $sizeChart->name }}</h1>
-                <p class="text-sm text-gray-500">Modify measurement columns and values.</p>
+                <h1 class="text-2xl font-black tracking-tight text-gray-900">Edit Size Chart: {{ $sizeChart->name }}</h1>
+                <p class="text-sm text-gray-500 mt-0.5">Modify measurement columns, size rows, and chart metadata.</p>
             </div>
-            <div class="flex gap-3">
-                <a href="{{ route('admin.size-charts.index') }}" class="px-4 py-2 border border-gray-300 rounded-lg text-sm font-bold">Cancel</a>
-                <button type="submit" class="px-6 py-2 bg-black text-white rounded-lg text-sm font-bold hover:bg-gray-800 shadow-md">Update Chart</button>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <a href="{{ route('admin.size-charts.index') }}" class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm">Cancel</a>
+                <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white rounded-xl text-xs font-bold hover:bg-black transition-colors shadow-sm">Update Chart</button>
             </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <!-- Left: Table Builder -->
             <div class="lg:col-span-2 space-y-6">
-                <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                    <div class="flex justify-between items-center border-b pb-4 mb-6">
-                        <h3 class="font-bold">Chart Builder</h3>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                    <div class="flex justify-between items-center border-b border-gray-100 pb-4 mb-6">
+                        <h3 class="text-base font-bold text-gray-900">Chart Builder</h3>
                         <div class="flex gap-2">
-                            <button type="button" onclick="addColumn()" class="text-xs bg-gray-100 px-3 py-1.5 rounded font-bold hover:bg-gray-200">+ Add Column</button>
-                            <button type="button" onclick="addRow()" class="text-xs bg-black text-white px-3 py-1.5 rounded font-bold hover:bg-gray-800">+ Add Size</button>
+                            <button type="button" onclick="addColumn()" class="px-3 py-1.5 bg-white border border-gray-200 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50 transition-colors">+ Add Column</button>
+                            <button type="button" onclick="addRow()" class="px-3 py-1.5 bg-gray-900 text-white rounded-lg text-xs font-semibold hover:bg-black transition-colors">+ Add Size</button>
                         </div>
                     </div>
 
                     <!-- Columns Configuration -->
-                    <div class="mb-8 p-4 bg-gray-50 rounded border border-gray-200">
-                        <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Measurement Labels</label>
+                    <div class="mb-6 p-4 bg-gray-50/70 rounded-xl border border-gray-100">
+                        <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-3">Measurement Labels</label>
                         <div id="column-list" class="flex flex-wrap gap-2">
                             @foreach($sizeChart->data->table_data['headers'] ?? ['Chest'] as $header)
-                                <div class="flex items-center gap-1 bg-white border border-gray-300 rounded px-2 py-1">
-                                    <input type="text" value="{{ $header }}" class="col-input text-xs font-bold border-0 p-0 focus:ring-0 w-20" placeholder="Label" oninput="updateUI()">
-                                    <button type="button" onclick="this.parentElement.remove(); updateUI();" class="text-red-500 font-bold px-1">&times;</button>
+                                <div class="flex items-center gap-1.5 bg-white border border-gray-200 rounded-xl px-3 py-1.5">
+                                    <input type="text" value="{{ $header }}" class="col-input text-xs font-bold border-0 p-0 focus:ring-0 w-24" placeholder="Label" oninput="updateUI()">
+                                    <button type="button" onclick="this.parentElement.remove(); updateUI();" class="text-rose-500 hover:text-rose-700 font-bold px-1">&times;</button>
                                 </div>
                             @endforeach
                         </div>
                     </div>
 
                     <!-- Values Table -->
-                    <div class="overflow-x-auto">
+                    <div class="overflow-x-auto border border-gray-100 rounded-xl">
                         <table class="w-full text-left border-collapse" id="values-table">
                             <thead>
-                                <tr class="bg-gray-50 text-[10px] font-bold text-gray-500 uppercase border-b border-gray-200">
-                                    <th class="px-4 py-3">Size Code</th>
-                                    <th class="px-4 py-3">Display Name</th>
+                                <tr class="bg-gray-50/70 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-100">
+                                    <th class="py-3.5 px-4">Size Code</th>
+                                    <th class="py-3.5 px-4">Display Name</th>
                                     @foreach($sizeChart->data->table_data['headers'] ?? [] as $header)
-                                        <th class="dyn-th px-4 py-3 text-center">{{ $header }}</th>
+                                        <th class="dyn-th py-3.5 px-4 text-center">{{ $header }}</th>
                                     @endforeach
-                                    <th class="actions-head px-4 py-3 text-right">Remove</th>
+                                    <th class="actions-head py-3.5 px-4 text-right">Remove</th>
                                 </tr>
                             </thead>
                             <tbody id="rows-list" class="divide-y divide-gray-100">
                                 @foreach($sizeChart->data->table_data['rows'] ?? [] as $row)
-                                    <tr class="size-row">
-                                        <td class="px-4 py-3">
-                                            <select class="sc-code w-full text-xs font-bold border-gray-300 rounded p-1.5" onchange="syncName(this)">
+                                    <tr class="size-row hover:bg-gray-50/70 transition-colors">
+                                        <td class="py-3.5 px-4">
+                                            <select class="sc-code w-full text-xs font-bold border border-gray-200 rounded-xl px-2.5 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900" onchange="syncName(this)">
                                                 <option value="">Select</option>
                                                 @foreach($sizes as $size)
                                                     <option value="{{ $size->code }}" data-name="{{ $size->name }}" {{ ($row['size_code'] ?? '') == $size->code ? 'selected' : '' }}>{{ $size->code }}</option>
                                                 @endforeach
                                             </select>
                                         </td>
-                                        <td class="px-4 py-3">
-                                            <input type="text" class="sc-name w-full text-xs border-gray-300 rounded p-1.5 bg-gray-50" readonly value="{{ $row['size_name'] ?? '' }}">
+                                        <td class="py-3.5 px-4">
+                                            <input type="text" class="sc-name w-full text-xs border border-gray-200 rounded-xl px-2.5 py-2 bg-gray-50" readonly value="{{ $row['size_name'] ?? '' }}">
                                         </td>
                                         @foreach($sizeChart->data->table_data['headers'] ?? [] as $header)
-                                            <td class="dyn-td px-4 py-3">
-                                                <input type="number" step="0.1" class="sc-val w-full text-xs text-center border-gray-300 rounded p-1.5" value="{{ $row['measurements'][$header] ?? 0 }}">
+                                            <td class="dyn-td py-3.5 px-4">
+                                                <input type="number" step="0.1" class="sc-val w-full text-xs text-center border border-gray-200 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-gray-900" value="{{ $row['measurements'][$header] ?? 0 }}">
                                             </td>
                                         @endforeach
-                                        <td class="px-4 py-3 text-right">
-                                            <button type="button" onclick="this.closest('tr').remove()" class="text-red-500 hover:text-red-700 font-bold">&times;</button>
+                                        <td class="py-3.5 px-4 text-right">
+                                            <button type="button" onclick="this.closest('tr').remove()" class="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold hover:bg-rose-100 transition-colors">&times;</button>
                                         </td>
                                     </tr>
                                 @endforeach

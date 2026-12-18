@@ -47,11 +47,13 @@ class UserController extends Controller
         }
 
         // Generate 6-digit OTP
-        $otp = str_pad(rand(0, 999999), 6, '0', STR_PAD_LEFT);
+        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $cacheKey = 'delete_otp_' . $user->id;
+        $attemptsKey = 'delete_otp_attempts_' . $user->id;
 
         // Cache OTP for 10 minutes
         Cache::put($cacheKey, $otp, now()->addMinutes(10));
+        Cache::forget($attemptsKey);
 
         $whatsappService = app(WhatsAppService::class);
         
@@ -105,18 +107,35 @@ class UserController extends Controller
             ], 403);
         }
 
-        // Validate OTP
+        // Validate OTP with max 3 attempts and constant-time comparison
         $cacheKey = 'delete_otp_' . $user->id;
+        $attemptsKey = 'delete_otp_attempts_' . $user->id;
         $cachedOtp = Cache::get($cacheKey);
 
-        if (!$cachedOtp || $cachedOtp !== $request->otp) {
+        if (! $cachedOtp || ! hash_equals((string) $cachedOtp, (string) $request->otp)) {
+            if ($cachedOtp) {
+                $attempts = Cache::increment($attemptsKey);
+                if ($attempts === 1) {
+                    Cache::put($attemptsKey, 1, now()->addMinutes(10));
+                }
+                if ($attempts >= 3) {
+                    Cache::forget($cacheKey);
+                    Cache::forget($attemptsKey);
+
+                    return response()->json([
+                        'errors' => ['otp' => ['Maximum attempts reached. Please request a new OTP.']],
+                    ], 422);
+                }
+            }
+
             return response()->json([
-                'errors' => ['otp' => ['Invalid or expired OTP.']]
+                'errors' => ['otp' => ['Invalid or expired OTP.']],
             ], 422);
         }
 
         // Clear OTP
         Cache::forget($cacheKey);
+        Cache::forget($attemptsKey);
 
         // Data Minimization Rule (DPDP)
         // If user has orders, we anonymize instead of hard deleting to preserve financial/tax records.

@@ -871,7 +871,10 @@ export default function Dashboard() {
                         </button>
                     </div>
                     
-                    <div className="flex-1 min-h-0 p-4 overflow-y-auto bg-gray-50/70">
+                    <div
+                        className="flex-1 min-h-0 p-4 overflow-y-auto touch-pan-y overscroll-contain bg-gray-50/70"
+                        style={{ WebkitOverflowScrolling: 'touch' }}
+                    >
                         {filteredCatalog.length === 0 ? (
                             <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-2 py-20">
                                 <svg className="w-12 h-12 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -996,7 +999,10 @@ export default function Dashboard() {
                         )}
                     </div>
 
-                    <div className="flex-1 min-h-0 p-4 overflow-y-auto space-y-2.5 bg-gray-50/70">
+                    <div
+                        className="flex-1 min-h-0 p-4 overflow-y-auto touch-pan-y overscroll-contain space-y-2.5 bg-gray-50/70"
+                        style={{ WebkitOverflowScrolling: 'touch' }}
+                    >
                         {cart.length === 0 ? (
                             <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-2 py-16">
                                 <svg className="w-10 h-10 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>

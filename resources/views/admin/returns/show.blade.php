@@ -78,7 +78,8 @@
                     @foreach($returnRequest->items as $item)
                         @php 
                             $orderItem = $item->orderItem;
-                            $productValue = ($orderItem->price ?? 0) * $item->quantity;
+                            $unitPaidPrice = $returnRequest->order ? $returnRequest->order->getEffectiveItemUnitPrice($orderItem) : ($orderItem->price ?? 0);
+                            $productValue = $unitPaidPrice * $item->quantity;
                             $totalProductValue += $productValue;
                         @endphp
                         <div class="p-6 flex gap-4">
@@ -200,9 +201,29 @@
                     @endif
                     <div class="pt-3 border-t border-gray-100 flex justify-between font-bold text-gray-900 text-base">
                         <span>Suggested Refund</span>
-                        @php $suggestedRefund = max(0, $totalProductValue - $returnRequest->fee_deducted); @endphp
-                        <span class="text-emerald-600">₹{{ number_format($suggestedRefund, 2) }}</span>
+                        @php
+                            $orderObj = $returnRequest->order;
+                            $netRefundable = max(0, $totalProductValue - $returnRequest->fee_deducted);
+                            $maxCashPaid = $orderObj ? max(0, (float) $orderObj->total_amount - (float) ($orderObj->amount_refunded ?? 0)) : $netRefundable;
+                            $giftCardUsed = $orderObj ? (float) ($orderObj->gift_card_discount_amount ?? 0) : 0;
+
+                            if ($giftCardUsed > 0) {
+                                $suggestedCashRefund = round(min($netRefundable, $maxCashPaid), 2);
+                                $suggestedGiftCardRefund = round(min($giftCardUsed, max(0, $netRefundable - $suggestedCashRefund)), 2);
+                            } else {
+                                $suggestedCashRefund = round($netRefundable, 2);
+                                $suggestedGiftCardRefund = 0;
+                            }
+                            $suggestedRefund = $suggestedCashRefund;
+                        @endphp
+                        <span class="text-emerald-600">₹{{ number_format($suggestedCashRefund, 2) }}</span>
                     </div>
+                    @if($suggestedGiftCardRefund > 0)
+                        <div class="flex justify-between text-sm text-indigo-700 font-semibold pt-1">
+                            <span>Credit Back to Same Gift Card</span>
+                            <span>₹{{ number_format($suggestedGiftCardRefund, 2) }}</span>
+                        </div>
+                    @endif
                     @if($returnRequest->status === 'completed')
                         <div class="mt-4 p-3 bg-emerald-50 rounded-lg border border-emerald-100 text-center">
                             <p class="text-xs text-emerald-800 font-medium uppercase tracking-wider mb-1">Actually Refunded</p>
@@ -275,11 +296,21 @@
                         </select>
                     </div>
 
-                    <div id="refundInputDiv" class="{{ $returnRequest->status == 'completed' ? 'block' : 'hidden' }} space-y-2 mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
-                        <label class="block text-xs font-semibold text-gray-600 mb-1">Refund Amount to Issue (₹)</label>
-                        <p class="text-[10px] text-gray-500 mb-2">Entering this will officially record the refund and deduct it from the Order's balance.</p>
-                        <input type="number" step="0.01" name="refund_amount" value="{{ $suggestedRefund }}" 
-                               class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900">
+                    <div id="refundInputDiv" class="{{ $returnRequest->status == 'completed' ? 'block' : 'hidden' }} space-y-3 mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Cash / Payment Refund to Issue (₹)</label>
+                            <p class="text-[10px] text-gray-500 mb-2">Entering this will officially record the refund and deduct it from the Order's balance.</p>
+                            <input type="number" step="0.01" name="refund_amount" value="{{ $suggestedCashRefund }}" 
+                                   class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900">
+                        </div>
+                        @if($suggestedGiftCardRefund > 0)
+                        <div>
+                            <label class="block text-xs font-semibold text-indigo-700 mb-1">Credit Back to Original Gift Card (₹)</label>
+                            <p class="text-[10px] text-gray-500 mb-2">Restores this amount back to the same gift card used on this order.</p>
+                            <input type="number" step="0.01" name="gift_card_refund_amount" value="{{ $suggestedGiftCardRefund }}" 
+                                   class="w-full border border-indigo-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600">
+                        </div>
+                        @endif
                     </div>
 
                     <button type="submit" class="w-full flex justify-center py-2.5 px-4 rounded-xl shadow-sm text-sm font-bold text-white bg-black hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-900 transition-colors">

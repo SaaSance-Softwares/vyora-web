@@ -44,7 +44,9 @@ class DynamicOrderStatusEmail extends Mailable
         ];
 
         $this->parsedSubject = str_replace(array_keys($replacements), array_values($replacements), $this->emailTemplate->subject);
-        $this->parsedBody = str_replace(array_keys($replacements), array_values($replacements), $this->emailTemplate->body);
+
+        $escapedReplacements = array_map(fn ($value) => e((string) $value), $replacements);
+        $this->parsedBody = str_replace(array_keys($escapedReplacements), array_values($escapedReplacements), $this->emailTemplate->body);
     }
 
     public function envelope(): Envelope

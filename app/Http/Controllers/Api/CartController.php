@@ -15,7 +15,11 @@ class CartController extends Controller
         $request->strictValidate([
             'cart_token' => 'required|string|uuid|max:255',
             'guest_email' => 'nullable|string|email|max:255',
-            'items' => 'array',
+            'items' => 'nullable|array',
+            'items.*.skuId' => 'required|integer|exists:skus,id',
+            'items.*.quantity' => 'required|integer|min:1|max:999',
+            'items.*.price' => 'nullable|numeric|min:0',
+            'items.*.image' => 'nullable|string|max:2048',
         ]);
 
         try {
@@ -58,23 +62,63 @@ class CartController extends Controller
             $existingItems = $cart->items->keyBy('sku_id');
             $incomingSkuIds = [];
             
-            foreach ($request->items as $item) {
-                $incomingSkuIds[] = $item['skuId'];
-                
-                if ($existingItems->has($item['skuId'])) {
+            $incomingItems = $request->input('items', []) ?? [];
+            $skusById = \App\Models\Sku::with('product')
+                ->whereIn('id', collect($incomingItems)->pluck('skuId')->unique()->all())
+                ->get()
+                ->keyBy('id');
+
+            foreach ($incomingItems as $item) {
+                $sku = $skusById->get($item['skuId']);
+                if (! $sku || ! $sku->product || ! $sku->product->is_active) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'One or more products in your cart are no longer available.',
+                    ], 422);
+                }
+
+                $qty = (int) $item['quantity'];
+                $minQty = max(1, (int) ($sku->min_order_quantity ?? 1));
+                $maxQty = $sku->max_order_quantity !== null && (int) $sku->max_order_quantity > 0
+                    ? (int) $sku->max_order_quantity
+                    : null;
+
+                if ($qty < $minQty) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Minimum order quantity for {$sku->product->name} is {$minQty}.",
+                    ], 422);
+                }
+                if ($maxQty !== null && $qty > $maxQty) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Maximum order quantity for {$sku->product->name} is {$maxQty}.",
+                    ], 422);
+                }
+                if ($qty > (int) $sku->stock) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Insufficient stock for {$sku->product->name}.",
+                    ], 422);
+                }
+
+                $incomingSkuIds[] = $sku->id;
+                $unitPrice = (float) $sku->price;
+
+                if ($existingItems->has($sku->id)) {
                     // Update existing
-                    $existingItem = $existingItems->get($item['skuId']);
+                    $existingItem = $existingItems->get($sku->id);
                     $existingItem->update([
-                        'quantity' => $item['quantity'],
-                        'price' => $item['price'],
+                        'quantity' => $qty,
+                        'price' => $unitPrice,
                         'image' => $item['image'] ?? null,
                     ]);
                 } else {
                     // Create new
                     $cart->items()->create([
-                        'sku_id' => $item['skuId'],
-                        'quantity' => $item['quantity'],
-                        'price' => $item['price'],
+                        'sku_id' => $sku->id,
+                        'quantity' => $qty,
+                        'price' => $unitPrice,
                         'image' => $item['image'] ?? null,
                     ]);
                 }

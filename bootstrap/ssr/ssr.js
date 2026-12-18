@@ -39,7 +39,6 @@ import { ChevronDown, Search, Share2, Gift, Check, Copy, Link2, IndianRupee, Clo
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import Confetti from "react-confetti";
-import { useWindowSize } from "react-use";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation, Pagination, Autoplay } from "swiper/modules";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
@@ -611,14 +610,61 @@ function CountryCodePicker({ value, onChange }) {
 function cn(...inputs) {
   return twMerge(clsx(inputs));
 }
-function formatPrice(price) {
-  if (price == null || price === "") return "₹0";
+let storeCurrencyCode = "INR";
+let storeCurrencySymbol = "₹";
+const CURRENCY_LOCALES = {
+  USD: "en-US",
+  EUR: "de-DE",
+  GBP: "en-GB",
+  INR: "en-IN",
+  AUD: "en-AU",
+  CAD: "en-CA",
+  SGD: "en-SG",
+  AED: "en-AE",
+  SAR: "en-SA",
+  JPY: "ja-JP",
+  CHF: "de-CH",
+  NZD: "en-NZ",
+  MYR: "ms-MY",
+  ZAR: "en-ZA"
+};
+const ZERO_DECIMAL_CURRENCIES = /* @__PURE__ */ new Set(["JPY", "KRW", "VND"]);
+function setStoreCurrency(code, symbol) {
+  if (code && typeof code === "string" && code.trim()) {
+    storeCurrencyCode = code.trim().toUpperCase();
+  }
+  if (symbol && typeof symbol === "string" && symbol.trim()) {
+    storeCurrencySymbol = symbol.trim();
+  }
+}
+function getStoreCurrency() {
+  return storeCurrencyCode;
+}
+function getCurrencySymbol() {
+  return storeCurrencySymbol;
+}
+function formatPrice(price, currencyOverride) {
+  const code = (storeCurrencyCode || "INR").toUpperCase();
+  const locale = CURRENCY_LOCALES[code] || "en-US";
+  const isZeroDecimal = ZERO_DECIMAL_CURRENCIES.has(code);
+  if (price == null || price === "") {
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: code,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(0);
+  }
   const num = typeof price === "string" ? parseFloat(price) : price;
-  if (isNaN(num)) return "₹0";
-  return new Intl.NumberFormat("en-IN", {
+  if (isNaN(num)) {
+    return `${storeCurrencySymbol}0`;
+  }
+  const hasFraction = !isZeroDecimal && Math.abs(num % 1) > 1e-3;
+  return new Intl.NumberFormat(locale, {
     style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0
+    currency: code,
+    minimumFractionDigits: hasFraction ? 2 : 0,
+    maximumFractionDigits: isZeroDecimal ? 0 : 2
   }).format(num);
 }
 function ReferEarnSection() {
@@ -3097,9 +3143,21 @@ function OrderDetailsPage({ uuid }) {
       setReviewLoading(false);
     }
   };
+  const getEffectiveUnitPrice = (item) => {
+    var _a2;
+    const rawPrice = Number(item == null ? void 0 : item.price) || 0;
+    if (!((_a2 = order == null ? void 0 : order.items) == null ? void 0 : _a2.length)) return rawPrice;
+    const itemsSubtotal = order.items.reduce((sum, i) => sum + (Number(i.price) || 0) * (i.quantity || 1), 0);
+    const giftCardDiscount = Number(order.gift_card_discount_amount) || 0;
+    const hasCouponOrPrepaid = order.coupon_discount_amount != null || order.prepaid_discount_amount != null;
+    const orderDiscount = hasCouponOrPrepaid ? (Number(order.coupon_discount_amount) || 0) + (Number(order.prepaid_discount_amount) || 0) : Math.max(0, (Number(order.discount_amount) || 0) - giftCardDiscount);
+    if (itemsSubtotal <= 0 || orderDiscount <= 0) return rawPrice;
+    const discountRatio = Math.min(1, orderDiscount / itemsSubtotal);
+    return Math.max(0, Math.round(rawPrice * (1 - discountRatio) * 100) / 100);
+  };
   const getActionBreakup = (action) => {
     var _a2, _b2, _c2;
-    if (!(settings == null ? void 0 : settings.shipping_rules) || !order) return { baseValue: 0, fee: 0, finalRefund: 0 };
+    if (!(settings == null ? void 0 : settings.shipping_rules) || !order) return { baseValue: 0, fee: 0, finalRefund: 0, cashRefund: 0, giftCardRefund: 0 };
     const method = String(order.payment_method).toLowerCase() === "cod" ? "cod" : "prepaid";
     const feePercent = parseFloat(((_a2 = settings.shipping_rules[method]) == null ? void 0 : _a2[`${action}_fee`]) || "0");
     let baseOrderValue = 0;
@@ -3109,19 +3167,26 @@ function OrderDetailsPage({ uuid }) {
         itemsToCalculate.forEach(([id, qty]) => {
           var _a3;
           const item = (_a3 = order.items) == null ? void 0 : _a3.find((i) => i.id === Number(id));
-          if (item) baseOrderValue += Number(item.price) * qty;
+          if (item) baseOrderValue += getEffectiveUnitPrice(item) * qty;
         });
       } else {
-        baseOrderValue = ((_b2 = order.items) == null ? void 0 : _b2.reduce((sum, item) => sum + Number(item.price) * (item.quantity - (item.returned_quantity || 0)), 0)) || 0;
+        baseOrderValue = ((_b2 = order.items) == null ? void 0 : _b2.reduce((sum, item) => sum + getEffectiveUnitPrice(item) * (item.quantity - (item.returned_quantity || 0)), 0)) || 0;
       }
     } else {
-      baseOrderValue = ((_c2 = order.items) == null ? void 0 : _c2.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0)) || 0;
+      baseOrderValue = ((_c2 = order.items) == null ? void 0 : _c2.reduce((sum, item) => sum + getEffectiveUnitPrice(item) * item.quantity, 0)) || 0;
     }
     const fee = feePercent / 100 * baseOrderValue;
+    const finalRefund = Math.max(0, baseOrderValue - fee);
+    const giftCardUsed = Number(order.gift_card_discount_amount) || 0;
+    const maxCashPaid = Math.max(0, (Number(order.total_amount) || 0) - (Number(order.amount_refunded) || 0));
+    const cashRefund = giftCardUsed > 0 ? Math.min(finalRefund, maxCashPaid) : finalRefund;
+    const giftCardRefund = giftCardUsed > 0 ? Math.min(giftCardUsed, Math.max(0, finalRefund - cashRefund)) : 0;
     return {
       baseValue: baseOrderValue,
       fee,
-      finalRefund: Math.max(0, baseOrderValue - fee)
+      finalRefund,
+      cashRefund,
+      giftCardRefund
     };
   };
   const handleActionSubmit = async () => {
@@ -3735,7 +3800,10 @@ function OrderDetailsPage({ uuid }) {
                 /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0 flex flex-col justify-center", children: [
                   /* @__PURE__ */ jsx("span", { className: "text-sm font-bold text-gray-900 line-clamp-1 leading-tight", children: item.product_name }),
                   getVariantName(item) && /* @__PURE__ */ jsx("span", { className: "text-[11px] font-medium text-gray-500 mt-0.5", children: getVariantName(item) }),
-                  /* @__PURE__ */ jsx("span", { className: "text-xs font-semibold text-gray-900 mt-1", children: formatPrice(item.price) })
+                  /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-1.5 mt-1", children: [
+                    /* @__PURE__ */ jsx("span", { className: "text-xs font-semibold text-gray-900", children: formatPrice(getEffectiveUnitPrice(item)) }),
+                    getEffectiveUnitPrice(item) < Number(item.price) && /* @__PURE__ */ jsx("span", { className: "text-[10px] text-gray-400 line-through", children: formatPrice(item.price) })
+                  ] })
                 ] }),
                 selectedQty > 0 && /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 border border-gray-200 rounded-lg shrink-0 h-8 self-center ml-2", children: [
                   /* @__PURE__ */ jsx("button", { onClick: () => setSelectedActionItems((prev) => __spreadProps(__spreadValues({}, prev), { [item.id]: Math.max(1, selectedQty - 1) })), className: "px-2 hover:bg-gray-50 transition-colors text-gray-500 h-full flex items-center justify-center", children: /* @__PURE__ */ jsx(Minus, { size: 12, strokeWidth: 3 }) }),
@@ -3790,7 +3858,11 @@ function OrderDetailsPage({ uuid }) {
                 ] }),
                 /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center text-sm font-bold pt-1", children: [
                   /* @__PURE__ */ jsx("span", { className: "text-gray-900", children: "Estimated Refund" }),
-                  /* @__PURE__ */ jsx("span", { className: "text-emerald-600", children: formatPrice(breakup.finalRefund) })
+                  /* @__PURE__ */ jsx("span", { className: "text-emerald-600", children: formatPrice(breakup.cashRefund) })
+                ] }),
+                breakup.giftCardRefund > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-center text-xs font-semibold text-indigo-700", children: [
+                  /* @__PURE__ */ jsx("span", { children: "Credit Back to Same Gift Card" }),
+                  /* @__PURE__ */ jsx("span", { children: formatPrice(breakup.giftCardRefund) })
                 ] })
               ] });
             }
@@ -5883,7 +5955,7 @@ const trackViewContent = (product, variantSkuCode) => {
   const productId = String(skuCode || product.id);
   const title = product.name || product.title || "";
   gtag("event", "view_item", {
-    currency: "INR",
+    currency: getStoreCurrency(),
     value,
     items: [
       {
@@ -5899,13 +5971,13 @@ const trackViewContent = (product, variantSkuCode) => {
     content_name: title,
     content_type: "product",
     value,
-    currency: "INR"
+    currency: getStoreCurrency()
   });
   snaptr("track", "VIEW_CONTENT", {
     item_ids: [productId],
     item_category: "product",
     price: value,
-    currency: "INR"
+    currency: getStoreCurrency()
   });
 };
 const trackAddToCart = (product, quantity = 1, variantSkuCode) => {
@@ -5916,7 +5988,7 @@ const trackAddToCart = (product, quantity = 1, variantSkuCode) => {
   const productId = String(skuCode || product.id || product.productId);
   const title = product.name || product.title || "";
   gtag("event", "add_to_cart", {
-    currency: "INR",
+    currency: getStoreCurrency(),
     value,
     items: [
       {
@@ -5932,12 +6004,12 @@ const trackAddToCart = (product, quantity = 1, variantSkuCode) => {
     content_name: title,
     content_type: "product",
     value,
-    currency: "INR"
+    currency: getStoreCurrency()
   });
   snaptr("track", "ADD_CART", {
     item_ids: [productId],
     price: value,
-    currency: "INR"
+    currency: getStoreCurrency()
   });
 };
 const trackAddToWishlist = (product, variantSkuCode) => {
@@ -5947,7 +6019,7 @@ const trackAddToWishlist = (product, variantSkuCode) => {
   const productId = String(skuCode || product.id || product.productId);
   const title = product.name || product.title || "";
   gtag("event", "add_to_wishlist", {
-    currency: "INR",
+    currency: getStoreCurrency(),
     value,
     items: [
       {
@@ -5963,12 +6035,12 @@ const trackAddToWishlist = (product, variantSkuCode) => {
     content_name: title,
     content_type: "product",
     value,
-    currency: "INR"
+    currency: getStoreCurrency()
   });
   snaptr("track", "SAVE", {
     item_ids: [productId],
     price: value,
-    currency: "INR"
+    currency: getStoreCurrency()
   });
 };
 const trackInitiateCheckout = (cartTotal, items, customerData) => {
@@ -5980,7 +6052,7 @@ const trackInitiateCheckout = (cartTotal, items, customerData) => {
     quantity: item.quantity || 1
   }));
   gtag("event", "begin_checkout", {
-    currency: "INR",
+    currency: getStoreCurrency(),
     value: cartTotal,
     items: gaItems
   });
@@ -5989,12 +6061,12 @@ const trackInitiateCheckout = (cartTotal, items, customerData) => {
     content_type: "product",
     value: cartTotal,
     num_items: items.reduce((sum, item) => sum + (item.quantity || 1), 0),
-    currency: "INR"
+    currency: getStoreCurrency()
   }, customerData);
   snaptr("track", "START_CHECKOUT", {
     item_ids: productIds,
     price: cartTotal,
-    currency: "INR",
+    currency: getStoreCurrency(),
     number_items: items.reduce((sum, item) => sum + (item.quantity || 1), 0)
   });
 };
@@ -6015,21 +6087,21 @@ const trackPurchase = (transactionId, total, items, customerData) => {
   gtag("event", "purchase", {
     transaction_id: transactionId,
     value: total,
-    currency: "INR",
+    currency: getStoreCurrency(),
     items: gaItems
   });
   fbq("track", "Purchase", {
     content_ids: productIds,
     content_type: "product",
     value: total,
-    currency: "INR",
+    currency: getStoreCurrency(),
     num_items: items.reduce((sum, item) => sum + (item.quantity || 1), 0)
   }, customerData, `purchase_${transactionId}`);
   snaptr("track", "PURCHASE", {
     transaction_id: transactionId,
     item_ids: productIds,
     price: total,
-    currency: "INR",
+    currency: getStoreCurrency(),
     number_items: items.reduce((sum, item) => sum + (item.quantity || 1), 0)
   });
 };
@@ -6816,7 +6888,7 @@ function CartPage() {
         cart.setAppliedCoupon(null);
       }
     }
-    if (cart.appliedCoupon && !isCurrentAMilestone) {
+    if (cart.appliedCoupon && !isCurrentAMilestone && !(bestMilestone && isCurrentAMagic)) {
       const revalidateManual = async () => {
         try {
           const res = await api.post("/api/coupons/apply", {
@@ -6839,7 +6911,7 @@ function CartPage() {
       };
       revalidateManual();
     }
-  }, [mounted, subtotal, milestoneCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), (_a = cart.appliedCoupon) == null ? void 0 : _a.code]);
+  }, [mounted, subtotal, milestoneCoupons, magicCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), (_a = cart.appliedCoupon) == null ? void 0 : _a.code]);
   if (!mounted) return /* @__PURE__ */ jsx("div", { className: "min-h-[60vh]" });
   if (cart.items.length === 0 && wishlist.items.length === 0) return /* @__PURE__ */ jsxs("div", { className: "max-w-sm mx-auto px-4 py-28 text-center", children: [
     /* @__PURE__ */ jsx(ShoppingBag, { className: "w-12 h-12 text-gray-200 mx-auto mb-5" }),
@@ -7324,7 +7396,7 @@ function FaqAccordion$1({ faqs }) {
             "div",
             {
               className: `overflow-hidden transition-all duration-300 ease-in-out ${openIndex === index ? "max-h-96 opacity-100" : "max-h-0 opacity-0"}`,
-              children: /* @__PURE__ */ jsx("div", { className: "p-5 md:p-6 pt-0 text-gray-600 prose prose-sm max-w-none border-t border-gray-100/0", children: /* @__PURE__ */ jsx("div", { dangerouslySetInnerHTML: { __html: faq.answer.replace(/\n/g, "<br />") } }) })
+              children: /* @__PURE__ */ jsx("div", { className: "p-5 md:p-6 pt-0 text-gray-600 prose prose-sm max-w-none border-t border-gray-100/0", children: /* @__PURE__ */ jsx("div", { className: "whitespace-pre-line", children: faq.answer }) })
             }
           )
         ]
@@ -8220,7 +8292,7 @@ function Field({ label, value, onChange, placeholder, type = "text", span = fals
   ] });
 }
 function CheckoutPage() {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
   const { settings: sharedSettings } = usePage().props;
   (sharedSettings == null ? void 0 : sharedSettings.store_name) || "Store";
   const cart = useCartStore();
@@ -8294,6 +8366,17 @@ function CheckoutPage() {
   const [orderUUID, setOrderUUID] = useState("");
   const [settings, setSettings] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("prepaid");
+  const stripeEnabled = ((_b = (_a = settings == null ? void 0 : settings.integrations) == null ? void 0 : _a["integration.stripe"]) == null ? void 0 : _b.enabled) === "1";
+  const paypalEnabled = ((_d = (_c = settings == null ? void 0 : settings.integrations) == null ? void 0 : _c["integration.paypal"]) == null ? void 0 : _d.enabled) === "1";
+  const razorpayEnabled = ((_f = (_e = settings == null ? void 0 : settings.integrations) == null ? void 0 : _e["integration.razorpay"]) == null ? void 0 : _f.enabled) === "1";
+  const enabledGateways = [
+    ...stripeEnabled ? [{ id: "stripe", label: "Card / Apple Pay / Google Pay (Stripe)", sub: "Global credit & debit cards via Stripe" }] : [],
+    ...paypalEnabled ? [{ id: "paypal", label: "PayPal", sub: "Pay with PayPal balance or card" }] : [],
+    ...razorpayEnabled ? [{ id: "razorpay", label: "Online Payment / UPI / Cards (Razorpay)", sub: "UPI, Net Banking, Wallets & Cards" }] : []
+  ];
+  const [selectedGateway, setSelectedGateway] = useState(
+    ((_g = enabledGateways[0]) == null ? void 0 : _g.id) || "razorpay"
+  );
   const [paymentModal, setPaymentModal] = useState(false);
   const [gcInput, setGcInput] = useState("");
   const [gcApplied, setGcApplied] = useState(null);
@@ -8519,7 +8602,7 @@ function CheckoutPage() {
         autoApplyMagic();
       }
     }
-  }, [mounted, subtotal, milestoneCoupons, magicCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), (_a = cart.appliedCoupon) == null ? void 0 : _a.code]);
+  }, [mounted, subtotal, milestoneCoupons, magicCoupons, cart.items.length, cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0), (_h = cart.appliedCoupon) == null ? void 0 : _h.code]);
   useEffect(() => {
     const fetchPincode = async () => {
       if (guest.zip.length === 6 && activeCountryId) {
@@ -8594,8 +8677,13 @@ function CheckoutPage() {
       setGcValidating(false);
     }
   };
+  const maxOrderAmount = parseFloat((settings == null ? void 0 : settings.max_order_amount) || "0") || 0;
   const handlePlaceOrder = async () => {
-    var _a2, _b2, _c2, _d2, _e2;
+    var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2, _j2, _k2, _l2, _m2;
+    if (maxOrderAmount > 0 && total > maxOrderAmount) {
+      setOrderErr(`Maximum order value allowed per order is ${formatPrice(maxOrderAmount)}.`);
+      return;
+    }
     if (placing) return;
     setOrderErr("");
     let addrPayload, custPayload;
@@ -8641,12 +8729,49 @@ function CheckoutPage() {
           window.location.href = `/checkout/thank-you/${orderUUID2}`;
           return;
         }
+        const activeGateway = ((_b2 = enabledGateways.find((g2) => g2.id === selectedGateway)) == null ? void 0 : _b2.id) || ((_c2 = enabledGateways[0]) == null ? void 0 : _c2.id) || "razorpay";
+        if (activeGateway === "stripe") {
+          try {
+            const stripeRes = await api.post("/api/payments/stripe/initiate", { order_uuid: orderUUID2 });
+            if ((_d2 = stripeRes.data) == null ? void 0 : _d2.checkout_url) {
+              window.location.href = stripeRes.data.checkout_url;
+              return;
+            }
+            throw new Error("Could not initiate Stripe checkout.");
+          } catch (err) {
+            setOrderErr(((_f2 = (_e2 = err.response) == null ? void 0 : _e2.data) == null ? void 0 : _f2.message) || "Could not initiate Stripe payment.");
+            setPlacing(false);
+            try {
+              await api.post("/api/payment/failed", { order_uuid: orderUUID2 });
+            } catch (e) {
+            }
+          }
+          return;
+        }
+        if (activeGateway === "paypal") {
+          try {
+            const paypalRes = await api.post("/api/payments/paypal/initiate", { order_uuid: orderUUID2 });
+            if ((_g2 = paypalRes.data) == null ? void 0 : _g2.approve_url) {
+              window.location.href = paypalRes.data.approve_url;
+              return;
+            }
+            throw new Error("Could not initiate PayPal checkout.");
+          } catch (err) {
+            setOrderErr(((_i2 = (_h2 = err.response) == null ? void 0 : _h2.data) == null ? void 0 : _i2.message) || "Could not initiate PayPal payment.");
+            setPlacing(false);
+            try {
+              await api.post("/api/payment/failed", { order_uuid: orderUUID2 });
+            } catch (e) {
+            }
+          }
+          return;
+        }
         try {
           const initRes = await api.post("/api/payment/initiate", { order_uuid: orderUUID2 });
           const options = {
             key: initRes.data.key,
             amount: initRes.data.amount,
-            currency: "INR",
+            currency: getStoreCurrency(),
             name: initRes.data.name,
             description: initRes.data.description,
             order_id: initRes.data.order_id,
@@ -8691,7 +8816,7 @@ function CheckoutPage() {
           const rzp = new window.Razorpay(options);
           rzp.open();
         } catch (err) {
-          setOrderErr(((_c2 = (_b2 = err.response) == null ? void 0 : _b2.data) == null ? void 0 : _c2.message) || "Could not initiate payment.");
+          setOrderErr(((_k2 = (_j2 = err.response) == null ? void 0 : _j2.data) == null ? void 0 : _k2.message) || "Could not initiate payment.");
           setPlacing(false);
           try {
             await api.post("/api/payment/failed", { order_uuid: orderUUID2 });
@@ -8703,7 +8828,7 @@ function CheckoutPage() {
         setPlacing(false);
       }
     } catch (e) {
-      setOrderErr(((_e2 = (_d2 = e.response) == null ? void 0 : _d2.data) == null ? void 0 : _e2.message) || "Something went wrong. Please try again.");
+      setOrderErr(((_m2 = (_l2 = e.response) == null ? void 0 : _l2.data) == null ? void 0 : _m2.message) || "Something went wrong. Please try again.");
       setPlacing(false);
     }
   };
@@ -8732,7 +8857,7 @@ function CheckoutPage() {
   ] });
   const mrpTotal = cart.items.reduce((s, i) => s + Math.max(Number(i.mrp) || 0, Number(i.price)) * i.quantity, 0);
   const mrpDiscount = mrpTotal > subtotal ? mrpTotal - subtotal : 0;
-  const discount = ((_b = cart.appliedCoupon) == null ? void 0 : _b.discountAmount) || 0;
+  const discount = ((_i = cart.appliedCoupon) == null ? void 0 : _i.discountAmount) || 0;
   const subtotalAfterDiscount = Math.max(0, subtotal - discount);
   let taxAmount = 0;
   const taxBreakdown = {};
@@ -8784,11 +8909,11 @@ function CheckoutPage() {
     }
     return 0;
   };
-  const codApplicableCharge = calcShipping((_c = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _c.cod);
+  const codApplicableCharge = calcShipping((_j = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _j.cod);
   let shipping = 0;
   let shippingType = "Calculated at next step";
   let prepaidDiscount = 0;
-  const activeRule = paymentMethod === "prepaid" ? (_d = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _d.prepaid : (_e = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _e.cod;
+  const activeRule = paymentMethod === "prepaid" ? (_k = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _k.prepaid : (_l = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _l.cod;
   if (activeRule) {
     if (activeRule.type === "free") {
       shipping = 0;
@@ -8851,8 +8976,9 @@ function CheckoutPage() {
   }
   const gcDiscount = gcApplied ? Math.min(gcApplied.balance, taxInclusive ? subtotal - discount + shipping - prepaidDiscount : subtotal - discount + shipping + taxAmount - prepaidDiscount) : 0;
   const total = taxInclusive ? Math.max(0, subtotal - discount + shipping - prepaidDiscount - gcDiscount) : Math.max(0, subtotal - discount + shipping + taxAmount - prepaidDiscount - gcDiscount);
+  const exceedsMaxOrder = maxOrderAmount > 0 && total > maxOrderAmount;
   const totalSavings = mrpDiscount + discount + prepaidDiscount + gcDiscount;
-  const codRule = (_f = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _f.cod;
+  const codRule = (_m = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _m.cod;
   const codMinOrderAmount = parseFloat(codRule == null ? void 0 : codRule.min_order_amount) || 0;
   const isCodAvailable = codMinOrderAmount === 0 || subtotalAfterDiscount >= codMinOrderAmount;
   let codUpfrontAmount = 0;
@@ -9055,8 +9181,8 @@ function CheckoutPage() {
               /* @__PURE__ */ jsxs("p", { className: "text-xs text-violet-500 mt-0.5", children: [
                 "−",
                 formatPrice(gcDiscount),
-                " applied · ₹",
-                (gcApplied.balance - gcDiscount).toFixed(0),
+                " applied · ",
+                formatPrice(gcApplied.balance - gcDiscount),
                 " left on card"
               ] })
             ] }),
@@ -9122,7 +9248,7 @@ function CheckoutPage() {
             discount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
               /* @__PURE__ */ jsxs("span", { children: [
                 "Coupon Discount ",
-                ((_g = cart.appliedCoupon) == null ? void 0 : _g.code) && `(${cart.appliedCoupon.code})`
+                ((_n = cart.appliedCoupon) == null ? void 0 : _n.code) && `(${cart.appliedCoupon.code})`
               ] }),
               /* @__PURE__ */ jsxs("span", { children: [
                 "−",
@@ -9213,7 +9339,7 @@ function CheckoutPage() {
             /* @__PURE__ */ jsx(MapPin, { size: 12 }),
             " Delivery Address"
           ] }),
-          user ? /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-5", children: /* @__PURE__ */ jsx(CheckoutAddress, { selectedId: (_h = selectedAddr == null ? void 0 : selectedAddr.id) != null ? _h : null, onChange: setSelectedAddr }) }) : /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-5 space-y-4", children: /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 gap-3", children: [
+          user ? /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-5", children: /* @__PURE__ */ jsx(CheckoutAddress, { selectedId: (_o = selectedAddr == null ? void 0 : selectedAddr.id) != null ? _o : null, onChange: setSelectedAddr }) }) : /* @__PURE__ */ jsx("div", { className: "bg-white border border-gray-100 rounded-2xl p-5 space-y-4", children: /* @__PURE__ */ jsxs("div", { className: "grid grid-cols-1 gap-3", children: [
             /* @__PURE__ */ jsx(Field, { label: "Full Name", value: guest.name, onChange: (v) => g("name", v), placeholder: "Your name" }),
             /* @__PURE__ */ jsxs("div", { className: "", children: [
               /* @__PURE__ */ jsx("label", { className: "block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1", children: "Phone" }),
@@ -9324,8 +9450,8 @@ function CheckoutPage() {
               /* @__PURE__ */ jsxs("p", { className: "text-xs text-violet-500 mt-0.5", children: [
                 "−",
                 formatPrice(gcDiscount),
-                " applied · ₹",
-                (gcApplied.balance - gcDiscount).toFixed(0),
+                " applied · ",
+                formatPrice(gcApplied.balance - gcDiscount),
                 " left on card"
               ] })
             ] }),
@@ -9379,7 +9505,7 @@ function CheckoutPage() {
             discount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
               /* @__PURE__ */ jsxs("span", { children: [
                 "Coupon Discount ",
-                ((_i = cart.appliedCoupon) == null ? void 0 : _i.code) && `(${cart.appliedCoupon.code})`
+                ((_p = cart.appliedCoupon) == null ? void 0 : _p.code) && `(${cart.appliedCoupon.code})`
               ] }),
               /* @__PURE__ */ jsxs("span", { children: [
                 "−",
@@ -9450,11 +9576,19 @@ function CheckoutPage() {
             ] }),
             /* @__PURE__ */ jsx("span", { className: "text-xs font-bold text-gray-500 underline underline-offset-2", children: "Change" })
           ] }) }),
+          exceedsMaxOrder && /* @__PURE__ */ jsxs("div", { className: "mt-4 flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5", children: [
+            /* @__PURE__ */ jsx(AlertCircle, { size: 14, className: "mt-0.5 shrink-0" }),
+            /* @__PURE__ */ jsxs("span", { children: [
+              "Maximum order value allowed per order is ",
+              /* @__PURE__ */ jsx("strong", { children: formatPrice(maxOrderAmount) }),
+              ". Please reduce your cart total to proceed."
+            ] })
+          ] }),
           /* @__PURE__ */ jsxs(
             "button",
             {
               onClick: handlePlaceOrder,
-              disabled: placing || !!user && !selectedAddr,
+              disabled: placing || exceedsMaxOrder || !!user && !selectedAddr,
               className: "mt-5 w-full bg-gray-900 text-white py-3.5 rounded-xl font-semibold text-sm hover:bg-black transition-all active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed",
               children: [
                 placing ? "Placing Order…" : "Place Order",
@@ -9510,7 +9644,7 @@ function CheckoutPage() {
           {
             type: "button",
             onClick: handleMobilePlaceOrder,
-            disabled: placing,
+            disabled: placing || exceedsMaxOrder,
             style: { backgroundColor: buynowBg, color: buynowText },
             className: "flex-1 max-w-[230px] rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-md active:scale-[0.98] transition-all disabled:opacity-50",
             children: [
@@ -9556,7 +9690,7 @@ function CheckoutPage() {
           user ? /* @__PURE__ */ jsx(
             CheckoutAddress,
             {
-              selectedId: (_j = selectedAddr == null ? void 0 : selectedAddr.id) != null ? _j : null,
+              selectedId: (_q = selectedAddr == null ? void 0 : selectedAddr.id) != null ? _q : null,
               onChange: (addr) => {
                 setSelectedAddr(addr);
                 setMobileAddressModal(false);
@@ -9608,17 +9742,28 @@ function CheckoutPage() {
           /* @__PURE__ */ jsx("button", { onClick: () => setPaymentModal(false), className: "p-1.5 hover:bg-gray-100 rounded-lg transition-colors", children: /* @__PURE__ */ jsx(X, { size: 16 }) })
         ] }),
         /* @__PURE__ */ jsxs("div", { className: "p-5 space-y-3", children: [
-          /* @__PURE__ */ jsx("label", { className: `block border rounded-xl p-4 cursor-pointer transition-all ${paymentMethod === "prepaid" ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"}`, children: /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
-            /* @__PURE__ */ jsx("input", { type: "radio", name: "payment_method", value: "prepaid", checked: paymentMethod === "prepaid", onChange: () => {
-              setPaymentMethod("prepaid");
-              setPaymentModal(false);
-            }, className: "w-4 h-4 text-black focus:ring-black" }),
+          (enabledGateways.length > 0 ? enabledGateways : [{ id: "razorpay", label: "Online Payment / UPI / Cards", sub: "Get extra discounts on prepaid orders" }]).map((gw) => /* @__PURE__ */ jsx("label", { className: `block border rounded-xl p-4 cursor-pointer transition-all ${paymentMethod === "prepaid" && selectedGateway === gw.id ? "border-black bg-gray-50" : "border-gray-200 hover:border-gray-300"}`, children: /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "radio",
+                name: "payment_method",
+                value: `prepaid_${gw.id}`,
+                checked: paymentMethod === "prepaid" && selectedGateway === gw.id,
+                onChange: () => {
+                  setPaymentMethod("prepaid");
+                  setSelectedGateway(gw.id);
+                  setPaymentModal(false);
+                },
+                className: "w-4 h-4 text-black focus:ring-black"
+              }
+            ),
             /* @__PURE__ */ jsxs("div", { className: "flex-1", children: [
-              /* @__PURE__ */ jsx("p", { className: "text-sm font-bold text-gray-900", children: "Online Payment / UPI / Cards" }),
-              /* @__PURE__ */ jsx("p", { className: "text-xs text-green-600 font-medium mt-0.5", children: "Get extra discounts on prepaid orders" })
+              /* @__PURE__ */ jsx("p", { className: "text-sm font-bold text-gray-900", children: gw.label }),
+              /* @__PURE__ */ jsx("p", { className: "text-xs text-green-600 font-medium mt-0.5", children: gw.sub })
             ] })
-          ] }) }),
-          ((_k = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _k.cod) && /* @__PURE__ */ jsx("label", { className: `block border rounded-xl p-4 transition-all ${!isCodAvailable ? "opacity-50 cursor-not-allowed bg-gray-50 border-gray-100" : paymentMethod === "cod" ? "border-black bg-gray-50 cursor-pointer" : "border-gray-200 hover:border-gray-300 cursor-pointer"}`, children: /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
+          ] }) }, gw.id)),
+          ((_r = settings == null ? void 0 : settings.shipping_rules) == null ? void 0 : _r.cod) && settings.shipping_rules.cod.enabled !== "0" && settings.shipping_rules.cod.enabled !== false && /* @__PURE__ */ jsx("label", { className: `block border rounded-xl p-4 transition-all ${!isCodAvailable ? "opacity-50 cursor-not-allowed bg-gray-50 border-gray-100" : paymentMethod === "cod" ? "border-black bg-gray-50 cursor-pointer" : "border-gray-200 hover:border-gray-300 cursor-pointer"}`, children: /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3", children: [
             /* @__PURE__ */ jsx("input", { type: "radio", name: "payment_method", value: "cod", disabled: !isCodAvailable, checked: paymentMethod === "cod", onChange: () => {
               if (isCodAvailable) {
                 setPaymentMethod("cod");
@@ -9654,11 +9799,42 @@ const __vite_glob_0_9 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.def
   default: CheckoutPage
 }, Symbol.toStringTag, { value: "Module" }));
 function ThankYouPage({ order }) {
-  const { width, height } = useWindowSize();
+  const [windowSize, setWindowSize] = useState({ width: 0, height: 0 });
   const [showConfetti, setShowConfetti] = useState(true);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const updateSize = () => setWindowSize({ width: window.innerWidth, height: window.innerHeight });
+    updateSize();
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
+  }, []);
   useEffect(() => {
     const timer = setTimeout(() => setShowConfetti(false), 5e3);
     return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const gateway = params.get("gateway");
+    const sessionId = params.get("session_id");
+    const paypalToken = params.get("token");
+    if (gateway === "stripe" && sessionId) {
+      api.post("/api/payments/stripe/verify", { session_id: sessionId }).then((res) => {
+        var _a;
+        if ((_a = res.data) == null ? void 0 : _a.success) {
+          useCartStore.getState().clearCart();
+        }
+      }).catch(() => {
+      });
+    } else if (gateway === "paypal" && paypalToken) {
+      api.post("/api/payments/paypal/capture", { paypal_order_id: paypalToken }).then((res) => {
+        var _a;
+        if ((_a = res.data) == null ? void 0 : _a.success) {
+          useCartStore.getState().clearCart();
+        }
+      }).catch(() => {
+      });
+    }
   }, []);
   useEffect(() => {
     var _a, _b, _c;
@@ -9689,13 +9865,6 @@ function ThankYouPage({ order }) {
       }
     }
   }, [order]);
-  const formatPrice2 = (price) => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0
-    }).format(price);
-  };
   if (!order) return /* @__PURE__ */ jsx("div", { className: "min-h-screen flex items-center justify-center bg-gray-50", children: /* @__PURE__ */ jsx("div", { className: "w-8 h-8 border-4 border-black border-t-transparent rounded-full animate-spin" }) });
   const safeSubtotal = order.items.reduce((acc, item) => acc + parseFloat(item.price || "0") * item.quantity, 0);
   const totalAmount = parseFloat(order.total_amount || "0");
@@ -9711,11 +9880,11 @@ function ThankYouPage({ order }) {
   }
   return /* @__PURE__ */ jsxs("div", { className: "min-h-screen bg-gray-50 font-sans py-12 md:py-20", children: [
     /* @__PURE__ */ jsx(Head, { title: "Order Confirmed | Dope Style" }),
-    showConfetti && /* @__PURE__ */ jsx(
+    showConfetti && windowSize.width > 0 && /* @__PURE__ */ jsx(
       Confetti,
       {
-        width,
-        height,
+        width: windowSize.width,
+        height: windowSize.height,
         recycle: false,
         numberOfPieces: 300,
         gravity: 0.15,
@@ -9769,9 +9938,9 @@ function ThankYouPage({ order }) {
                     const itemDisc = orderSub > 0 ? itemTotal / orderSub * couponDisc : 0;
                     const purchasedPrice = Math.max(0, Math.round(itemTotal - itemDisc));
                     return itemDisc > 0 ? /* @__PURE__ */ jsxs("span", { className: "flex items-baseline gap-1.5", children: [
-                      /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: formatPrice2(purchasedPrice) }),
-                      /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-400 line-through", children: formatPrice2(itemTotal) })
-                    ] }) : /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: formatPrice2(itemTotal) });
+                      /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: formatPrice(purchasedPrice) }),
+                      /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-400 line-through", children: formatPrice(itemTotal) })
+                    ] }) : /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900", children: formatPrice(itemTotal) });
                   })()
                 ] })
               ] })
@@ -9783,7 +9952,7 @@ function ThankYouPage({ order }) {
             /* @__PURE__ */ jsxs("div", { className: "space-y-2.5 text-sm", children: [
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600", children: [
                 /* @__PURE__ */ jsx("span", { children: "MRP Total" }),
-                /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-900", children: formatPrice2(order.items.reduce((acc, item) => {
+                /* @__PURE__ */ jsx("span", { className: "font-medium text-gray-900", children: formatPrice(order.items.reduce((acc, item) => {
                   var _a;
                   return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
                 }, 0)) })
@@ -9795,7 +9964,7 @@ function ThankYouPage({ order }) {
                 /* @__PURE__ */ jsx("span", { children: "Discount on MRP" }),
                 /* @__PURE__ */ jsxs("span", { children: [
                   "−",
-                  formatPrice2(order.items.reduce((acc, item) => {
+                  formatPrice(order.items.reduce((acc, item) => {
                     var _a;
                     return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
                   }, 0) - safeSubtotal)
@@ -9803,7 +9972,7 @@ function ThankYouPage({ order }) {
               ] }),
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-600 font-medium", children: [
                 /* @__PURE__ */ jsx("span", { children: "Cart Subtotal" }),
-                /* @__PURE__ */ jsx("span", { children: formatPrice2(safeSubtotal) })
+                /* @__PURE__ */ jsx("span", { children: formatPrice(safeSubtotal) })
               ] }),
               parseFloat(order.coupon_discount_amount || "0") > 0 || parseFloat(order.prepaid_discount_amount || "0") > 0 || parseFloat(order.gift_card_discount_amount || "0") > 0 ? /* @__PURE__ */ jsxs(Fragment, { children: [
                 parseFloat(order.coupon_discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
@@ -9813,33 +9982,33 @@ function ThankYouPage({ order }) {
                   ] }),
                   /* @__PURE__ */ jsxs("span", { children: [
                     "−",
-                    formatPrice2(parseFloat(order.coupon_discount_amount || "0"))
+                    formatPrice(parseFloat(order.coupon_discount_amount || "0"))
                   ] })
                 ] }),
                 parseFloat(order.prepaid_discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
                   /* @__PURE__ */ jsx("span", { children: "Prepaid Discount" }),
                   /* @__PURE__ */ jsxs("span", { children: [
                     "−",
-                    formatPrice2(parseFloat(order.prepaid_discount_amount || "0"))
+                    formatPrice(parseFloat(order.prepaid_discount_amount || "0"))
                   ] })
                 ] }),
                 parseFloat(order.gift_card_discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
                   /* @__PURE__ */ jsx("span", { children: "Gift Card Applied" }),
                   /* @__PURE__ */ jsxs("span", { children: [
                     "−",
-                    formatPrice2(parseFloat(order.gift_card_discount_amount || "0"))
+                    formatPrice(parseFloat(order.gift_card_discount_amount || "0"))
                   ] })
                 ] })
               ] }) : parseFloat(order.discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600", children: [
                 /* @__PURE__ */ jsx("span", { children: "Coupon Discount" }),
                 /* @__PURE__ */ jsxs("span", { children: [
                   "−",
-                  formatPrice2(parseFloat(order.discount_amount || "0"))
+                  formatPrice(parseFloat(order.discount_amount || "0"))
                 ] })
               ] }),
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500", children: [
                 /* @__PURE__ */ jsx("span", { children: "Shipping" }),
-                /* @__PURE__ */ jsx("span", { children: parseFloat(order.shipping_amount || "0") === 0 ? "Free" : formatPrice2(parseFloat(order.shipping_amount || "0")) })
+                /* @__PURE__ */ jsx("span", { children: parseFloat(order.shipping_amount || "0") === 0 ? "Free" : formatPrice(parseFloat(order.shipping_amount || "0")) })
               ] }),
               Object.keys(taxBreakdown).length > 0 ? Object.entries(taxBreakdown).map(([rate, amount]) => /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 text-xs", children: [
                 /* @__PURE__ */ jsxs("span", { children: [
@@ -9848,20 +10017,20 @@ function ThankYouPage({ order }) {
                   "% ",
                   isTaxIncluded ? "(Included)" : "(Excluded)"
                 ] }),
-                /* @__PURE__ */ jsx("span", { children: formatPrice2(amount) })
+                /* @__PURE__ */ jsx("span", { children: formatPrice(amount) })
               ] }, rate)) : taxAmount > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-gray-500 text-xs", children: [
                 /* @__PURE__ */ jsxs("span", { children: [
                   "Tax ",
                   isTaxIncluded ? "(Included)" : "(Excluded)"
                 ] }),
-                /* @__PURE__ */ jsx("span", { children: formatPrice2(taxAmount) })
+                /* @__PURE__ */ jsx("span", { children: formatPrice(taxAmount) })
               ] }),
               order.items.reduce((acc, item) => {
                 var _a;
                 return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
               }, 0) - safeSubtotal + parseFloat(order.discount_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-green-600 font-medium pt-1", children: [
                 /* @__PURE__ */ jsx("span", { children: "Total Savings" }),
-                /* @__PURE__ */ jsx("span", { children: formatPrice2(order.items.reduce((acc, item) => {
+                /* @__PURE__ */ jsx("span", { children: formatPrice(order.items.reduce((acc, item) => {
                   var _a;
                   return acc + parseFloat(((_a = item.sku) == null ? void 0 : _a.mrp) || item.price || "0") * item.quantity;
                 }, 0) - safeSubtotal + parseFloat(order.discount_amount || "0")) })
@@ -9869,16 +10038,16 @@ function ThankYouPage({ order }) {
               /* @__PURE__ */ jsx("div", { className: "h-px bg-gray-100 my-1" }),
               /* @__PURE__ */ jsxs("div", { className: "flex justify-between font-bold text-gray-900 text-base", children: [
                 /* @__PURE__ */ jsx("span", { children: "Total" }),
-                /* @__PURE__ */ jsx("span", { children: formatPrice2(totalAmount) })
+                /* @__PURE__ */ jsx("span", { children: formatPrice(totalAmount) })
               ] }),
               parseFloat(order.upfront_amount || "0") > 0 && /* @__PURE__ */ jsxs("div", { className: "mt-2 p-3 bg-orange-50 border border-orange-100 rounded-lg space-y-2", children: [
                 /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-sm text-orange-800 font-semibold", children: [
                   /* @__PURE__ */ jsx("span", { children: "Upfront (Non Refundable)" }),
-                  /* @__PURE__ */ jsx("span", { children: formatPrice2(parseFloat(order.upfront_amount)) })
+                  /* @__PURE__ */ jsx("span", { children: formatPrice(parseFloat(order.upfront_amount)) })
                 ] }),
                 /* @__PURE__ */ jsxs("div", { className: "flex justify-between text-xs text-orange-700 font-bold", children: [
                   /* @__PURE__ */ jsx("span", { children: "Due on Delivery" }),
-                  /* @__PURE__ */ jsx("span", { children: formatPrice2(totalAmount - parseFloat(order.upfront_amount)) })
+                  /* @__PURE__ */ jsx("span", { children: formatPrice(totalAmount - parseFloat(order.upfront_amount)) })
                 ] })
               ] })
             ] })
@@ -11534,25 +11703,78 @@ function GiftCardsPage() {
     setMounted(true);
     api.get("/api/gift-cards/purchasable").then((r) => setCards(r.data)).catch(() => {
     }).finally(() => setLoading(false));
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const gateway = params.get("gateway");
+      const sessionId = params.get("session_id");
+      const paypalToken = params.get("token");
+      if (gateway === "stripe" && sessionId) {
+        api.post("/api/payments/stripe/verify", { session_id: sessionId }).then(async (res) => {
+          var _a, _b, _c, _d;
+          if (((_a = res.data) == null ? void 0 : _a.success) && ((_b = res.data) == null ? void 0 : _b.template_id) && ((_c = res.data) == null ? void 0 : _c.activation_token)) {
+            const activateRes = await api.post("/api/gift-cards/activate", {
+              template_id: res.data.template_id,
+              activation_token: res.data.activation_token
+            });
+            if ((_d = activateRes.data) == null ? void 0 : _d.success) {
+              setSuccess("Gift card added to your wallet!");
+              router.visit("/gift-cards/my-cards");
+            }
+          }
+        }).catch(() => {
+        });
+      } else if (gateway === "paypal" && paypalToken) {
+        api.post("/api/payments/paypal/capture", { paypal_order_id: paypalToken }).then(async (res) => {
+          var _a, _b, _c, _d;
+          if (((_a = res.data) == null ? void 0 : _a.success) && ((_b = res.data) == null ? void 0 : _b.template_id) && ((_c = res.data) == null ? void 0 : _c.activation_token)) {
+            const activateRes = await api.post("/api/gift-cards/activate", {
+              template_id: res.data.template_id,
+              activation_token: res.data.activation_token
+            });
+            if ((_d = activateRes.data) == null ? void 0 : _d.success) {
+              setSuccess("Gift card added to your wallet!");
+              router.visit("/gift-cards/my-cards");
+            }
+          }
+        }).catch(() => {
+        });
+      }
+    }
   }, []);
   const handleBuy = async (card) => {
-    var _a;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
     if (!user) {
       openAuthModal();
       return;
     }
+    const stripeEnabled = ((_b = (_a = settings == null ? void 0 : settings.integrations) == null ? void 0 : _a["integration.stripe"]) == null ? void 0 : _b.enabled) === "1";
+    const paypalEnabled = ((_d = (_c = settings == null ? void 0 : settings.integrations) == null ? void 0 : _c["integration.paypal"]) == null ? void 0 : _d.enabled) === "1";
+    const razorpayEnabled = ((_f = (_e = settings == null ? void 0 : settings.integrations) == null ? void 0 : _e["integration.razorpay"]) == null ? void 0 : _f.enabled) === "1";
     setBuying(card.id);
     try {
+      if (stripeEnabled && !razorpayEnabled) {
+        const res = await api.post("/api/payments/stripe/initiate", { type: "gift_card", template_id: card.id });
+        if ((_g = res.data) == null ? void 0 : _g.checkout_url) {
+          window.location.href = res.data.checkout_url;
+          return;
+        }
+      } else if (paypalEnabled && !razorpayEnabled) {
+        const res = await api.post("/api/payments/paypal/initiate", { type: "gift_card", template_id: card.id });
+        if ((_h = res.data) == null ? void 0 : _h.approve_url) {
+          window.location.href = res.data.approve_url;
+          return;
+        }
+      }
       const orderRes = await api.post("/api/payment/initiate", {
         type: "gift_card",
         template_id: card.id
       });
-      if (!((_a = orderRes.data) == null ? void 0 : _a.order_id)) throw new Error("Could not initiate payment");
+      if (!((_i = orderRes.data) == null ? void 0 : _i.order_id)) throw new Error("Could not initiate payment");
       const options = {
         key: orderRes.data.key,
         amount: orderRes.data.amount,
-        currency: "INR",
-        name: orderRes.data.name || "Vyora",
+        currency: getStoreCurrency(),
+        name: orderRes.data.name || (settings == null ? void 0 : settings.store_name) || "Store",
         description: orderRes.data.description,
         order_id: orderRes.data.order_id,
         handler: async (response) => {
@@ -11560,16 +11782,17 @@ function GiftCardsPage() {
             type: "gift_card",
             template_id: card.id
           }));
-          if (verifyRes.data.success) {
+          if (verifyRes.data.success && verifyRes.data.activation_token) {
             const activateRes = await api.post("/api/gift-cards/activate", {
-              template_id: card.id
+              template_id: card.id,
+              activation_token: verifyRes.data.activation_token
             });
             if (activateRes.data.success) {
-              setSuccess(`₹${card.amount} gift card added to your wallet!`);
+              setSuccess(`${formatPrice(card.amount)} gift card added to your wallet!`);
               setCards((prev) => prev.map(
                 (c) => c.id === card.id ? __spreadProps(__spreadValues({}, c), { purchased_count: c.purchased_count + 1 }) : c
               ));
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              router.visit("/gift-cards/my-cards");
             }
           }
         },
@@ -12051,6 +12274,30 @@ function GiftCardChip({ card, onShare, onAssign, onUse }) {
           "Used ₹",
           card.used_amount.toLocaleString()
         ] })
+      ] }),
+      card.used_orders && card.used_orders.length > 0 && /* @__PURE__ */ jsxs("div", { className: "mt-3 pt-3 border-t border-gray-100", children: [
+        /* @__PURE__ */ jsx("p", { className: "text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5", children: "Order History" }),
+        /* @__PURE__ */ jsx("div", { className: "flex flex-wrap gap-1.5", children: card.used_orders.map((ord, idx) => /* @__PURE__ */ jsxs(
+          Link,
+          {
+            href: `/orders/${ord.order_uuid}`,
+            className: `inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border transition-colors ${ord.type === "refund" ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100" : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"}`,
+            children: [
+              /* @__PURE__ */ jsxs("span", { className: "font-mono", children: [
+                "#",
+                ord.order_number
+              ] }),
+              /* @__PURE__ */ jsxs("span", { children: [
+                "(",
+                ord.type === "refund" ? "+" : "-",
+                "₹",
+                Number(ord.amount_used).toLocaleString(),
+                ")"
+              ] })
+            ]
+          },
+          `${ord.order_uuid}-${ord.type}-${idx}`
+        )) })
       ] })
     ] }),
     /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between pt-4 border-t border-gray-100 mt-auto", children: [
@@ -12508,7 +12755,7 @@ function PosLayout({
       window.location.reload();
     }
   };
-  return /* @__PURE__ */ jsxs("div", { className: "min-h-[100dvh] h-[100dvh] bg-gray-50 flex flex-col font-sans overflow-hidden", children: [
+  return /* @__PURE__ */ jsxs("div", { className: "fixed inset-0 bg-gray-50 flex flex-col font-sans overflow-hidden", children: [
     title && /* @__PURE__ */ jsx(Head, { title }),
     /* @__PURE__ */ jsx("header", { className: "bg-black text-white shadow-md z-10 relative border-b border-gray-800", children: /* @__PURE__ */ jsxs("div", { className: "w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between", children: [
       /* @__PURE__ */ jsxs("div", { className: "flex items-center", children: [
@@ -13576,43 +13823,50 @@ function Dashboard() {
                 }
               )
             ] }),
-            /* @__PURE__ */ jsx("div", { className: "flex-1 min-h-0 p-4 overflow-y-auto bg-gray-50/70", children: filteredCatalog.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-400 space-y-2 py-20", children: [
-              /* @__PURE__ */ jsx("svg", { className: "w-12 h-12 opacity-30", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" }) }),
-              /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-500", children: catalog.length === 0 ? "Catalog is empty" : "No matching products found" }),
-              scanInput && /* @__PURE__ */ jsx(
-                "button",
-                {
-                  type: "button",
-                  onClick: () => setScanInput(""),
-                  className: "text-xs font-bold text-gray-900 underline",
-                  children: "Clear search"
-                }
-              )
-            ] }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 pb-28 lg:pb-4", children: filteredCatalog.map((product) => {
-              const primarySku = product.skus && product.skus.length > 0 ? product.skus[0] : null;
-              return /* @__PURE__ */ jsxs(
-                "div",
-                {
-                  onClick: () => setVariantProduct(product),
-                  className: "bg-white border border-gray-100 rounded-2xl p-3 shadow-sm hover:shadow-md hover:border-gray-300 cursor-pointer transition-all active:scale-[0.98] group",
-                  children: [
-                    /* @__PURE__ */ jsxs("div", { className: "aspect-square bg-gray-50/70 rounded-xl mb-2.5 flex items-center justify-center text-gray-400 group-hover:bg-gray-100/70 transition-colors overflow-hidden border border-gray-100 relative", children: [
-                      product.image ? /* @__PURE__ */ jsx("img", { src: product.image, alt: product.name, className: "object-cover w-full h-full mix-blend-multiply" }) : /* @__PURE__ */ jsx("span", { className: "text-xl opacity-40", children: "📷" }),
-                      product.skus && product.skus.length > 1 && /* @__PURE__ */ jsxs("span", { className: "absolute bottom-1.5 right-1.5 bg-gray-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-full", children: [
-                        product.skus.length,
-                        " variants"
-                      ] })
-                    ] }),
-                    /* @__PURE__ */ jsx("h3", { className: "text-xs sm:text-sm font-semibold text-gray-800 line-clamp-2 leading-snug", children: product.name }),
-                    /* @__PURE__ */ jsxs("p", { className: "text-gray-900 font-black mt-1.5 text-base tabular-nums", children: [
-                      "₹",
-                      primarySku ? primarySku.selling_price : "0"
-                    ] })
-                  ]
-                },
-                product.id
-              );
-            }) }) })
+            /* @__PURE__ */ jsx(
+              "div",
+              {
+                className: "flex-1 min-h-0 p-4 overflow-y-auto touch-pan-y overscroll-contain bg-gray-50/70",
+                style: { WebkitOverflowScrolling: "touch" },
+                children: filteredCatalog.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-400 space-y-2 py-20", children: [
+                  /* @__PURE__ */ jsx("svg", { className: "w-12 h-12 opacity-30", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" }) }),
+                  /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-500", children: catalog.length === 0 ? "Catalog is empty" : "No matching products found" }),
+                  scanInput && /* @__PURE__ */ jsx(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => setScanInput(""),
+                      className: "text-xs font-bold text-gray-900 underline",
+                      children: "Clear search"
+                    }
+                  )
+                ] }) : /* @__PURE__ */ jsx("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 pb-28 lg:pb-4", children: filteredCatalog.map((product) => {
+                  const primarySku = product.skus && product.skus.length > 0 ? product.skus[0] : null;
+                  return /* @__PURE__ */ jsxs(
+                    "div",
+                    {
+                      onClick: () => setVariantProduct(product),
+                      className: "bg-white border border-gray-100 rounded-2xl p-3 shadow-sm hover:shadow-md hover:border-gray-300 cursor-pointer transition-all active:scale-[0.98] group",
+                      children: [
+                        /* @__PURE__ */ jsxs("div", { className: "aspect-square bg-gray-50/70 rounded-xl mb-2.5 flex items-center justify-center text-gray-400 group-hover:bg-gray-100/70 transition-colors overflow-hidden border border-gray-100 relative", children: [
+                          product.image ? /* @__PURE__ */ jsx("img", { src: product.image, alt: product.name, className: "object-cover w-full h-full mix-blend-multiply" }) : /* @__PURE__ */ jsx("span", { className: "text-xl opacity-40", children: "📷" }),
+                          product.skus && product.skus.length > 1 && /* @__PURE__ */ jsxs("span", { className: "absolute bottom-1.5 right-1.5 bg-gray-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-full", children: [
+                            product.skus.length,
+                            " variants"
+                          ] })
+                        ] }),
+                        /* @__PURE__ */ jsx("h3", { className: "text-xs sm:text-sm font-semibold text-gray-800 line-clamp-2 leading-snug", children: product.name }),
+                        /* @__PURE__ */ jsxs("p", { className: "text-gray-900 font-black mt-1.5 text-base tabular-nums", children: [
+                          "₹",
+                          primarySku ? primarySku.selling_price : "0"
+                        ] })
+                      ]
+                    },
+                    product.id
+                  );
+                }) })
+              }
+            )
           ] }),
           /* @__PURE__ */ jsxs("div", { className: `w-full lg:w-2/5 bg-white flex-col h-full min-h-0 border-l border-gray-100 shadow-2xl lg:shadow-none absolute lg:relative z-40 lg:z-auto ${cartVisible ? "flex" : "hidden lg:flex"}`, children: [
             /* @__PURE__ */ jsxs("div", { className: "lg:hidden px-4 py-3.5 bg-gray-900 text-white flex justify-between items-center", children: [
@@ -13682,130 +13936,137 @@ function Dashboard() {
                 )
               ] })
             ] }),
-            /* @__PURE__ */ jsx("div", { className: "flex-1 min-h-0 p-4 overflow-y-auto space-y-2.5 bg-gray-50/70", children: cart.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-400 space-y-2 py-16", children: [
-              /* @__PURE__ */ jsx("svg", { className: "w-10 h-10 opacity-30", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" }) }),
-              /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-500", children: "Scan or tap items to add to cart" })
-            ] }) : processedCart.map((item) => /* @__PURE__ */ jsxs("div", { className: "flex flex-col bg-white p-3.5 rounded-2xl shadow-sm border border-gray-100 hover:border-gray-200 transition-colors gap-2.5", children: [
-              /* @__PURE__ */ jsxs("div", { className: "flex gap-3.5", children: [
-                /* @__PURE__ */ jsx("div", { className: "w-14 h-14 bg-gray-50 rounded-xl overflow-hidden flex-shrink-0 border border-gray-100", children: /* @__PURE__ */ jsx(
-                  "img",
-                  {
-                    src: item.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(item.name)}&background=f3f4f6&color=374151`,
-                    alt: item.name,
-                    className: "w-full h-full object-cover",
-                    onError: (e) => {
-                      e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(item.name)}&background=f3f4f6&color=374151`;
-                    }
-                  }
-                ) }),
-                /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start gap-2", children: [
-                    /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-gray-900 truncate", title: item.name, children: item.name }),
-                    /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, 0), className: "text-gray-400 hover:text-rose-600 transition-colors p-1 -mr-1 rounded-lg hover:bg-rose-50 shrink-0", title: "Remove item", children: /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" }) }) })
+            /* @__PURE__ */ jsx(
+              "div",
+              {
+                className: "flex-1 min-h-0 p-4 overflow-y-auto touch-pan-y overscroll-contain space-y-2.5 bg-gray-50/70",
+                style: { WebkitOverflowScrolling: "touch" },
+                children: cart.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "h-full flex flex-col items-center justify-center text-gray-400 space-y-2 py-16", children: [
+                  /* @__PURE__ */ jsx("svg", { className: "w-10 h-10 opacity-30", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5, children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" }) }),
+                  /* @__PURE__ */ jsx("p", { className: "text-sm font-semibold text-gray-500", children: "Scan or tap items to add to cart" })
+                ] }) : processedCart.map((item) => /* @__PURE__ */ jsxs("div", { className: "flex flex-col bg-white p-3.5 rounded-2xl shadow-sm border border-gray-100 hover:border-gray-200 transition-colors gap-2.5", children: [
+                  /* @__PURE__ */ jsxs("div", { className: "flex gap-3.5", children: [
+                    /* @__PURE__ */ jsx("div", { className: "w-14 h-14 bg-gray-50 rounded-xl overflow-hidden flex-shrink-0 border border-gray-100", children: /* @__PURE__ */ jsx(
+                      "img",
+                      {
+                        src: item.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(item.name)}&background=f3f4f6&color=374151`,
+                        alt: item.name,
+                        className: "w-full h-full object-cover",
+                        onError: (e) => {
+                          e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(item.name)}&background=f3f4f6&color=374151`;
+                        }
+                      }
+                    ) }),
+                    /* @__PURE__ */ jsxs("div", { className: "flex-1 min-w-0", children: [
+                      /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start gap-2", children: [
+                        /* @__PURE__ */ jsx("h3", { className: "text-sm font-bold text-gray-900 truncate", title: item.name, children: item.name }),
+                        /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, 0), className: "text-gray-400 hover:text-rose-600 transition-colors p-1 -mr-1 rounded-lg hover:bg-rose-50 shrink-0", title: "Remove item", children: /* @__PURE__ */ jsx("svg", { className: "w-4 h-4", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", children: /* @__PURE__ */ jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "2", d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" }) }) })
+                      ] }),
+                      /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap gap-1.5 mt-1.5", children: [
+                        item.color_name && item.color_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: item.color_name }),
+                        item.size_name && item.size_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: item.size_name })
+                      ] })
+                    ] })
                   ] }),
-                  /* @__PURE__ */ jsxs("div", { className: "flex flex-wrap gap-1.5 mt-1.5", children: [
-                    item.color_name && item.color_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: item.color_name }),
-                    item.size_name && item.size_name !== "Default" && /* @__PURE__ */ jsx("span", { className: "px-2 py-0.5 bg-gray-100 text-gray-700 text-[10px] rounded-md font-bold uppercase tracking-wider", children: item.size_name })
-                  ] })
-                ] })
-              ] }),
-              (() => {
-                const itemMargin = isAdmin ? getMarginInfo(item.price, item.purchase_price || 0) : null;
-                const itemLinePurchase = (item.purchase_price || 0) * item.qty;
-                const itemLineProfit = item.price * item.qty - itemLinePurchase;
-                const isEditingThis = isAdmin && editingItemSkuId === item.sku_id;
-                return /* @__PURE__ */ jsxs("div", { className: "flex flex-col pt-2.5 border-t border-gray-100 gap-2", children: [
-                  /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
-                    /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
-                      isAdmin && marginViewMode !== "none" && itemMargin && /* @__PURE__ */ jsx(
-                        "span",
-                        {
-                          className: `w-2.5 h-2.5 rounded-full shrink-0 ${itemMargin.dotClass}`,
-                          title: itemMargin.status === "unknown" ? "Purchase price not set" : `Margin: ${itemMargin.pct.toFixed(1)}%`
-                        }
-                      ),
-                      isEditingThis ? /* @__PURE__ */ jsxs(
-                        "form",
-                        {
-                          onSubmit: (e) => {
-                            e.preventDefault();
-                            updateItemCustomPrice(item.sku_id, editingItemPriceVal);
-                          },
-                          className: "flex items-center gap-1",
-                          children: [
-                            /* @__PURE__ */ jsx("span", { className: "text-sm font-bold text-gray-700", children: "₹" }),
-                            /* @__PURE__ */ jsx(
-                              "input",
+                  (() => {
+                    const itemMargin = isAdmin ? getMarginInfo(item.price, item.purchase_price || 0) : null;
+                    const itemLinePurchase = (item.purchase_price || 0) * item.qty;
+                    const itemLineProfit = item.price * item.qty - itemLinePurchase;
+                    const isEditingThis = isAdmin && editingItemSkuId === item.sku_id;
+                    return /* @__PURE__ */ jsxs("div", { className: "flex flex-col pt-2.5 border-t border-gray-100 gap-2", children: [
+                      /* @__PURE__ */ jsxs("div", { className: "flex items-center justify-between", children: [
+                        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2", children: [
+                          isAdmin && marginViewMode !== "none" && itemMargin && /* @__PURE__ */ jsx(
+                            "span",
+                            {
+                              className: `w-2.5 h-2.5 rounded-full shrink-0 ${itemMargin.dotClass}`,
+                              title: itemMargin.status === "unknown" ? "Purchase price not set" : `Margin: ${itemMargin.pct.toFixed(1)}%`
+                            }
+                          ),
+                          isEditingThis ? /* @__PURE__ */ jsxs(
+                            "form",
+                            {
+                              onSubmit: (e) => {
+                                e.preventDefault();
+                                updateItemCustomPrice(item.sku_id, editingItemPriceVal);
+                              },
+                              className: "flex items-center gap-1",
+                              children: [
+                                /* @__PURE__ */ jsx("span", { className: "text-sm font-bold text-gray-700", children: "₹" }),
+                                /* @__PURE__ */ jsx(
+                                  "input",
+                                  {
+                                    type: "number",
+                                    step: "any",
+                                    min: "0",
+                                    autoFocus: true,
+                                    value: editingItemPriceVal,
+                                    onFocus: (e) => e.currentTarget.select(),
+                                    onChange: (e) => setEditingItemPriceVal(e.target.value),
+                                    onBlur: () => updateItemCustomPrice(item.sku_id, editingItemPriceVal),
+                                    onKeyDown: (e) => {
+                                      if (e.key === "Escape") setEditingItemSkuId(null);
+                                    },
+                                    className: "w-24 px-2 py-1 text-sm font-bold border border-gray-900 rounded-lg focus:outline-none tabular-nums"
+                                  }
+                                )
+                              ]
+                            }
+                          ) : /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-2", children: [
+                            isAdmin ? /* @__PURE__ */ jsxs(
+                              "button",
                               {
-                                type: "number",
-                                step: "any",
-                                min: "0",
-                                autoFocus: true,
-                                value: editingItemPriceVal,
-                                onFocus: (e) => e.currentTarget.select(),
-                                onChange: (e) => setEditingItemPriceVal(e.target.value),
-                                onBlur: () => updateItemCustomPrice(item.sku_id, editingItemPriceVal),
-                                onKeyDown: (e) => {
-                                  if (e.key === "Escape") setEditingItemSkuId(null);
+                                type: "button",
+                                onClick: () => {
+                                  setEditingItemSkuId(item.sku_id);
+                                  setEditingItemPriceVal(item.price.toFixed(2).replace(/\.00$/, ""));
                                 },
-                                className: "w-24 px-2 py-1 text-sm font-bold border border-gray-900 rounded-lg focus:outline-none tabular-nums"
+                                title: "Click to set custom price",
+                                className: "font-black text-base text-gray-900 hover:underline decoration-dashed underline-offset-4 cursor-pointer text-left tabular-nums",
+                                children: [
+                                  "₹",
+                                  item.price.toFixed(2)
+                                ]
                               }
-                            )
-                          ]
-                        }
-                      ) : /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-2", children: [
-                        isAdmin ? /* @__PURE__ */ jsxs(
-                          "button",
-                          {
-                            type: "button",
-                            onClick: () => {
-                              setEditingItemSkuId(item.sku_id);
-                              setEditingItemPriceVal(item.price.toFixed(2).replace(/\.00$/, ""));
-                            },
-                            title: "Click to set custom price",
-                            className: "font-black text-base text-gray-900 hover:underline decoration-dashed underline-offset-4 cursor-pointer text-left tabular-nums",
-                            children: [
+                            ) : /* @__PURE__ */ jsxs("span", { className: "font-black text-base text-gray-900 tabular-nums", children: [
                               "₹",
                               item.price.toFixed(2)
-                            ]
-                          }
-                        ) : /* @__PURE__ */ jsxs("span", { className: "font-black text-base text-gray-900 tabular-nums", children: [
-                          "₹",
-                          item.price.toFixed(2)
+                            ] }),
+                            item.price < item.original_price && /* @__PURE__ */ jsxs("span", { className: "text-xs text-gray-400 line-through tabular-nums", children: [
+                              "₹",
+                              item.original_price
+                            ] })
+                          ] })
                         ] }),
-                        item.price < item.original_price && /* @__PURE__ */ jsxs("span", { className: "text-xs text-gray-400 line-through tabular-nums", children: [
-                          "₹",
-                          item.original_price
+                        /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl p-0.5", children: [
+                          /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, item.qty - 1), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 hover:text-gray-900 hover:bg-gray-50 active:scale-95 transition text-sm", children: "-" }),
+                          /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900 w-5 text-center text-xs tabular-nums", children: item.qty }),
+                          /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, item.qty + 1), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 hover:text-gray-900 hover:bg-gray-50 active:scale-95 transition text-sm", children: "+" })
                         ] })
-                      ] })
-                    ] }),
-                    /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl p-0.5", children: [
-                      /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, item.qty - 1), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 hover:text-gray-900 hover:bg-gray-50 active:scale-95 transition text-sm", children: "-" }),
-                      /* @__PURE__ */ jsx("span", { className: "font-bold text-gray-900 w-5 text-center text-xs tabular-nums", children: item.qty }),
-                      /* @__PURE__ */ jsx("button", { onClick: () => updateQty(item.sku_id, item.qty + 1), className: "w-7 h-7 bg-white rounded-lg shadow-sm flex items-center justify-center font-bold text-gray-700 hover:text-gray-900 hover:bg-gray-50 active:scale-95 transition text-sm", children: "+" })
-                    ] })
-                  ] }),
-                  isAdmin && marginViewMode === "details" && itemMargin && /* @__PURE__ */ jsx("div", { className: `text-[11px] font-semibold flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg ${itemMargin.badgeBg}`, children: itemMargin.status === "unknown" ? /* @__PURE__ */ jsx("span", { children: "Purchase price not set" }) : /* @__PURE__ */ jsxs(Fragment, { children: [
-                    /* @__PURE__ */ jsxs("span", { children: [
-                      "Buy: ₹",
-                      itemLinePurchase.toFixed(2)
-                    ] }),
-                    /* @__PURE__ */ jsx("span", { children: "·" }),
-                    /* @__PURE__ */ jsxs("span", { children: [
-                      itemLineProfit >= 0 ? "Profit" : "Loss",
-                      ": ",
-                      itemLineProfit >= 0 ? "+" : "-",
-                      "₹",
-                      Math.abs(itemLineProfit).toFixed(2),
-                      " (",
-                      itemMargin.pct >= 0 ? "+" : "",
-                      itemMargin.pct.toFixed(1),
-                      "%)"
-                    ] })
-                  ] }) })
-                ] });
-              })()
-            ] }, item.sku_id)) }),
+                      ] }),
+                      isAdmin && marginViewMode === "details" && itemMargin && /* @__PURE__ */ jsx("div", { className: `text-[11px] font-semibold flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg ${itemMargin.badgeBg}`, children: itemMargin.status === "unknown" ? /* @__PURE__ */ jsx("span", { children: "Purchase price not set" }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+                        /* @__PURE__ */ jsxs("span", { children: [
+                          "Buy: ₹",
+                          itemLinePurchase.toFixed(2)
+                        ] }),
+                        /* @__PURE__ */ jsx("span", { children: "·" }),
+                        /* @__PURE__ */ jsxs("span", { children: [
+                          itemLineProfit >= 0 ? "Profit" : "Loss",
+                          ": ",
+                          itemLineProfit >= 0 ? "+" : "-",
+                          "₹",
+                          Math.abs(itemLineProfit).toFixed(2),
+                          " (",
+                          itemMargin.pct >= 0 ? "+" : "",
+                          itemMargin.pct.toFixed(1),
+                          "%)"
+                        ] })
+                      ] }) })
+                    ] });
+                  })()
+                ] }, item.sku_id))
+              }
+            ),
             /* @__PURE__ */ jsxs("div", { className: "px-5 py-4 bg-white border-t border-gray-100 space-y-2.5 z-10 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.04)]", children: [
               cart.length > 0 && coupons.length > 0 && /* @__PURE__ */ jsxs("div", { className: "flex flex-col gap-1.5 mb-2 bg-gray-50/70 p-3 rounded-xl border border-gray-100", children: [
                 /* @__PURE__ */ jsx("label", { className: "text-[11px] font-bold text-gray-500 uppercase tracking-wider", children: "Apply Offline Offer" }),
@@ -15562,8 +15823,8 @@ const __vite_glob_0_21 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.de
   __proto__: null,
   default: Returns
 }, Symbol.toStringTag, { value: "Module" }));
-const PriceHistoryModal = lazy(() => import("./assets/PriceHistoryModal-C-S4rUXg.js"));
-const ProductImageLightbox = lazy(() => import("./assets/ProductImageLightbox-D7hu-tQl.js"));
+const PriceHistoryModal = lazy(() => import("./assets/PriceHistoryModal-DNoSmpEQ.js"));
+const ProductImageLightbox = lazy(() => import("./assets/ProductImageLightbox-C1IqVo3H.js"));
 function ProductDetailClient({ product, policies = {}, coupons = [], initialColor = null }) {
   var _a, _b, _c, _d;
   const { openAuthModal, openQuickView } = useUIStore();
@@ -16317,7 +16578,7 @@ function ProductDetailClient({ product, policies = {}, coupons = [], initialColo
                         selectedColor === color.value ? "ring-2 ring-offset-2 ring-black shadow-lg scale-[1.03]" : "border-2 border-transparent hover:border-gray-300 opacity-85 hover:opacity-100"
                       ),
                       children: [
-                        matchingImg.url.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx("video", { src: matchingImg.url, className: "w-full h-full object-cover absolute inset-0", autoPlay: true, loop: true, muted: true, playsInline: true }) : /* @__PURE__ */ jsx("img", { src: matchingImg.url, alt: swatchAlt, className: "w-full h-full absolute inset-0 object-cover" }),
+                        (matchingImg == null ? void 0 : matchingImg.url) ? matchingImg.url.match(/\.(mp4|webm|mov|qt)$/i) ? /* @__PURE__ */ jsx("video", { src: matchingImg.url, className: "w-full h-full object-cover absolute inset-0", autoPlay: true, loop: true, muted: true, playsInline: true }) : /* @__PURE__ */ jsx("img", { src: matchingImg.url, alt: swatchAlt, className: "w-full h-full absolute inset-0 object-cover" }) : /* @__PURE__ */ jsx("div", { className: "w-full h-full bg-gray-200 flex items-center justify-center text-[10px] font-bold text-gray-500 uppercase", children: color.value }),
                         /* @__PURE__ */ jsx("span", { className: cn(
                           "absolute inset-x-0 bottom-0 bg-black/60 pt-6 pb-1 flex items-center justify-center text-[9px] text-white font-bold tracking-wider transition-all duration-300 uppercase z-10 text-center leading-none",
                           selectedColor === color.value ? "opacity-100 translate-y-0" : "opacity-0 translate-y-full group-hover:opacity-100 group-hover:translate-y-0"
@@ -17224,10 +17485,7 @@ function MiniStore({ store, categories, products }) {
                 /* @__PURE__ */ jsxs("div", { className: "pt-2 border-t border-gray-100 space-y-2.5", children: [
                   /* @__PURE__ */ jsxs("div", { className: "flex items-baseline gap-1.5", children: [
                     /* @__PURE__ */ jsx("span", { className: "text-sm sm:text-base font-black text-gray-900", children: product.price_formatted }),
-                    product.mrp && product.mrp > product.price ? /* @__PURE__ */ jsxs("span", { className: "text-[11px] text-gray-400 line-through", children: [
-                      "₹",
-                      Math.round(product.mrp).toLocaleString()
-                    ] }) : null
+                    product.mrp && product.mrp > product.price ? /* @__PURE__ */ jsx("span", { className: "text-[11px] text-gray-400 line-through", children: formatPrice(product.mrp) }) : null
                   ] }),
                   /* @__PURE__ */ jsxs(
                     "div",
@@ -17235,7 +17493,7 @@ function MiniStore({ store, categories, products }) {
                       style: { backgroundColor: buynowBg, color: buynowText },
                       className: "w-full py-2.5 px-3 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm group-hover:opacity-90 transition-opacity text-center",
                       children: [
-                        /* @__PURE__ */ jsx("span", { children: product.coupon_price && product.coupon_price < product.price ? `Buy Now @ ₹${Math.round(product.coupon_price).toLocaleString()}` : "Buy Now" }),
+                        /* @__PURE__ */ jsx("span", { children: product.coupon_price && product.coupon_price < product.price ? `Buy Now @ ${formatPrice(product.coupon_price)}` : "Buy Now" }),
                         /* @__PURE__ */ jsx(ArrowRight, { className: "w-3.5 h-3.5 shrink-0" })
                       ]
                     }
@@ -18138,14 +18396,19 @@ function Navbar({ settings }) {
   ] });
 }
 const safeLazy = (loader) => lazy(() => loader().catch(() => ({ default: (() => null) })));
-const Footer = safeLazy(() => import("./assets/Footer-DZg55pWL.js"));
-const CookieConsent = safeLazy(() => import("./assets/CookieConsent-CR8umHqB.js"));
-const AuthModal = safeLazy(() => import("./assets/AuthModal-tDoaeaBE.js"));
-const QuickViewModal = safeLazy(() => import("./assets/QuickViewModal-CkHQddX3.js"));
-const CartDrawer = safeLazy(() => import("./assets/CartDrawer-DV0t6nWO.js").then((m) => ({ default: m.CartDrawer })));
+const Footer = safeLazy(() => import("./assets/Footer-D7siAgaN.js"));
+const CookieConsent = safeLazy(() => import("./assets/CookieConsent-BJt30VrE.js"));
+const AuthModal = safeLazy(() => import("./assets/AuthModal-CBqPYgMF.js"));
+const QuickViewModal = safeLazy(() => import("./assets/QuickViewModal-DeUmBzyY.js"));
+const CartDrawer = safeLazy(() => import("./assets/CartDrawer-f3G7pgLi.js").then((m) => ({ default: m.CartDrawer })));
 const SettingsContext = React.createContext({});
 function Layout({ children }) {
+  var _a, _b;
   const { settings } = usePage().props;
+  setStoreCurrency(
+    ((_a = settings == null ? void 0 : settings.general) == null ? void 0 : _a.default_currency) || (settings == null ? void 0 : settings.default_currency),
+    ((_b = settings == null ? void 0 : settings.general) == null ? void 0 : _b.currency_symbol) || (settings == null ? void 0 : settings.currency_symbol)
+  );
   useEffect(() => {
     useAuthStore.getState().checkAuth();
     const handleVisibilityChange = () => {
@@ -18219,6 +18482,7 @@ export {
   useCartStore as c,
   useCartDrawerStore as d,
   formatPrice as f,
+  getCurrencySymbol as g,
   trackAddToCart as t,
   useAuthStore as u
 };

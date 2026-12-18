@@ -2,6 +2,7 @@ import React, { useEffect, lazy, Suspense } from 'react';
 import { usePage } from '@inertiajs/react';
 import Navbar from './Navbar';
 import { useAuthStore } from '@/store/auth';
+import { setStoreCurrency } from '@/lib/utils';
 
 const safeLazy = <T extends React.ComponentType<any>>(
     loader: () => Promise<{ default: T }>
@@ -19,6 +20,11 @@ export const useSettings = () => React.useContext(SettingsContext);
 
 export default function Layout({ children }: { children: React.ReactNode }) {
     const { settings } = usePage().props as any;
+
+    setStoreCurrency(
+        settings?.general?.default_currency || settings?.default_currency,
+        settings?.general?.currency_symbol || settings?.currency_symbol
+    );
 
     useEffect(() => {
         useAuthStore.getState().checkAuth();

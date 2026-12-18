@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\ThemeSetting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
 
@@ -54,7 +55,7 @@ class HandleInertiaRequests extends Middleware
         $settings = [];
         try {
             if (Schema::hasTable('theme_settings')) {
-                $all = ThemeSetting::all();
+                $all = Cache::remember('theme_settings_all', 3600, fn () => ThemeSetting::all());
                 $integrationSettings = $all->filter(fn ($s) => str_starts_with($s->group, 'integration.'))
                     ->groupBy('group')
                     ->map(function ($groupSettings) {

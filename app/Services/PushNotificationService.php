@@ -38,7 +38,7 @@ class PushNotificationService
 
     protected function relayToSaaSance(array $tokens, $title, $body, $data = [])
     {
-        $relayUrl = env('SAASANCE_RELAY_URL', 'https://saasance.com/api/sso/push-relay');
+        $relayUrl = config('services.saasance.relay_url', 'https://saasance.com/api/sso/push-relay');
         $apiKeyRow = \App\Models\ThemeSetting::where('group', 'integration.saasance')->where('key', 'api_key')->first();
         $apiKey = $apiKeyRow ? \Illuminate\Support\Facades\Crypt::decryptString($apiKeyRow->value) : null;
 

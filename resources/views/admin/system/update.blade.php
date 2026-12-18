@@ -3,7 +3,7 @@
 
 @section('content')
 <!-- Full Width Container -->
-<div class="w-full px-6 lg:px-12 pb-16">
+<div class="w-full space-y-6 pb-16">
 
 
 
@@ -22,8 +22,11 @@
         {{-- ── COLUMN 1: SYSTEM UPDATES ───────────────────────────── --}}
         <div class="xl:col-span-2 space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <h2 class="text-2xl font-extrabold text-gray-900 tracking-tight">Available System Updates</h2>
-                <a href="{{ route('admin.settings.update.index') }}" class="inline-flex items-center justify-center gap-2 text-sm font-semibold text-gray-600 hover:text-gray-900 bg-white border border-gray-200 px-5 py-2 rounded-xl shadow-sm hover:shadow-md transition-all active:scale-[0.98]">
+                <div>
+                    <h1 class="text-2xl font-black tracking-tight text-gray-900">System Updates</h1>
+                    <p class="text-sm text-gray-500 mt-0.5">Manage Over-The-Air (OTA) platform updates and maintenance mode.</p>
+                </div>
+                <a href="{{ route('admin.settings.update.index') }}" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                     Check for Updates
                 </a>
@@ -62,7 +65,7 @@
                     @if($backUpdateAvailable)
                         <div class="flex-1 mb-6">
                             <h3 class="text-sm font-bold text-gray-900 mb-3">Release Notes (v{{ $backLatest }})</h3>
-                            <div class="bg-gray-50/80 p-5 rounded-2xl border border-gray-100 max-h-72 overflow-y-auto custom-scrollbar text-sm text-gray-600 leading-relaxed [&>h2]:text-lg [&>h2]:font-bold [&>h2]:text-gray-900 [&>h2]:mb-2 [&>h3]:text-base [&>h3]:font-semibold [&>h3]:text-gray-800 [&>h3]:mt-4 [&>h3]:mb-2 [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-3 [&>ul>li]:mb-1 [&>ul>li>ul]:mt-1 [&>ul>li>ul]:mb-0 [&>ul>li>ul]:list-circle [&>hr]:my-4 [&>hr]:border-gray-200">{!! $backendRelease['notes'] !!}</div>
+                            <div class="bg-gray-50/80 p-5 rounded-2xl border border-gray-100 max-h-72 overflow-y-auto custom-scrollbar text-sm text-gray-600 leading-relaxed [&>h2]:text-lg [&>h2]:font-bold [&>h2]:text-gray-900 [&>h2]:mb-2 [&>h3]:text-base [&>h3]:font-semibold [&>h3]:text-gray-800 [&>h3]:mt-4 [&>h3]:mb-2 [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-3 [&>ul>li]:mb-1 [&>ul>li>ul]:mt-1 [&>ul>li>ul]:mb-0 [&>ul>li>ul]:list-circle [&>hr]:my-4 [&>hr]:border-gray-200">{!! \Illuminate\Support\Str::markdown((string) ($backendRelease['notes'] ?? ''), ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}</div>
                         </div>
 
                         <div class="pt-6 mt-auto border-t border-gray-100">

@@ -13,6 +13,11 @@ class QikinkOrderService
     public function processOrder(Order $order)
     {
         try {
+            // Idempotency guard: never push an order that already has a Qikink Order ID
+            if (!empty($order->qikink_order_id)) {
+                return ['success' => true, 'error' => null];
+            }
+
             // POS orders are fulfilled in-store and never sent to Qikink
             if ($order->source === 'pos' || $order->pos_location_id !== null || str_starts_with((string) $order->order_number, 'POS-')) {
                 return ['success' => true, 'error' => null];

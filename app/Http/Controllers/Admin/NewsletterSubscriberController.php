@@ -33,10 +33,10 @@ class NewsletterSubscriberController extends Controller
             $file = fopen('php://output', 'w');
             
             // Add CSV headers
-            fputcsv($file, ['ID', 'Email', 'IP Address', 'Status', 'Subscribed At']);
+            \App\Support\CsvHelper::putCsv($file, ['ID', 'Email', 'IP Address', 'Status', 'Subscribed At']);
 
             foreach ($subscribers as $sub) {
-                fputcsv($file, [
+                \App\Support\CsvHelper::putCsv($file, [
                     $sub->id,
                     $sub->email,
                     $sub->ip_address,

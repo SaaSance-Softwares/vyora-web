@@ -11,7 +11,7 @@
         </a>
     </div>
 
-    <form action="{{ route('admin.sms-templates.update', $smsTemplate) }}" method="POST" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
+    <form action="{{ route('admin.sms-templates.update', $smsTemplate) }}" method="POST" class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
         @csrf
         @method('PUT')
         
@@ -45,7 +45,7 @@
 
         <div class="bg-gray-50/50 border-t border-gray-100 px-6 py-4 flex justify-end gap-3">
             <a href="{{ route('admin.sms-templates.index') }}" class="px-6 py-2.5 text-sm font-bold text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors">Cancel</a>
-            <button type="submit" class="px-6 py-2 bg-black text-white text-sm font-bold rounded-lg hover:bg-gray-800 transition-colors shadow-sm">Save Changes</button>
+            <button type="submit" class="px-6 py-2 bg-gray-900 text-white text-sm font-bold rounded-lg hover:bg-black transition-colors shadow-sm">Save Changes</button>
         </div>
     </form>
 </div>

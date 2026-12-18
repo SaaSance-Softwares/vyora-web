@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Coupon;
+use App\Models\Order;
 
 class CouponService
 {
@@ -27,7 +28,25 @@ class CouponService
             return ['valid' => false, 'error' => 'Coupon usage limit has been reached.'];
         }
 
-        // TODO: usage_limit_per_user (Requires Order tracking by user ID or email)
+        if ($coupon->usage_limit_per_user && $coupon->usage_limit_per_user > 0) {
+            $userUsageCount = 0;
+            if ($user) {
+                $userUsageCount = Order::whereRaw('UPPER(coupon_code) = ?', [strtoupper($coupon->code)])
+                    ->where('user_id', $user->id)
+                    ->whereNotIn('status', ['cancelled', 'failed'])
+                    ->count();
+            } elseif (! empty($cartData['email'])) {
+                $guestEmail = strtolower(trim((string) $cartData['email']));
+                $userUsageCount = Order::whereRaw('UPPER(coupon_code) = ?', [strtoupper($coupon->code)])
+                    ->whereHas('shippingAddress', fn ($q) => $q->whereRaw('LOWER(email) = ?', [$guestEmail]))
+                    ->whereNotIn('status', ['cancelled', 'failed'])
+                    ->count();
+            }
+
+            if ($userUsageCount >= $coupon->usage_limit_per_user) {
+                return ['valid' => false, 'error' => 'You have already reached the usage limit for this coupon.'];
+            }
+        }
 
         // 3. CART CONSTRAINTS
         $cartSubtotal = $cartData['subtotal'] ?? 0;
@@ -43,7 +62,7 @@ class CouponService
 
         // 4. ADVANCED RESTRAINTS
         if ($coupon->first_time_users_only) {
-            if (! $user || $user->orders()->count() > 0) {
+            if (! $user || $user->orders()->whereNotIn('status', ['cancelled', 'failed'])->exists()) {
                 return ['valid' => false, 'error' => 'This coupon is for first-time buyers only.'];
             }
         }

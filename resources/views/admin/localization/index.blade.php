@@ -32,7 +32,7 @@
                 <input type="text" name="code" required class="w-full border border-gray-300 rounded-md px-4 py-2 focus:ring-1 focus:ring-black" placeholder="e.g. IN">
             </div>
             <div>
-                <button type="submit" class="bg-black text-white px-6 py-2 rounded-md font-bold hover:bg-gray-800">Add Country</button>
+                <button type="submit" class="bg-gray-900 text-white px-6 py-2 rounded-md font-bold hover:bg-black">Add Country</button>
             </div>
         </form>
     </div>
@@ -102,7 +102,7 @@
                 
                 <div class="flex justify-end gap-3 mt-6">
                     <button @click="uploading = false" class="px-4 py-2 text-gray-600 font-semibold">Cancel</button>
-                    <button @click="processCsv()" class="px-4 py-2 bg-black text-white rounded font-bold hover:bg-gray-800">Start Import</button>
+                    <button @click="processCsv()" class="px-4 py-2 bg-gray-900 text-white rounded font-bold hover:bg-black">Start Import</button>
                 </div>
             </div>
 
@@ -120,7 +120,7 @@
                 </div>
                 <h4 class="text-lg font-bold text-green-600 mb-1">Import Complete!</h4>
                 <p class="text-sm text-gray-600 mb-4">Successfully imported <span x-text="totalRows"></span> rows.</p>
-                <button @click="window.location.reload()" class="px-6 py-2 bg-black text-white rounded font-bold">Refresh Page</button>
+                <button @click="window.location.reload()" class="px-6 py-2 bg-gray-900 text-white rounded font-bold">Refresh Page</button>
             </div>
         </div>
     </div>

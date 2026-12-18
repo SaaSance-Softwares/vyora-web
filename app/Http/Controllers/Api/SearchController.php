@@ -70,8 +70,11 @@ class SearchController extends Controller
             $activeProvider = 'database';
         }
 
-        // Record the search if there's a valid query string
-        if (! empty(trim($query))) {
+        // Record the search if there's a valid query string (skip bots & AI crawlers)
+        $ua = strtolower((string) $request->userAgent());
+        $isBot = empty($ua) || preg_match('/bot|crawl|spider|slurp|gptbot|claudebot|ccbot|anthropic|perplexity|bytespider|scrapy|curl|wget|python-requests|headlesschrome/', $ua);
+
+        if (! $isBot && ! empty(trim($query))) {
             $normalized = $this->normalizeQuery($query);
             if (empty($normalized)) {
                 $normalized = strtolower(trim($query));
@@ -87,7 +90,7 @@ class SearchController extends Controller
                 ]);
             } else {
                 SearchQuery::create([
-                    'query' => trim($query),
+                    'query' => strip_tags(trim($query)),
                     'normalized_query' => $normalized,
                     'results_count' => $products->total(),
                     'count' => 1,

@@ -3,7 +3,7 @@
 @section('header', 'Sign In & Sign Up Designer')
 
 @section('content')
-<div class="max-w-7xl mx-auto pb-32" x-data="authDesigner()">
+<div class="w-full pb-32" x-data="authDesigner()">
     <form action="{{ route('admin.online-store.auth-settings.update') }}" method="POST" enctype="multipart/form-data" @submit.prevent="prepSubmit">
         @csrf
         @method('PUT')
@@ -22,19 +22,19 @@
                 
                 <!-- Tabs Navigation -->
                 <div class="flex items-center space-x-1 bg-white p-1 rounded-xl border border-gray-200 shadow-sm overflow-x-auto whitespace-nowrap">
-                    <button type="button" @click="tab = 'fields'" :class="tab === 'fields' ? 'bg-black text-white shadow-sm' : 'text-gray-500 hover:text-black'" class="flex-1 py-2.5 px-4 rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
+                    <button type="button" @click="tab = 'fields'" :class="tab === 'fields' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-500 hover:text-black'" class="flex-1 py-2.5 px-4 rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
                         Form Fields & Logic
                     </button>
-                    <button type="button" @click="tab = 'appearance'" :class="tab === 'appearance' ? 'bg-black text-white shadow-sm' : 'text-gray-500 hover:text-black'" class="flex-1 py-2.5 px-4 rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
+                    <button type="button" @click="tab = 'appearance'" :class="tab === 'appearance' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-500 hover:text-black'" class="flex-1 py-2.5 px-4 rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
                         Visual Appearance
                     </button>
-                    <button type="button" @click="tab = 'social'" :class="tab === 'social' ? 'bg-black text-white shadow-sm' : 'text-gray-500 hover:text-black'" class="flex-1 py-2.5 px-4 rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
+                    <button type="button" @click="tab = 'social'" :class="tab === 'social' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-500 hover:text-black'" class="flex-1 py-2.5 px-4 rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
                         Social Auth
                     </button>
                 </div>
 
                 <!-- Tab: Form Fields -->
-                <div x-show="tab === 'fields'" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div x-show="tab === 'fields'" class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                     <div class="p-6 border-b border-gray-100 bg-gray-50/50">
                         <h3 class="font-bold text-gray-900 leading-tight">Registration Fields & Authentication Logic</h3>
                         <p class="text-xs text-gray-500 mt-1 uppercase tracking-widest font-semibold italic">Define what data you collect and how users authenticate</p>
@@ -87,11 +87,11 @@
                             <div class="pl-11" x-show="config.fields.email.visible">
                                 <label class="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-3">Email Authorization Type</label>
                                 <div class="flex flex-wrap gap-3">
-                                    <label class="flex items-center gap-2 px-3 py-2 border rounded-xl cursor-pointer hover:border-black transition-all" :class="config.fields.email.auth_type === 'data_entry' ? 'bg-black text-white border-black' : 'bg-white text-gray-600 border-gray-200'">
+                                    <label class="flex items-center gap-2 px-3 py-2 border rounded-xl cursor-pointer hover:border-black transition-all" :class="config.fields.email.auth_type === 'data_entry' ? 'bg-gray-900 text-white border-black' : 'bg-white text-gray-600 border-gray-200'">
                                         <input type="radio"  value="data_entry" x-model="config.fields.email.auth_type" class="sr-only">
                                         <span class="text-xs font-bold">Just Data Entry</span>
                                     </label>
-                                    <label class="flex items-center gap-2 px-3 py-2 border rounded-xl cursor-pointer hover:border-black transition-all" :class="config.fields.email.auth_type === 'verification' ? 'bg-black text-white border-black' : 'bg-white text-gray-600 border-gray-200'">
+                                    <label class="flex items-center gap-2 px-3 py-2 border rounded-xl cursor-pointer hover:border-black transition-all" :class="config.fields.email.auth_type === 'verification' ? 'bg-gray-900 text-white border-black' : 'bg-white text-gray-600 border-gray-200'">
                                         <input type="radio"  value="verification" x-model="config.fields.email.auth_type" class="sr-only">
                                         <span class="text-xs font-bold">Email Verification</span>
                                     </label>
@@ -123,26 +123,26 @@
                             <div class="pl-11" x-show="config.fields.phone.visible">
                                 <label class="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-3">Phone Authorization Type</label>
                                 <div class="flex flex-wrap gap-3">
-                                    <label class="flex items-center gap-2 px-3 py-2 border rounded-xl cursor-pointer hover:border-black transition-all" :class="config.fields.phone.auth_type === 'data_entry' ? 'bg-black text-white border-black' : 'bg-white text-gray-600 border-gray-200'">
+                                    <label class="flex items-center gap-2 px-3 py-2 border rounded-xl cursor-pointer hover:border-black transition-all" :class="config.fields.phone.auth_type === 'data_entry' ? 'bg-gray-900 text-white border-black' : 'bg-white text-gray-600 border-gray-200'">
                                         <input type="radio"  value="data_entry" x-model="config.fields.phone.auth_type" class="sr-only">
                                         <span class="text-xs font-bold">Just Data Entry</span>
                                     </label>
                                     
                                     <label class="flex items-center gap-2 px-3 py-2 border rounded-xl transition-all relative group {{ $twilioEnabled ? 'cursor-pointer hover:border-black' : 'opacity-50 cursor-not-allowed bg-gray-50' }}" 
-                                           :class="config.fields.phone.auth_type === 'sms_otp' ? 'bg-black text-white border-black' : '{{ $twilioEnabled ? "bg-white text-gray-600 border-gray-200" : "text-gray-400 border-gray-200" }}'">
+                                           :class="config.fields.phone.auth_type === 'sms_otp' ? 'bg-gray-900 text-white border-black' : '{{ $twilioEnabled ? "bg-white text-gray-600 border-gray-200" : "text-gray-400 border-gray-200" }}'">
                                         <input type="radio"  value="sms_otp" x-model="config.fields.phone.auth_type" class="sr-only" {{ $twilioEnabled ? '' : 'disabled' }}>
                                         <span class="text-xs font-bold italic uppercase">SMS OTP</span>
                                         @if(!$twilioEnabled)
-                                        <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-max bg-black text-white text-[10px] px-2 py-1 rounded shadow-lg z-10">Requires Twilio Integration</div>
+                                        <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-max bg-gray-900 text-white text-[10px] px-2 py-1 rounded shadow-lg z-10">Requires Twilio Integration</div>
                                         @endif
                                     </label>
                                     
                                     <label class="flex items-center gap-2 px-3 py-2 border rounded-xl transition-all relative group {{ $whatsappEnabled ? 'cursor-pointer hover:border-black' : 'opacity-50 cursor-not-allowed bg-gray-50' }}" 
-                                           :class="config.fields.phone.auth_type === 'whatsapp_otp' ? 'bg-black text-white border-black' : '{{ $whatsappEnabled ? "bg-white text-gray-600 border-gray-200" : "text-gray-400 border-gray-200" }}'">
+                                           :class="config.fields.phone.auth_type === 'whatsapp_otp' ? 'bg-gray-900 text-white border-black' : '{{ $whatsappEnabled ? "bg-white text-gray-600 border-gray-200" : "text-gray-400 border-gray-200" }}'">
                                         <input type="radio"  value="whatsapp_otp" x-model="config.fields.phone.auth_type" class="sr-only" {{ $whatsappEnabled ? '' : 'disabled' }}>
                                         <span class="text-xs font-bold italic uppercase">WhatsApp OTP</span>
                                         @if(!$whatsappEnabled)
-                                        <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-max bg-black text-white text-[10px] px-2 py-1 rounded shadow-lg z-10">Requires WhatsApp Integration</div>
+                                        <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-max bg-gray-900 text-white text-[10px] px-2 py-1 rounded shadow-lg z-10">Requires WhatsApp Integration</div>
                                         @endif
                                     </label>
                                 </div>
@@ -178,7 +178,7 @@
                                 <label class="flex items-center gap-3 cursor-pointer group">
                                     <div class="relative flex items-center justify-center">
                                         <input type="checkbox" x-model="config.marketing.email" class="peer sr-only">
-                                        <div class="w-6 h-6 border-2 border-gray-300 rounded-lg peer-checked:bg-black peer-checked:border-black transition-colors group-hover:border-black"></div>
+                                        <div class="w-6 h-6 border-2 border-gray-300 rounded-lg peer-checked:bg-gray-900 peer-checked:border-black transition-colors group-hover:border-black"></div>
                                         <svg class="absolute w-3.5 h-3.5 text-white opacity-0 peer-checked:opacity-100 pointer-events-none" viewBox="0 0 14 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 5L5 9L13 1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                     </div>
                                     <div>
@@ -190,7 +190,7 @@
                                 <label class="flex items-center gap-3 cursor-pointer group">
                                     <div class="relative flex items-center justify-center">
                                         <input type="checkbox" x-model="config.marketing.sms" class="peer sr-only">
-                                        <div class="w-6 h-6 border-2 border-gray-300 rounded-lg peer-checked:bg-black peer-checked:border-black transition-colors group-hover:border-black"></div>
+                                        <div class="w-6 h-6 border-2 border-gray-300 rounded-lg peer-checked:bg-gray-900 peer-checked:border-black transition-colors group-hover:border-black"></div>
                                         <svg class="absolute w-3.5 h-3.5 text-white opacity-0 peer-checked:opacity-100 pointer-events-none" viewBox="0 0 14 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 5L5 9L13 1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                     </div>
                                     <div>
@@ -202,7 +202,7 @@
                                 <label class="flex items-center gap-3 cursor-pointer group">
                                     <div class="relative flex items-center justify-center">
                                         <input type="checkbox" x-model="config.marketing.whatsapp" class="peer sr-only">
-                                        <div class="w-6 h-6 border-2 border-gray-300 rounded-lg peer-checked:bg-black peer-checked:border-black transition-colors group-hover:border-black"></div>
+                                        <div class="w-6 h-6 border-2 border-gray-300 rounded-lg peer-checked:bg-gray-900 peer-checked:border-black transition-colors group-hover:border-black"></div>
                                         <svg class="absolute w-3.5 h-3.5 text-white opacity-0 peer-checked:opacity-100 pointer-events-none" viewBox="0 0 14 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 5L5 9L13 1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                     </div>
                                     <div>
@@ -219,15 +219,15 @@
                 <!-- Tab: Appearance -->
                 <div x-show="tab === 'appearance'" class="space-y-6">
                     <!-- Global Logic -->
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
                         <label class="block text-xs font-black uppercase tracking-[0.2em] text-gray-400 mb-4 ml-1 italic leading-tight">UX Delivery Mode</label>
                         <div class="grid grid-cols-2 gap-4">
-                            <label class="relative flex flex-col items-center p-4 border-2 rounded-2xl cursor-pointer transition-all" :class="config.appearance.ux_mode === 'page' ? 'border-black bg-black text-white' : 'border-gray-200 text-gray-500 hover:border-gray-300'">
+                            <label class="relative flex flex-col items-center p-4 border-2 rounded-2xl cursor-pointer transition-all" :class="config.appearance.ux_mode === 'page' ? 'border-black bg-gray-900 text-white' : 'border-gray-200 text-gray-500 hover:border-gray-300'">
                                 <input type="radio"  value="page" x-model="config.appearance.ux_mode" class="sr-only">
                                 <span class="font-bold text-sm">Separate Page</span>
                                 <span class="text-[10px] uppercase font-bold tracking-widest mt-1 opacity-60">Classic URL Routes</span>
                             </label>
-                            <label class="relative flex flex-col items-center p-4 border-2 rounded-2xl cursor-pointer transition-all" :class="config.appearance.ux_mode === 'modal' ? 'border-black bg-black text-white' : 'border-gray-200 text-gray-500 hover:border-gray-300'">
+                            <label class="relative flex flex-col items-center p-4 border-2 rounded-2xl cursor-pointer transition-all" :class="config.appearance.ux_mode === 'modal' ? 'border-black bg-gray-900 text-white' : 'border-gray-200 text-gray-500 hover:border-gray-300'">
                                 <input type="radio"  value="modal" x-model="config.appearance.ux_mode" class="sr-only">
                                 <span class="font-bold text-sm">Modal Pop-up</span>
                                 <span class="text-[10px] uppercase font-bold tracking-widest mt-1 opacity-60">Zero Page Reload</span>
@@ -236,7 +236,7 @@
                     </div>
 
                     <!-- Styling -->
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
                         <h4 class="font-bold text-gray-900 border-b pb-4 mb-6">Live Card Styling</h4>
                         <div class="grid grid-cols-2 gap-6">
                             <div>
@@ -259,12 +259,12 @@
                     </div>
 
                     <!-- Content Blocks -->
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
                         <h4 class="font-bold text-gray-900 border-b pb-4 mb-6">Header & Footer Content</h4>
                         
                         <!-- Above Form Reordering -->
                         <div class="space-y-4 mb-10">
-                            <label class="inline-block text-[10px] font-black uppercase tracking-[0.2em] bg-black text-white px-3 py-1 rounded-full mb-2">Above Form (Header Delivery)</label>
+                            <label class="inline-block text-[10px] font-black uppercase tracking-[0.2em] bg-gray-900 text-white px-3 py-1 rounded-full mb-2">Above Form (Header Delivery)</label>
                             
                             <!-- Layout Selector UI -->
                             <div class="space-y-3 relative bg-gray-50 p-4 border border-gray-200 rounded-xl">
@@ -292,7 +292,7 @@
                                     </div>
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Image Width (px)</label>
+                                    <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2">Image Width (px)</label>
                                     <input type="range"  min="40" max="400" x-model="config.header.image_width" class="w-full accent-black">
                                     <div class="flex justify-between text-[10px] font-bold text-gray-400 mt-1 uppercase">
                                         <span>Small</span>
@@ -317,7 +317,7 @@
                 </div>
 
                 <!-- Tab: Social Login -->
-                <div x-show="tab === 'social'" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div x-show="tab === 'social'" class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                     <div class="p-6 border-b border-gray-100 bg-gray-50/50">
                         <h3 class="font-bold text-gray-900 leading-tight">Social Integration</h3>
                         <p class="text-xs text-gray-500 mt-1 uppercase tracking-widest font-semibold italic">Boost conversion with one-tap login</p>
@@ -326,14 +326,14 @@
                         <div class="space-y-4 p-6 border-2 border-gray-100 rounded-2xl bg-gray-50/30">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-8 h-8 rounded-lg bg-black text-white flex items-center justify-center font-black">
+                                    <div class="w-8 h-8 rounded-lg bg-gray-900 text-white flex items-center justify-center font-black">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"></path></svg>
                                     </div>
                                     <span class="font-bold text-sm">Enable Social Login Globally</span>
                                 </div>
                                 <label class="relative inline-flex items-center cursor-pointer">
                                     <input type="checkbox" x-model="config.social_enabled" class="sr-only peer">
-                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                                 </label>
                             </div>
                             <p class="text-xs text-gray-500 mt-2">Turning this on will display the social login buttons on your storefront for any providers you have configured.</p>
@@ -341,7 +341,7 @@
                             <div class="mt-4 pt-4 border-t border-gray-200">
                                 <p class="text-sm font-bold text-gray-800 mb-2">Configure Providers</p>
                                 <p class="text-xs text-gray-600 mb-4">Set up your API keys and callback URLs for Google, Facebook, Apple, and GitHub in the Integrations portal.</p>
-                                <a href="{{ route('admin.online-store.integrations.index') }}" class="inline-flex items-center text-xs font-bold uppercase tracking-wider bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors">
+                                <a href="{{ route('admin.online-store.integrations.index') }}" class="inline-flex items-center text-xs font-bold uppercase tracking-wider bg-gray-900 text-white px-4 py-2 rounded-lg hover:bg-black transition-colors">
                                     Go to Integrations
                                     <svg class="w-3 h-3 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
                                 </a>
@@ -487,7 +487,7 @@
 
         <!-- Save Section -->
         <div class="bg-gray-50 border-t border-gray-200 p-5 flex justify-end rounded-b-lg">
-            <button type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg font-bold text-sm hover:bg-gray-800 transition-colors">
+            <button type="submit" class="bg-gray-900 text-white px-8 py-2.5 rounded-lg font-bold text-sm hover:bg-black transition-colors">
                 Save Auth Settings
             </button>
         </div>

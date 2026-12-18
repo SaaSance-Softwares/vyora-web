@@ -36,6 +36,11 @@ class GiftCardTransaction extends Model
         return $this->belongsTo(User::class, 'performed_by');
     }
 
+    public function order()
+    {
+        return $this->belongsTo(Order::class);
+    }
+
     /**
      * Human-readable type label.
      */
@@ -43,6 +48,7 @@ class GiftCardTransaction extends Model
     {
         return match ($this->type) {
             'creation' => 'Card Created',
+            'refund' => 'Refund Credited',
             'purchase' => 'Purchased',
             'assignment' => 'Assigned',
             'redemption' => 'Redeemed',

@@ -23,7 +23,7 @@ class ReviewController extends Controller
             'rating' => 'required|numeric|min:0.5|max:5',
             'comment' => 'nullable|string|max:1000',
             'images' => 'nullable|array|max:5',
-            'images.*' => 'nullable|mimes:jpeg,png,jpg,gif,webp,heic,heif|max:8192',
+            'images.*' => ['nullable', 'mimes:jpeg,png,jpg,gif,webp,heic,heif', 'max:8192', new \App\Rules\SafeMediaFile()],
             'deleted_images' => 'nullable|array',
             'deleted_images.*' => 'integer',
             'order_id' => 'nullable|integer',
@@ -31,7 +31,7 @@ class ReviewController extends Controller
 
         $review->update([
             'rating' => $request->rating,
-            'comment' => $request->comment,
+            'comment' => $request->comment !== null ? strip_tags((string) $request->comment) : null,
             'is_approved' => false,
         ]);
 
@@ -75,7 +75,8 @@ class ReviewController extends Controller
                         'image_path' => "storage/reviews/{$fileName}",
                     ]);
                 } catch (\Exception $e) {
-                    $fallbackName = time().'_'.Str::random(5).'_'.Str::slug($originalName).'.'.$file->getClientOriginalExtension();
+                    $ext = $file->guessExtension() ?: 'jpg';
+                    $fallbackName = time().'_'.Str::random(5).'_'.Str::slug($originalName).'.'.$ext;
                     $file->move($destinationPath, $fallbackName);
                     
                     ReviewImage::create([
@@ -137,7 +138,7 @@ class ReviewController extends Controller
             'rating' => 'required|numeric|min:0.5|max:5',
             'comment' => 'nullable|string|max:1000',
             'images' => 'nullable|array|max:5',
-            'images.*' => 'nullable|mimes:jpeg,png,jpg,gif,webp,heic,heif|max:8192',
+            'images.*' => ['nullable', 'mimes:jpeg,png,jpg,gif,webp,heic,heif', 'max:8192', new \App\Rules\SafeMediaFile()],
             'order_id' => 'nullable|integer',
         ]);
 
@@ -146,8 +147,17 @@ class ReviewController extends Controller
             'user_id' => $user->id,
             'order_id' => $order->id,
             'rating' => $request->rating,
-            'comment' => $request->comment,
+            'comment' => $request->comment !== null ? strip_tags((string) $request->comment) : null,
         ]);
+
+        \App\Models\AdminNotification::notify(
+            'new_review',
+            "New {$review->rating}★ Review on {$product->name}",
+            ($user->name ?: 'Customer').' submitted a product review.',
+            route('admin.reviews.index'),
+            'review',
+            $review->id
+        );
 
         if ($request->hasFile('images')) {
             $destinationPath = public_path('storage/reviews');
@@ -171,7 +181,8 @@ class ReviewController extends Controller
                     ]);
                 } catch (\Exception $e) {
                     // Fallback for HEIC if server lacks support
-                    $fallbackName = time().'_'.Str::random(5).'_'.Str::slug($originalName).'.'.$file->getClientOriginalExtension();
+                    $ext = $file->guessExtension() ?: 'jpg';
+                    $fallbackName = time().'_'.Str::random(5).'_'.Str::slug($originalName).'.'.$ext;
                     $file->move($destinationPath, $fallbackName);
                     
                     ReviewImage::create([

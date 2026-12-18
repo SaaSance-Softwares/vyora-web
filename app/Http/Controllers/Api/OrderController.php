@@ -104,9 +104,9 @@ class OrderController extends Controller
             'address.zip' => 'required|string|max:255',
             'address.country' => 'nullable|string|max:255',
 
-            'items' => 'required|array',
+            'items' => 'required|array|min:1',
             'items.*.sku_id' => 'required|integer|exists:skus,id',
-            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|integer|min:1|max:999',
             'items.*.image' => 'nullable|string',
 
             'payment_method' => 'nullable|string|in:online,cod,prepaid',
@@ -147,23 +147,58 @@ class OrderController extends Controller
                 }
                 \Log::info('Created address after firstOrCreate:', ['address' => $address->toArray(), 'id' => $address->id]);
 
+                if (! \App\Models\DeliveryPincode::isServiceable((string) $address->zip_code)) {
+                    throw new \Exception('Delivery is not available in your area.');
+                }
+
                 // 2. Calculate Total & Create Order
                 $subtotal = 0;
                 $orderItemsData = [];
                 $skusToProcess = [];
 
-                // Validate and calculate subtotal
+                // Merge duplicate sku_id lines so stock and max_order_quantity cannot be bypassed
+                $aggregatedItems = [];
                 foreach ($request->input('items') as $item) {
-                    $sku = Sku::lockForUpdate()->with('product')->find($item['sku_id']);
-                    if (! $sku || $sku->stock < $item['quantity']) {
-                        throw new \Exception('Insufficient stock for SKU '.($sku ? $sku->code : $item['sku_id']));
+                    $sid = (int) $item['sku_id'];
+                    if (! isset($aggregatedItems[$sid])) {
+                        $aggregatedItems[$sid] = [
+                            'sku_id' => $sid,
+                            'quantity' => 0,
+                            'image' => $item['image'] ?? null,
+                        ];
                     }
-                    $lineTotal = $sku->price * $item['quantity'];
+                    $aggregatedItems[$sid]['quantity'] += (int) $item['quantity'];
+                }
+
+                // Validate and calculate subtotal
+                foreach ($aggregatedItems as $item) {
+                    $sku = Sku::lockForUpdate()->with('product')->find($item['sku_id']);
+                    if (! $sku || ! $sku->product || ! $sku->product->is_active) {
+                        throw new \Exception('One or more selected products are currently unavailable.');
+                    }
+
+                    $qty = (int) $item['quantity'];
+                    $minQty = max(1, (int) ($sku->min_order_quantity ?? 1));
+                    $maxQty = $sku->max_order_quantity !== null && (int) $sku->max_order_quantity > 0
+                        ? (int) $sku->max_order_quantity
+                        : null;
+
+                    if ($qty < $minQty) {
+                        throw new \Exception("Minimum order quantity for {$sku->product->name} is {$minQty}.");
+                    }
+                    if ($maxQty !== null && $qty > $maxQty) {
+                        throw new \Exception("Maximum order quantity for {$sku->product->name} is {$maxQty}.");
+                    }
+                    if ($sku->stock < $qty) {
+                        throw new \Exception('Insufficient stock for SKU '.$sku->code);
+                    }
+
+                    $lineTotal = $sku->price * $qty;
                     $subtotal += $lineTotal;
 
                     $skusToProcess[] = [
                         'sku' => $sku,
-                        'qty' => $item['quantity'],
+                        'qty' => $qty,
                         'price' => $sku->price,
                         'total' => $lineTotal,
                         'image_url' => $item['image'] ?? null,
@@ -177,11 +212,13 @@ class OrderController extends Controller
                 if ($couponCode) {
                     $coupon = Coupon::whereRaw('UPPER(code) = ?', [strtoupper(trim($couponCode))])
                         ->where('is_active', true)
+                        ->lockForUpdate()
                         ->first();
                     if ($coupon) {
                         $couponService = app(CouponService::class);
                         $cartDataForCoupon = [
                             'subtotal' => $subtotal,
+                            'email' => $request->input('customer.email') ?? $request->user()?->email,
                             'items' => array_map(function ($data) {
                                 return [
                                     'product_id' => $data['sku']->product_id,
@@ -211,6 +248,9 @@ class OrderController extends Controller
 
                 // Calculate Shipping & Prepaid Discount
                 $isCod = $request->input('payment_method') === 'cod';
+                if ($isCod && ($shippingRules['cod']['enabled'] ?? '1') !== '1') {
+                    throw new \Exception('Cash on Delivery is currently disabled.');
+                }
                 $shippingAmount = 0;
                 $prepaidDiscount = 0;
                 $activeRule = $isCod ? ($shippingRules['cod'] ?? null) : ($shippingRules['prepaid'] ?? null);
@@ -342,7 +382,14 @@ class OrderController extends Controller
                 }
 
                 $totalAmount = $trueSubtotalAfterDiscount + $trueShippingAmount + $totalTaxAmount - $prepaidDiscount - $giftCardDiscount;
-                $totalAmount = max(0, $totalAmount);
+                $totalAmount = round(max(0, $totalAmount), 2);
+
+                // Universal Max Order Value Cap
+                $maxOrderAmount = (float) ($settings->get('max_order_amount') ?? 0);
+                if ($maxOrderAmount > 0 && $totalAmount > $maxOrderAmount) {
+                    $currencySymbol = ThemeSetting::storeCurrency()['symbol'];
+                    throw new \Exception("Maximum order value allowed per order is {$currencySymbol}".number_format($maxOrderAmount, 2).'.');
+                }
 
                 // Calculate Upfront Payment for COD
                 $upfrontAmount = 0;
@@ -393,6 +440,15 @@ class OrderController extends Controller
                     'placed_from_state' => $geo['state'],
                     'placed_from_country' => $geo['country'],
                 ]);
+
+                \App\Models\AdminNotification::notify(
+                    'new_order',
+                    "New Order #{$order->order_number}",
+                    ($address->name ?? 'Customer').' placed an order of '.ThemeSetting::storeCurrency()['symbol'].number_format((float) $order->total_amount, 2).'.',
+                    route('admin.orders.show', $order->id),
+                    'order',
+                    $order->id
+                );
 
                 // Redeem gift card if valid
                 if ($giftCardCode && $giftCardDiscount > 0) {
@@ -544,6 +600,13 @@ class OrderController extends Controller
             ->with(['items.sku.color', 'items.sku.size', 'items.sku.product.deliveryTimeline', 'items.product.deliveryTimeline', 'items.product.images', 'items.product.skus.color', 'items.product.skus.size', 'items.product.sizeChart.data', 'shippingAddress', 'posLocation', 'returnRequests.items'])
             ->firstOrFail();
 
+        if ($order->user_id !== null) {
+            $authUser = $request->user('sanctum') ?? $request->user();
+            if (! $authUser || (int) $authUser->id !== (int) $order->user_id) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized access to order.'], 403);
+            }
+        }
+
         $orderReturnTill = null;
         $orderExchangeTill = null;
 
@@ -606,6 +669,13 @@ class OrderController extends Controller
         });
 
         $data = $order->toArray();
+        unset(
+            $data['placed_from_ip'],
+            $data['user_agent'],
+            $data['zoho_sync_error'],
+            $data['qikink_sync_error']
+        );
+
         $data['order_return_valid_till'] = $orderReturnTill ? $orderReturnTill->format('jS M Y') : null;
         $data['order_exchange_valid_till'] = $orderExchangeTill ? $orderExchangeTill->format('jS M Y') : null;
         $data['can_return'] = $orderReturnTill ? $orderReturnTill->endOfDay()->isFuture() : false;
@@ -614,10 +684,51 @@ class OrderController extends Controller
         $data['tracking_number'] = $order->tracking_number;
         $data['courier_partner'] = $order->courier_partner;
         $data['has_tracking'] = $order->has_tracking;
-        $data['shipping_address'] = $order->shippingAddress;
+        $data['shipping_address'] = $order->shippingAddress ? $order->shippingAddress->toArray() : null;
         $data['pos_location'] = $order->posLocation;
         $data['tax_breakdown'] = json_decode($order->tax_breakdown ?? '{}', true);
 
+        // Redact sensitive PII on unauthenticated guest order lookups
+        if ($order->user_id === null) {
+            if (! empty($data['customer_email'])) {
+                $data['customer_email'] = $this->maskEmail((string) $data['customer_email']);
+            }
+            if (! empty($data['customer_phone'])) {
+                $data['customer_phone'] = $this->maskPhone((string) $data['customer_phone']);
+            }
+            if (is_array($data['shipping_address'])) {
+                $data['shipping_address']['email'] = ! empty($data['shipping_address']['email'])
+                    ? $this->maskEmail((string) $data['shipping_address']['email'])
+                    : null;
+                $data['shipping_address']['phone'] = ! empty($data['shipping_address']['phone'])
+                    ? $this->maskPhone((string) $data['shipping_address']['phone'])
+                    : null;
+                $data['shipping_address']['address_line1'] = '***';
+                $data['shipping_address']['address_line2'] = null;
+            }
+        }
+
         return response()->json($data);
+    }
+
+    private function maskEmail(string $email): string
+    {
+        if (! str_contains($email, '@')) {
+            return '***';
+        }
+        [$local, $domain] = explode('@', $email, 2);
+        $prefix = mb_substr($local, 0, 1);
+
+        return $prefix . '***@' . $domain;
+    }
+
+    private function maskPhone(string $phone): string
+    {
+        $digits = preg_replace('/[^0-9]/', '', $phone);
+        if (strlen($digits) <= 4) {
+            return '****';
+        }
+
+        return str_repeat('*', strlen($digits) - 4) . substr($digits, -4);
     }
 }

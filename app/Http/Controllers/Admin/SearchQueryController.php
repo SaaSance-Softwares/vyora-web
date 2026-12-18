@@ -47,10 +47,10 @@ class SearchQueryController extends Controller
 
         $callback = function () use ($queries) {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['ID', 'Search Query', 'Search Count', 'Results Found', 'Last Searched At']);
+            \App\Support\CsvHelper::putCsv($file, ['ID', 'Search Query', 'Search Count', 'Results Found', 'Last Searched At']);
 
             foreach ($queries as $q) {
-                fputcsv($file, [
+                \App\Support\CsvHelper::putCsv($file, [
                     $q->id,
                     $q->query,
                     $q->count,

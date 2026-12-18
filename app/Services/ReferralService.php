@@ -229,6 +229,12 @@ class ReferralService
             return null;
         }
 
+        $ua = strtolower((string) $userAgent);
+        $isBot = empty($ua) || preg_match('/bot|crawl|spider|slurp|gptbot|claudebot|ccbot|anthropic|perplexity|bytespider|scrapy|curl|wget|python-requests|headlesschrome/', $ua);
+        if ($isBot) {
+            return $referrer;
+        }
+
         $ipHash = hash('sha256', ($ip ?: 'unknown').'|'.config('app.key'));
         $uaHash = $userAgent ? hash('sha256', $userAgent) : null;
 
@@ -280,11 +286,17 @@ class ReferralService
         }
 
         $buyer = $order->user_id ? User::find($order->user_id) : null;
-        if ($buyer && $referrer->user) {
-            if ($buyer->email && $referrer->user->email && strcasecmp($buyer->email, $referrer->user->email) === 0) {
+        $order->loadMissing('shippingAddress');
+        $buyerEmail = $buyer?->email ?: $order->shippingAddress?->email;
+        $buyerPhone = $buyer?->phone ?: $order->shippingAddress?->phone;
+
+        if ($referrer->user) {
+            if ($buyerEmail && $referrer->user->email && strcasecmp($buyerEmail, $referrer->user->email) === 0) {
                 return null;
             }
-            if ($buyer->phone && $referrer->user->phone && $buyer->phone === $referrer->user->phone) {
+            $normBuyerPhone = $buyerPhone ? preg_replace('/\D+/', '', (string) $buyerPhone) : '';
+            $normRefPhone = $referrer->user->phone ? preg_replace('/\D+/', '', (string) $referrer->user->phone) : '';
+            if ($normBuyerPhone !== '' && $normRefPhone !== '' && $normBuyerPhone === $normRefPhone) {
                 return null;
             }
         }
@@ -475,10 +487,15 @@ class ReferralService
 
     public function savePayoutDetails(Referrer $referrer, array $data): Referrer
     {
+        $rawAccountNumber = trim((string) $data['bank_account_number']);
+        $accountNumber = (str_contains($rawAccountNumber, '****') && ! empty($referrer->bank_account_number))
+            ? $referrer->bank_account_number
+            : $rawAccountNumber;
+
         $referrer->update([
             'upi_id' => trim((string) $data['upi_id']),
             'bank_account_name' => trim((string) $data['bank_account_name']),
-            'bank_account_number' => trim((string) $data['bank_account_number']),
+            'bank_account_number' => $accountNumber,
             'bank_ifsc' => strtoupper(trim((string) $data['bank_ifsc'])),
             'bank_name' => trim((string) ($data['bank_name'] ?? '')),
         ]);

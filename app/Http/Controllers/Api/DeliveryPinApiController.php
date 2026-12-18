@@ -16,21 +16,7 @@ class DeliveryPinApiController extends Controller
 
         $pin = trim($request->pincode);
 
-        $allowedPins = DeliveryPincode::where('type', 'allowed')->pluck('pincode')->toArray();
-        $excludedPins = DeliveryPincode::where('type', 'excluded')->pluck('pincode')->toArray();
-
-        // Rule 1: If there are allowed pins configured, the pin MUST be in the allowed list
-        if (! empty($allowedPins)) {
-            if (! in_array($pin, $allowedPins)) {
-                return response()->json([
-                    'available' => false,
-                    'message' => 'Delivery is not available in your area.',
-                ]);
-            }
-        }
-
-        // Rule 2: The pin MUST NOT be in the excluded list
-        if (in_array($pin, $excludedPins)) {
+        if (! DeliveryPincode::isServiceable($pin)) {
             return response()->json([
                 'available' => false,
                 'message' => 'Delivery is not available in your area.',

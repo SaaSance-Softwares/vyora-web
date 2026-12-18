@@ -34,7 +34,11 @@ return new class extends Migration
         }
 
         // Map existing orders
-        DB::statement("UPDATE orders o JOIN order_statuses os ON LOWER(o.status) = LOWER(os.name) SET o.order_status_id = os.id");
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement("UPDATE orders o JOIN order_statuses os ON LOWER(o.status) = LOWER(os.name) SET o.order_status_id = os.id");
+        } else {
+            DB::statement("UPDATE orders SET order_status_id = (SELECT id FROM order_statuses WHERE LOWER(order_statuses.name) = LOWER(orders.status) LIMIT 1)");
+        }
     }
 
     /**

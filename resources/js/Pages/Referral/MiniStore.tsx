@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head, usePage } from '@inertiajs/react';
 import { ArrowRight, ExternalLink, ShoppingBag, Sparkles } from 'lucide-react';
+import { formatPrice } from '@/lib/utils';
 
 interface MiniStoreProps {
     store: {
@@ -239,7 +240,7 @@ function MiniStore({ store, categories, products }: MiniStoreProps) {
                                                 </span>
                                                 {product.mrp && product.mrp > product.price ? (
                                                     <span className="text-[11px] text-gray-400 line-through">
-                                                        ₹{Math.round(product.mrp).toLocaleString()}
+                                                        {formatPrice(product.mrp)}
                                                     </span>
                                                 ) : null}
                                             </div>
@@ -249,7 +250,7 @@ function MiniStore({ store, categories, products }: MiniStoreProps) {
                                             >
                                                 <span>
                                                     {product.coupon_price && product.coupon_price < product.price
-                                                        ? `Buy Now @ ₹${Math.round(product.coupon_price).toLocaleString()}`
+                                                        ? `Buy Now @ ${formatPrice(product.coupon_price)}`
                                                         : 'Buy Now'}
                                                 </span>
                                                 <ArrowRight className="w-3.5 h-3.5 shrink-0" />

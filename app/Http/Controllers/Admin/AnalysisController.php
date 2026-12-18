@@ -11,6 +11,7 @@ use App\Models\ThemeSetting;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AnalysisController extends Controller
@@ -222,7 +223,7 @@ class AnalysisController extends Controller
             ->selectRaw('
                 UPPER(TRIM(orders.coupon_code)) as code,
                 COUNT(orders.id) as orders_count,
-                COALESCE(SUM(CASE WHEN orders.coupon_discount_amount > 0 THEN orders.coupon_discount_amount ELSE GREATEST(0, orders.discount_amount - orders.prepaid_discount_amount - orders.gift_card_discount_amount) END), 0) as coupon_discount_total,
+                COALESCE(SUM(CASE WHEN orders.coupon_discount_amount > 0 THEN orders.coupon_discount_amount ELSE (CASE WHEN (orders.discount_amount - orders.prepaid_discount_amount - orders.gift_card_discount_amount) > 0 THEN (orders.discount_amount - orders.prepaid_discount_amount - orders.gift_card_discount_amount) ELSE 0 END) END), 0) as coupon_discount_total,
                 COALESCE(SUM(orders.prepaid_discount_amount), 0) as prepaid_discount_stacked,
                 COALESCE(SUM(orders.discount_amount), 0) as total_discount_given,
                 COALESCE(SUM(orders.total_amount), 0) as total_revenue,
@@ -275,14 +276,14 @@ class AnalysisController extends Controller
                 skus.stock as current_stock,
                 SUM(order_items.quantity) as gross_qty_sold,
                 SUM(COALESCE(order_items.returned_quantity, 0)) as returned_qty,
-                SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0))) as net_qty_sold,
+                SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)) as net_qty_sold,
                 AVG(order_items.price) as avg_sold_price,
-                SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price) as net_sold_revenue,
+                SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price) as net_sold_revenue,
                 SUM(
                     CASE
                         WHEN (orders.total_amount + orders.discount_amount - orders.shipping_amount - orders.tax_amount) > 0
                         THEN (
-                            (GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price)
+                            ((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price)
                             / (orders.total_amount + orders.discount_amount - orders.shipping_amount - orders.tax_amount)
                         ) * orders.discount_amount
                         ELSE 0
@@ -481,13 +482,18 @@ class AnalysisController extends Controller
             });
 
         // 4C. Fulfillment SLA & Turnaround Speed
+        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+        $diffHours = static fn (string $from, string $to): string => $isSqlite
+            ? "((julianday({$to}) - julianday({$from})) * 24.0)"
+            : "TIMESTAMPDIFF(HOUR, {$from}, {$to})";
+
         $slaStats = (clone $validOrdersQuery)
-            ->selectRaw('
-                AVG(CASE WHEN shipped_at IS NOT NULL AND shipped_at >= created_at THEN TIMESTAMPDIFF(HOUR, created_at, shipped_at) ELSE NULL END) as avg_dispatch_hours,
-                AVG(CASE WHEN delivered_at IS NOT NULL AND shipped_at IS NOT NULL AND delivered_at >= shipped_at THEN TIMESTAMPDIFF(HOUR, shipped_at, delivered_at) / 24.0 ELSE NULL END) as avg_transit_days,
-                AVG(CASE WHEN delivered_at IS NOT NULL AND delivered_at >= created_at THEN TIMESTAMPDIFF(HOUR, created_at, delivered_at) / 24.0 ELSE NULL END) as avg_total_delivery_days,
-                SUM(CASE WHEN status IN ("pending", "processing") AND created_at <= ? THEN 1 ELSE 0 END) as aging_unshipped_orders
-            ', [Carbon::now()->subHours(48)])
+            ->selectRaw("
+                AVG(CASE WHEN shipped_at IS NOT NULL AND shipped_at >= created_at THEN {$diffHours('created_at', 'shipped_at')} ELSE NULL END) as avg_dispatch_hours,
+                AVG(CASE WHEN delivered_at IS NOT NULL AND shipped_at IS NOT NULL AND delivered_at >= shipped_at THEN {$diffHours('shipped_at', 'delivered_at')} / 24.0 ELSE NULL END) as avg_transit_days,
+                AVG(CASE WHEN delivered_at IS NOT NULL AND delivered_at >= created_at THEN {$diffHours('created_at', 'delivered_at')} / 24.0 ELSE NULL END) as avg_total_delivery_days,
+                SUM(CASE WHEN status IN ('pending', 'processing') AND created_at <= ? THEN 1 ELSE 0 END) as aging_unshipped_orders
+            ", [Carbon::now()->subHours(48)])
             ->first();
 
         // Qikink (POD) vs In-House Fulfillment Split
@@ -524,8 +530,8 @@ class AnalysisController extends Controller
             SUM(CASE WHEN return_requests.status = 'rejected' THEN 1 ELSE 0 END) as rejected_count,
             COALESCE(SUM(return_requests.refund_amount), 0) as total_refund_amount,
             COALESCE(SUM(return_requests.fee_deducted), 0) as total_fee_deducted,
-            AVG(CASE WHEN return_requests.approved_at IS NOT NULL AND return_requests.approved_at >= return_requests.created_at THEN TIMESTAMPDIFF(HOUR, return_requests.created_at, return_requests.approved_at) ELSE NULL END) as avg_approval_hours,
-            AVG(CASE WHEN return_requests.completed_at IS NOT NULL AND return_requests.completed_at >= return_requests.created_at THEN TIMESTAMPDIFF(HOUR, return_requests.created_at, return_requests.completed_at) / 24.0 ELSE NULL END) as avg_completion_days
+            AVG(CASE WHEN return_requests.approved_at IS NOT NULL AND return_requests.approved_at >= return_requests.created_at THEN {$diffHours('return_requests.created_at', 'return_requests.approved_at')} ELSE NULL END) as avg_approval_hours,
+            AVG(CASE WHEN return_requests.completed_at IS NOT NULL AND return_requests.completed_at >= return_requests.created_at THEN {$diffHours('return_requests.created_at', 'return_requests.completed_at')} / 24.0 ELSE NULL END) as avg_completion_days
         ")->first();
 
         $returnReasons = (clone $rmaQuery)
@@ -648,9 +654,9 @@ class AnalysisController extends Controller
                 COUNT(skus.id) as total_active_skus,
                 SUM(CASE WHEN skus.stock <= 0 THEN 1 ELSE 0 END) as out_of_stock_skus,
                 SUM(CASE WHEN skus.stock > 0 AND skus.stock <= 5 THEN 1 ELSE 0 END) as low_stock_skus,
-                SUM(GREATEST(0, skus.stock)) as total_units_in_stock,
-                COALESCE(SUM(GREATEST(0, skus.stock) * skus.price), 0) as retail_stock_value,
-                COALESCE(SUM(CASE WHEN skus.purchase_price IS NOT NULL AND skus.purchase_price > 0 THEN GREATEST(0, skus.stock) * skus.purchase_price ELSE 0 END), 0) as cost_stock_value
+                SUM((CASE WHEN skus.stock > 0 THEN skus.stock ELSE 0 END)) as total_units_in_stock,
+                COALESCE(SUM((CASE WHEN skus.stock > 0 THEN skus.stock ELSE 0 END) * skus.price), 0) as retail_stock_value,
+                COALESCE(SUM(CASE WHEN skus.purchase_price IS NOT NULL AND skus.purchase_price > 0 THEN (CASE WHEN skus.stock > 0 THEN skus.stock ELSE 0 END) * skus.purchase_price ELSE 0 END), 0) as cost_stock_value
             ')
             ->first();
 
@@ -730,10 +736,10 @@ class AnalysisController extends Controller
                 colors.hex_code,
                 SUM(order_items.quantity) as gross_units,
                 SUM(COALESCE(order_items.returned_quantity, 0)) as returned_units,
-                SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0))) as net_units,
-                SUM(CASE WHEN orders.pos_location_id IS NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as online_units,
-                SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as offline_units,
-                COALESCE(SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price), 0) as net_revenue
+                SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)) as net_units,
+                SUM(CASE WHEN orders.pos_location_id IS NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as online_units,
+                SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as offline_units,
+                COALESCE(SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price), 0) as net_revenue
             ")
             ->groupBy('color_name', 'colors.hex_code')
             ->orderByDesc('net_units')
@@ -761,10 +767,10 @@ class AnalysisController extends Controller
                 sizes.code as size_code,
                 SUM(order_items.quantity) as gross_units,
                 SUM(COALESCE(order_items.returned_quantity, 0)) as returned_units,
-                SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0))) as net_units,
-                SUM(CASE WHEN orders.pos_location_id IS NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as online_units,
-                SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as offline_units,
-                COALESCE(SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price), 0) as net_revenue
+                SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)) as net_units,
+                SUM(CASE WHEN orders.pos_location_id IS NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as online_units,
+                SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as offline_units,
+                COALESCE(SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price), 0) as net_revenue
             ")
             ->groupBy('size_name', 'sizes.code')
             ->orderByDesc('net_units')
@@ -791,10 +797,10 @@ class AnalysisController extends Controller
                 COALESCE(fits.name, 'Unassigned Fit') as fit_name,
                 SUM(order_items.quantity) as gross_units,
                 SUM(COALESCE(order_items.returned_quantity, 0)) as returned_units,
-                SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0))) as net_units,
-                SUM(CASE WHEN orders.pos_location_id IS NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as online_units,
-                SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as offline_units,
-                COALESCE(SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price), 0) as net_revenue
+                SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)) as net_units,
+                SUM(CASE WHEN orders.pos_location_id IS NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as online_units,
+                SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as offline_units,
+                COALESCE(SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price), 0) as net_revenue
             ")
             ->groupBy('fit_name')
             ->orderByDesc('net_units')
@@ -973,6 +979,15 @@ class AnalysisController extends Controller
             'cookie_snapchat_pct' => $pctOfUsers($cookieSnapchatCount),
         ];
 
+        $growthAnalytics = $this->buildGrowthAnalytics($start, $end, $channel);
+        $analysisProducts = Product::orderBy('name')->get(['id', 'name']);
+        $selectedProductId = $request->filled('product_id')
+            ? (int) $request->input('product_id')
+            : ($skuProfitability->first()?->product_id ?? $analysisProducts->first()?->id);
+        $productVariantBreakdown = $selectedProductId
+            ? $this->buildProductVariantBreakdown($selectedProductId, $start, $end, $channel)
+            : null;
+
         return view('admin.analysis.index', compact(
             'preset',
             'startDateInput',
@@ -1027,8 +1042,296 @@ class AnalysisController extends Controller
             'topColors',
             'topSizes',
             'topFits',
-            'userConsentAnalytics'
+            'userConsentAnalytics',
+            'growthAnalytics',
+            'analysisProducts',
+            'selectedProductId',
+            'productVariantBreakdown'
         ));
+    }
+
+    /**
+     * Compute Most Sold & Least Sold Color and Size for a single product.
+     */
+    private function buildProductVariantBreakdown(int $productId, Carbon $start, Carbon $end, string $channel): ?array
+    {
+        $product = Product::find($productId);
+        if (! $product) {
+            return null;
+        }
+
+        $netQtyExpr = '(CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)';
+        $channelSql = '';
+        $bindings = [$start, $end, $productId];
+        if ($channel === 'online') {
+            $channelSql = 'AND orders.pos_location_id IS NULL';
+        } elseif ($channel === 'pos') {
+            $channelSql = 'AND orders.pos_location_id IS NOT NULL';
+        } elseif (str_starts_with($channel, 'pos_')) {
+            $locId = (int) substr($channel, 4);
+            $channelSql = 'AND orders.pos_location_id = ?';
+            $bindings = [$start, $end, $locId, $productId];
+        }
+
+        // Sales per SKU in the selected date range & channel
+        $skuSalesSub = DB::table('order_items')
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->whereBetween('orders.created_at', [$start, $end])
+            ->whereNotIn('orders.status', ['cancelled', 'failed'])
+            ->when($channel === 'online', fn ($q) => $q->whereNull('orders.pos_location_id'))
+            ->when($channel === 'pos', fn ($q) => $q->whereNotNull('orders.pos_location_id'))
+            ->when(str_starts_with($channel, 'pos_'), fn ($q) => $q->where('orders.pos_location_id', (int) substr($channel, 4)))
+            ->where('order_items.product_id', $productId)
+            ->selectRaw("
+                order_items.sku_id,
+                SUM({$netQtyExpr}) as net_units,
+                COALESCE(SUM({$netQtyExpr} * order_items.price), 0) as net_revenue
+            ")
+            ->groupBy('order_items.sku_id');
+
+        // Color Breakdown (includes 0-sold colors on the product's SKUs)
+        $colors = DB::table('skus')
+            ->leftJoin('colors', 'skus.color_id', '=', 'colors.id')
+            ->leftJoinSub($skuSalesSub, 'sales', 'skus.id', '=', 'sales.sku_id')
+            ->where('skus.product_id', $productId)
+            ->selectRaw("
+                COALESCE(colors.name, 'Default') as label,
+                colors.hex_code as hex_code,
+                COALESCE(SUM(sales.net_units), 0) as net_units,
+                COALESCE(SUM(sales.net_revenue), 0) as net_revenue,
+                COALESCE(SUM(CASE WHEN skus.stock > 0 THEN skus.stock ELSE 0 END), 0) as stock
+            ")
+            ->groupBy('colors.id', 'colors.name', 'colors.hex_code')
+            ->orderByDesc('net_units')
+            ->orderBy('label')
+            ->get();
+
+        // Size Breakdown (includes 0-sold sizes on the product's SKUs)
+        $sizes = DB::table('skus')
+            ->leftJoin('sizes', 'skus.size_id', '=', 'sizes.id')
+            ->leftJoinSub($skuSalesSub, 'sales', 'skus.id', '=', 'sales.sku_id')
+            ->where('skus.product_id', $productId)
+            ->selectRaw("
+                COALESCE(sizes.name, 'Standard') as label,
+                COALESCE(SUM(sales.net_units), 0) as net_units,
+                COALESCE(SUM(sales.net_revenue), 0) as net_revenue,
+                COALESCE(SUM(CASE WHEN skus.stock > 0 THEN skus.stock ELSE 0 END), 0) as stock
+            ")
+            ->groupBy('sizes.id', 'sizes.name')
+            ->orderByDesc('net_units')
+            ->orderBy('label')
+            ->get();
+
+        return [
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'colors' => $colors,
+            'sizes' => $sizes,
+            'most_sold_color' => $colors->first(),
+            'least_sold_color' => $colors->sortBy('net_units')->first(),
+            'most_sold_size' => $sizes->first(),
+            'least_sold_size' => $sizes->sortBy('net_units')->first(),
+        ];
+    }
+
+    /**
+     * Build Retention, Abandoned Cart, Referral, Search Demand, Review & Gift Card metrics.
+     */
+    private function buildGrowthAnalytics(Carbon $start, Carbon $end, string $channel): array
+    {
+        // 1. New vs. Returning Customers & VIP LTV
+        $periodUserIds = Order::whereBetween('created_at', [$start, $end])
+            ->whereNotIn('status', ['cancelled', 'failed'])
+            ->whereNotNull('user_id')
+            ->when($channel !== 'all', fn ($q) => $this->applyChannelFilter($q, $channel))
+            ->distinct()
+            ->pluck('user_id');
+
+        $newCustomersCount = 0;
+        $returningCustomersCount = 0;
+        if ($periodUserIds->isNotEmpty()) {
+            $firstOrders = Order::whereIn('user_id', $periodUserIds)
+                ->whereNotIn('status', ['cancelled', 'failed'])
+                ->selectRaw('user_id, MIN(created_at) as first_order_at')
+                ->groupBy('user_id')
+                ->get();
+
+            foreach ($firstOrders as $row) {
+                if (Carbon::parse($row->first_order_at)->gte($start)) {
+                    $newCustomersCount++;
+                } else {
+                    $returningCustomersCount++;
+                }
+            }
+        }
+
+        $totalPeriodCustomers = $newCustomersCount + $returningCustomersCount;
+        $repeatRatePct = $totalPeriodCustomers > 0
+            ? round(($returningCustomersCount / $totalPeriodCustomers) * 100, 1)
+            : 0.0;
+
+        $ltvRow = Order::whereNotIn('status', ['cancelled', 'failed'])
+            ->whereNotNull('user_id')
+            ->selectRaw('COUNT(DISTINCT user_id) as buyers, SUM(total_amount - COALESCE(amount_refunded, 0)) as net_ltv_sum')
+            ->first();
+        $avgLtv = ($ltvRow && (int) $ltvRow->buyers > 0)
+            ? round((float) $ltvRow->net_ltv_sum / (int) $ltvRow->buyers, 2)
+            : 0.0;
+
+        $vipCustomers = Order::join('users', 'orders.user_id', '=', 'users.id')
+            ->whereNotIn('orders.status', ['cancelled', 'failed'])
+            ->selectRaw('users.id, users.name, users.email, COUNT(orders.id) as orders_count, SUM(orders.total_amount - COALESCE(orders.amount_refunded, 0)) as total_spend')
+            ->groupBy('users.id', 'users.name', 'users.email')
+            ->orderByDesc('total_spend')
+            ->limit(5)
+            ->get();
+
+        // 2. Abandoned Cart & Recovery Funnel
+        $abandonedCartsCount = 0;
+        $recoveredCartsCount = 0;
+        $abandonedCartValue = 0.0;
+        if (Schema::hasTable('carts') && Schema::hasTable('cart_items')) {
+            $abandonedCarts = \App\Models\Cart::with('items')
+                ->whereBetween('updated_at', [$start, $end])
+                ->has('items')
+                ->where(function ($q) {
+                    $q->where('status', 'abandoned')
+                        ->orWhere(function ($sub) {
+                            $sub->where('status', 'active')
+                                ->where('updated_at', '<', now()->subHours(2));
+                        });
+                })
+                ->get();
+
+            $abandonedCartsCount = $abandonedCarts->count();
+            foreach ($abandonedCarts as $c) {
+                $abandonedCartValue += $c->items->sum(fn ($i) => (float) $i->price * (int) $i->quantity);
+            }
+
+            $recoveredCartsCount = \App\Models\Cart::whereBetween('updated_at', [$start, $end])
+                ->where('status', 'converted')
+                ->count();
+        }
+        $totalCartFunnel = $abandonedCartsCount + $recoveredCartsCount;
+        $cartRecoveryRate = $totalCartFunnel > 0 ? round(($recoveredCartsCount / $totalCartFunnel) * 100, 1) : 0.0;
+
+        // 3. Refer & Earn Performance
+        $referralClicks = Schema::hasTable('referral_clicks')
+            ? DB::table('referral_clicks')->whereBetween('created_at', [$start, $end])->count()
+            : 0;
+        $referralOrders = 0;
+        $referralRevenue = 0.0;
+        $referralCommissions = 0.0;
+        $referralUnlocked = 0.0;
+        if (Schema::hasTable('referral_commissions')) {
+            $refRow = DB::table('referral_commissions')
+                ->whereBetween('created_at', [$start, $end])
+                ->where('status', '!=', 'cancelled')
+                ->selectRaw('COUNT(*) as cnt, SUM(order_net_amount) as rev, SUM(commission_amount) as comm')
+                ->first();
+            $referralOrders = (int) ($refRow->cnt ?? 0);
+            $referralRevenue = (float) ($refRow->rev ?? 0);
+            $referralCommissions = (float) ($refRow->comm ?? 0);
+            $referralUnlocked = (float) DB::table('referral_commissions')
+                ->whereBetween('created_at', [$start, $end])
+                ->where('status', 'available')
+                ->sum('commission_amount');
+        }
+        $referralConvRate = $referralClicks > 0 ? round(($referralOrders / $referralClicks) * 100, 1) : 0.0;
+
+        // 4. Zero-Result Search Demand
+        $zeroSearches = collect();
+        $zeroSearchTotal = 0;
+        if (Schema::hasTable('search_queries')) {
+            $zeroSearches = \App\Models\SearchQuery::whereBetween('updated_at', [$start, $end])
+                ->where('results_count', 0)
+                ->orderByDesc('count')
+                ->limit(8)
+                ->get(['query', 'count', 'updated_at']);
+            $zeroSearchTotal = \App\Models\SearchQuery::whereBetween('updated_at', [$start, $end])
+                ->where('results_count', 0)
+                ->sum('count');
+        }
+
+        // 5. Reviews & WhatsApp Review Invite Conversion
+        $reviewsCount = 0;
+        $avgRating = 0.0;
+        $pendingReviewsCount = 0;
+        $invitesSent = 0;
+        $invitesCompleted = 0;
+        if (Schema::hasTable('reviews')) {
+            $revRow = DB::table('reviews')
+                ->whereBetween('created_at', [$start, $end])
+                ->selectRaw('COUNT(*) as cnt, AVG(rating) as avg_r')
+                ->first();
+            $reviewsCount = (int) ($revRow->cnt ?? 0);
+            $avgRating = round((float) ($revRow->avg_r ?? 0), 1);
+            $pendingReviewsCount = DB::table('reviews')
+                ->whereBetween('created_at', [$start, $end])
+                ->where('is_approved', false)
+                ->count();
+        }
+        if (Schema::hasTable('review_invites')) {
+            $invitesSent = DB::table('review_invites')
+                ->whereBetween('created_at', [$start, $end])
+                ->whereNotNull('sent_at')
+                ->count();
+            $invitesCompleted = DB::table('review_invites')
+                ->whereBetween('created_at', [$start, $end])
+                ->whereNotNull('completed_at')
+                ->count();
+        }
+        $reviewInviteConvRate = $invitesSent > 0 ? round(($invitesCompleted / $invitesSent) * 100, 1) : 0.0;
+
+        // 6. Gift Card Liability & Redemptions
+        $gcIssuedCount = 0;
+        $gcIssuedValue = 0.0;
+        $gcLiability = 0.0;
+        $gcRedeemedValue = 0.0;
+        if (Schema::hasTable('gift_cards')) {
+            $gcRow = DB::table('gift_cards')
+                ->whereBetween('created_at', [$start, $end])
+                ->selectRaw('COUNT(*) as cnt, SUM(amount) as val')
+                ->first();
+            $gcIssuedCount = (int) ($gcRow->cnt ?? 0);
+            $gcIssuedValue = (float) ($gcRow->val ?? 0);
+            $gcLiability = (float) DB::table('gift_cards')
+                ->whereIn('status', ['active', 'partially_used', 'assigned'])
+                ->sum('remaining_amount');
+            $gcRedeemedValue = (float) DB::table('gift_cards')
+                ->whereBetween('updated_at', [$start, $end])
+                ->sum('used_amount');
+        }
+
+        return [
+            'new_customers' => $newCustomersCount,
+            'returning_customers' => $returningCustomersCount,
+            'repeat_rate_pct' => $repeatRatePct,
+            'avg_ltv' => $avgLtv,
+            'vip_customers' => $vipCustomers,
+            'abandoned_carts_count' => $abandonedCartsCount,
+            'recovered_carts_count' => $recoveredCartsCount,
+            'abandoned_cart_value' => round($abandonedCartValue, 2),
+            'cart_recovery_rate' => $cartRecoveryRate,
+            'referral_clicks' => $referralClicks,
+            'referral_orders' => $referralOrders,
+            'referral_revenue' => round($referralRevenue, 2),
+            'referral_commissions' => round($referralCommissions, 2),
+            'referral_unlocked' => round($referralUnlocked, 2),
+            'referral_conv_rate' => $referralConvRate,
+            'zero_searches' => $zeroSearches,
+            'zero_search_total' => (int) $zeroSearchTotal,
+            'reviews_count' => $reviewsCount,
+            'avg_rating' => $avgRating,
+            'pending_reviews_count' => $pendingReviewsCount,
+            'invites_sent' => $invitesSent,
+            'invites_completed' => $invitesCompleted,
+            'review_invite_conv_rate' => $reviewInviteConvRate,
+            'gc_issued_count' => $gcIssuedCount,
+            'gc_issued_value' => round($gcIssuedValue, 2),
+            'gc_liability' => round($gcLiability, 2),
+            'gc_redeemed_value' => round($gcRedeemedValue, 2),
+        ];
     }
 
     /**
@@ -1048,7 +1351,7 @@ class AnalysisController extends Controller
             $handle = fopen('php://output', 'w');
 
             if ($section === 'coupons') {
-                fputcsv($handle, [
+                \App\Support\CsvHelper::putCsv($handle, [
                     'Coupon Code',
                     'Orders Used',
                     'Coupon Discount Amount',
@@ -1066,7 +1369,7 @@ class AnalysisController extends Controller
                     ->selectRaw('
                         UPPER(TRIM(orders.coupon_code)) as code,
                         COUNT(orders.id) as orders_count,
-                        COALESCE(SUM(CASE WHEN orders.coupon_discount_amount > 0 THEN orders.coupon_discount_amount ELSE GREATEST(0, orders.discount_amount - orders.prepaid_discount_amount - orders.gift_card_discount_amount) END), 0) as coupon_discount_total,
+                        COALESCE(SUM(CASE WHEN orders.coupon_discount_amount > 0 THEN orders.coupon_discount_amount ELSE (CASE WHEN (orders.discount_amount - orders.prepaid_discount_amount - orders.gift_card_discount_amount) > 0 THEN (orders.discount_amount - orders.prepaid_discount_amount - orders.gift_card_discount_amount) ELSE 0 END) END), 0) as coupon_discount_total,
                         COALESCE(SUM(orders.prepaid_discount_amount), 0) as prepaid_discount_stacked,
                         COALESCE(SUM(orders.discount_amount), 0) as total_discount_given,
                         COALESCE(SUM(orders.total_amount), 0) as total_revenue,
@@ -1077,7 +1380,7 @@ class AnalysisController extends Controller
                     ->get();
 
                 foreach ($rows as $r) {
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         $r->code,
                         $r->orders_count,
                         number_format((float) $r->coupon_discount_total, 2, '.', ''),
@@ -1088,7 +1391,7 @@ class AnalysisController extends Controller
                     ]);
                 }
             } elseif ($section === 'operations_payments') {
-                fputcsv($handle, [
+                \App\Support\CsvHelper::putCsv($handle, [
                     'Payment Mode / Channel',
                     'Total Orders Placed',
                     'Valid Orders',
@@ -1123,7 +1426,7 @@ class AnalysisController extends Controller
                 foreach ($rows as $r) {
                     $cancelRate = $r->total_orders > 0 ? round(($r->cancelled_orders / $r->total_orders) * 100, 1) : 0;
                     $returnRate = $r->valid_orders > 0 ? round(($r->returned_orders / $r->valid_orders) * 100, 1) : 0;
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         $r->payment_segment,
                         $r->total_orders,
                         $r->valid_orders,
@@ -1136,7 +1439,7 @@ class AnalysisController extends Controller
                     ]);
                 }
             } elseif ($section === 'geography') {
-                fputcsv($handle, [
+                \App\Support\CsvHelper::putCsv($handle, [
                     'State / Region',
                     'Total Orders',
                     'Valid Orders',
@@ -1166,7 +1469,7 @@ class AnalysisController extends Controller
                 foreach ($rows as $r) {
                     $cancelRate = $r->total_orders > 0 ? round(($r->cancelled_orders / $r->total_orders) * 100, 1) : 0;
                     $returnRate = $r->valid_orders > 0 ? round(($r->returned_orders / $r->valid_orders) * 100, 1) : 0;
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         $r->state_name,
                         $r->total_orders,
                         $r->valid_orders,
@@ -1178,7 +1481,7 @@ class AnalysisController extends Controller
                     ]);
                 }
             } elseif ($section === 'merchandising_split') {
-                fputcsv($handle, [
+                \App\Support\CsvHelper::putCsv($handle, [
                     'Dimension',
                     'Attribute / Channel Name',
                     'Code / Hex',
@@ -1206,7 +1509,7 @@ class AnalysisController extends Controller
                     ->get();
 
                 foreach ($channelRows as $cr) {
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         'Channel (Online vs Offline)',
                         $cr->name_label,
                         '-',
@@ -1232,17 +1535,17 @@ class AnalysisController extends Controller
                         COALESCE(colors.hex_code, '-') as hex_code,
                         SUM(order_items.quantity) as gross_units,
                         SUM(COALESCE(order_items.returned_quantity, 0)) as returned_units,
-                        SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0))) as net_units,
-                        SUM(CASE WHEN orders.pos_location_id IS NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as online_units,
-                        SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as offline_units,
-                        COALESCE(SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price), 0) as net_revenue
+                        SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)) as net_units,
+                        SUM(CASE WHEN orders.pos_location_id IS NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as online_units,
+                        SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as offline_units,
+                        COALESCE(SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price), 0) as net_revenue
                     ")
                     ->groupBy('color_name', 'colors.hex_code')
                     ->orderByDesc('net_units')
                     ->get();
 
                 foreach ($colorRows as $clr) {
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         'Color',
                         $clr->color_name,
                         $clr->hex_code,
@@ -1268,17 +1571,17 @@ class AnalysisController extends Controller
                         COALESCE(sizes.code, '-') as size_code,
                         SUM(order_items.quantity) as gross_units,
                         SUM(COALESCE(order_items.returned_quantity, 0)) as returned_units,
-                        SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0))) as net_units,
-                        SUM(CASE WHEN orders.pos_location_id IS NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as online_units,
-                        SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as offline_units,
-                        COALESCE(SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price), 0) as net_revenue
+                        SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)) as net_units,
+                        SUM(CASE WHEN orders.pos_location_id IS NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as online_units,
+                        SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as offline_units,
+                        COALESCE(SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price), 0) as net_revenue
                     ")
                     ->groupBy('size_name', 'sizes.code')
                     ->orderByDesc('net_units')
                     ->get();
 
                 foreach ($sizeRows as $sz) {
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         'Size',
                         $sz->size_name,
                         $sz->size_code,
@@ -1303,17 +1606,17 @@ class AnalysisController extends Controller
                         COALESCE(fits.name, 'Unassigned Fit') as fit_name,
                         SUM(order_items.quantity) as gross_units,
                         SUM(COALESCE(order_items.returned_quantity, 0)) as returned_units,
-                        SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0))) as net_units,
-                        SUM(CASE WHEN orders.pos_location_id IS NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as online_units,
-                        SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) as offline_units,
-                        COALESCE(SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price), 0) as net_revenue
+                        SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)) as net_units,
+                        SUM(CASE WHEN orders.pos_location_id IS NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as online_units,
+                        SUM(CASE WHEN orders.pos_location_id IS NOT NULL THEN (CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) ELSE 0 END) as offline_units,
+                        COALESCE(SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price), 0) as net_revenue
                     ")
                     ->groupBy('fit_name')
                     ->orderByDesc('net_units')
                     ->get();
 
                 foreach ($fitRows as $ft) {
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         'Fit',
                         $ft->fit_name,
                         '-',
@@ -1326,7 +1629,7 @@ class AnalysisController extends Controller
                     ]);
                 }
             } elseif ($section === 'user_consent') {
-                fputcsv($handle, [
+                \App\Support\CsvHelper::putCsv($handle, [
                     'User ID',
                     'Name',
                     'Email',
@@ -1404,7 +1707,7 @@ class AnalysisController extends Controller
                         }
                     }
 
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         $u->id,
                         $u->name,
                         $u->email,
@@ -1421,9 +1724,9 @@ class AnalysisController extends Controller
                         $u->created_at ?? '',
                     ]);
                 }
-            } else {
+            } elseif ($section !== 'zero_searches' && $section !== 'vip_customers') {
                 // Default: sku_profitability
-                fputcsv($handle, [
+                \App\Support\CsvHelper::putCsv($handle, [
                     'Product ID',
                     'Product Name',
                     'SKU Code',
@@ -1464,14 +1767,14 @@ class AnalysisController extends Controller
                         skus.stock as current_stock,
                         SUM(order_items.quantity) as gross_qty_sold,
                         SUM(COALESCE(order_items.returned_quantity, 0)) as returned_qty,
-                        SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0))) as net_qty_sold,
+                        SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END)) as net_qty_sold,
                         AVG(order_items.price) as avg_sold_price,
-                        SUM(GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price) as net_sold_revenue,
+                        SUM((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price) as net_sold_revenue,
                         SUM(
                             CASE
                                 WHEN (orders.total_amount + orders.discount_amount - orders.shipping_amount - orders.tax_amount) > 0
                                 THEN (
-                                    (GREATEST(0, order_items.quantity - COALESCE(order_items.returned_quantity, 0)) * order_items.price)
+                                    ((CASE WHEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) > 0 THEN (order_items.quantity - COALESCE(order_items.returned_quantity, 0)) ELSE 0 END) * order_items.price)
                                     / (orders.total_amount + orders.discount_amount - orders.shipping_amount - orders.tax_amount)
                                 ) * orders.discount_amount
                                 ELSE 0
@@ -1513,7 +1816,7 @@ class AnalysisController extends Controller
                         $variantLabel = $r->variant_name;
                     }
 
-                    fputcsv($handle, [
+                    \App\Support\CsvHelper::putCsv($handle, [
                         $r->product_id ?? '',
                         $r->product_name,
                         $r->sku_code,
@@ -1531,6 +1834,38 @@ class AnalysisController extends Controller
                         $profitAfter !== null ? number_format($profitAfter, 2, '.', '') : 'Not Set',
                         $marginPct !== null ? $marginPct . '%' : 'N/A',
                         $r->current_stock ?? 0,
+                    ]);
+                }
+            } elseif ($section === 'zero_searches' && Schema::hasTable('search_queries')) {
+                \App\Support\CsvHelper::putCsv($handle, ['Search Query', 'Search Count', 'Last Searched At']);
+                $rows = \App\Models\SearchQuery::whereBetween('updated_at', [$start, $end])
+                    ->where('results_count', 0)
+                    ->orderByDesc('count')
+                    ->limit(500)
+                    ->get();
+                foreach ($rows as $row) {
+                    \App\Support\CsvHelper::putCsv($handle, [
+                        $row->query,
+                        $row->count,
+                        $row->updated_at?->format('Y-m-d H:i:s'),
+                    ]);
+                }
+            } elseif ($section === 'vip_customers') {
+                \App\Support\CsvHelper::putCsv($handle, ['Customer ID', 'Name', 'Email', 'Lifetime Orders', 'Lifetime Net Spend']);
+                $rows = Order::join('users', 'orders.user_id', '=', 'users.id')
+                    ->whereNotIn('orders.status', ['cancelled', 'failed'])
+                    ->selectRaw('users.id, users.name, users.email, COUNT(orders.id) as orders_count, SUM(orders.total_amount - COALESCE(orders.amount_refunded, 0)) as total_spend')
+                    ->groupBy('users.id', 'users.name', 'users.email')
+                    ->orderByDesc('total_spend')
+                    ->limit(250)
+                    ->get();
+                foreach ($rows as $row) {
+                    \App\Support\CsvHelper::putCsv($handle, [
+                        $row->id,
+                        $row->name,
+                        $row->email,
+                        $row->orders_count,
+                        number_format((float) $row->total_spend, 2, '.', ''),
                     ]);
                 }
             }

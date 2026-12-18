@@ -87,7 +87,7 @@
     @endif
 
     {{-- Progress Bar & Funnel Metrics --}}
-    <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm space-y-5">
+    <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 shadow-sm space-y-5">
         <div class="flex items-center justify-between">
             <div>
                 <h2 class="text-sm font-bold text-gray-900">Delivery Progress</h2>

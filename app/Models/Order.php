@@ -64,6 +64,11 @@ class Order extends Model
         return $this->hasMany(ReturnRequest::class);
     }
 
+    public function reviewInvite()
+    {
+        return $this->hasOne(ReviewInvite::class);
+    }
+
     public function items()
     {
         return $this->hasMany(OrderItem::class);
@@ -180,5 +185,31 @@ class Order extends Model
         }
 
         return $steps;
+    }
+
+    /**
+     * Effective net unit price paid for an order item after proportional coupon and prepaid discounts
+     * (excluding gift card payment, which is refunded back to the gift card separately).
+     */
+    public function getEffectiveItemUnitPrice($orderItem): float
+    {
+        if (! $orderItem) {
+            return 0.0;
+        }
+
+        $rawPrice = (float) $orderItem->price;
+        $itemsSubtotal = (float) $this->items->sum(fn ($i) => (float) $i->price * (int) $i->quantity);
+        $giftCardDiscount = (float) ($this->gift_card_discount_amount ?? 0);
+        $orderDiscount = ($this->coupon_discount_amount !== null || $this->prepaid_discount_amount !== null)
+            ? ((float) ($this->coupon_discount_amount ?? 0) + (float) ($this->prepaid_discount_amount ?? 0))
+            : max(0.0, (float) ($this->discount_amount ?? 0) - $giftCardDiscount);
+
+        if ($itemsSubtotal <= 0 || $orderDiscount <= 0) {
+            return $rawPrice;
+        }
+
+        $discountRatio = min(1.0, $orderDiscount / $itemsSubtotal);
+
+        return max(0.0, round($rawPrice * (1 - $discountRatio), 2));
     }
 }

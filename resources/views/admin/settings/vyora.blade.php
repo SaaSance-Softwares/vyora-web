@@ -4,10 +4,10 @@
 
 @section('content')
     <!-- Full-Width Container (Removing max-w constraints for luxury feel) -->
-    <div class="w-full pb-16">
+    <div class="w-full space-y-6 pb-16">
         
         {{-- ── LUXURY HERO SECTION ─────────────────────────────────── --}}
-        <div class="relative overflow-hidden bg-slate-950 border border-slate-800 shadow-2xl mb-12 mx-4 lg:mx-12 mt-6 rounded-3xl">
+        <div class="relative overflow-hidden bg-slate-950 border border-slate-800 shadow-2xl rounded-2xl">
             <!-- Luxury Background Effects -->
             <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(192,159,104,0.15),transparent_50%)] pointer-events-none"></div>
             <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(99,102,241,0.1),transparent_50%)] pointer-events-none"></div>
@@ -75,7 +75,7 @@
 
 
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 px-6 lg:px-12">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {{-- ── COMMUNITY CARD (SUPPORT VYORA) ─────────────────── --}}
             <div class="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between shadow-sm hover:shadow-xl transition-all duration-300 relative group overflow-hidden">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-indigo-500 scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-500"></div>
@@ -161,7 +161,7 @@
         </div>
 
         {{-- ── PWA INSTALLATION SHORTCUT (MOVED TO BOTTOM) ─────────────────────────────────── --}}
-        <div class="px-6 lg:px-12 mt-8" id="pwa-install-container">
+        <div class="mt-6" id="pwa-install-container">
             <div class="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm hover:shadow-xl transition-all duration-300 relative group overflow-hidden">
                 <div class="absolute top-0 left-0 right-0 h-1 bg-amber-500 scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-500"></div>
                 <div class="space-y-1 relative z-10">

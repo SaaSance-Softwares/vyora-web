@@ -148,7 +148,7 @@ class GeneralProductImporter
                     'purchase_price' => !empty($row['Purchase Price']) ? $this->parsePrice($row['Purchase Price']) : null,
                     'stock' => intval($row['Stock per sku'] ?? 0),
                     'min_order_quantity' => intval($row['Minimum order'] ?? 1),
-                    'max_order_quantity' => $row['Maximum order'] ? intval($row['Maximum order']) : null,
+                    'max_order_quantity' => !empty($row['Maximum order']) ? intval($row['Maximum order']) : null,
 
                     // QikInk fields
                     'design_sku' => $row['Design SKU'] ?? null,

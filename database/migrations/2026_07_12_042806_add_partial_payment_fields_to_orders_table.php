@@ -16,8 +16,10 @@ return new class extends Migration
             $table->decimal('balance_due', 10, 2)->default(0)->after('amount_paid');
         });
 
-        // Use raw SQL to safely modify the ENUM without doctrine/dbal issues
-        \Illuminate\Support\Facades\DB::statement("ALTER TABLE orders MODIFY payment_status ENUM('pending', 'partially_paid', 'paid', 'failed', 'refunded') DEFAULT 'pending'");
+        // Use raw SQL to safely modify the ENUM on MySQL without doctrine/dbal issues
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'mysql') {
+            \Illuminate\Support\Facades\DB::statement("ALTER TABLE orders MODIFY payment_status ENUM('pending', 'partially_paid', 'paid', 'failed', 'refunded') DEFAULT 'pending'");
+        }
     }
 
     /**
@@ -29,6 +31,8 @@ return new class extends Migration
             $table->dropColumn(['amount_paid', 'balance_due']);
         });
 
-        \Illuminate\Support\Facades\DB::statement("ALTER TABLE orders MODIFY payment_status ENUM('pending', 'paid', 'failed', 'refunded') DEFAULT 'pending'");
+        if (\Illuminate\Support\Facades\DB::getDriverName() === 'mysql') {
+            \Illuminate\Support\Facades\DB::statement("ALTER TABLE orders MODIFY payment_status ENUM('pending', 'paid', 'failed', 'refunded') DEFAULT 'pending'");
+        }
     }
 };

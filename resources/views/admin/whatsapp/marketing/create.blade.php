@@ -83,10 +83,10 @@
             <div class="lg:col-span-7 xl:col-span-8 space-y-6">
 
                 {{-- Step 1: Campaign Name & Template --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm space-y-5">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 shadow-sm space-y-5">
                     <div class="flex items-center justify-between border-b border-gray-100 pb-4">
                         <div class="flex items-center gap-2.5">
-                            <span class="w-6 h-6 rounded-full bg-black text-white text-xs font-black flex items-center justify-center">1</span>
+                            <span class="w-6 h-6 rounded-full bg-gray-900 text-white text-xs font-black flex items-center justify-center">1</span>
                             <h2 class="text-base font-bold text-gray-900">Campaign & Approved Template</h2>
                         </div>
                         <a href="{{ route('admin.whatsapp.templates.create') }}" class="text-xs font-bold text-[#1DA851] hover:underline">
@@ -249,10 +249,10 @@
                 </div>
 
                 {{-- Step 2: DPDP Consent Audience Selection --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm space-y-5">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 shadow-sm space-y-5">
                     <div class="flex items-center justify-between border-b border-gray-100 pb-4">
                         <div class="flex items-center gap-2.5">
-                            <span class="w-6 h-6 rounded-full bg-black text-white text-xs font-black flex items-center justify-center">2</span>
+                            <span class="w-6 h-6 rounded-full bg-gray-900 text-white text-xs font-black flex items-center justify-center">2</span>
                             <div>
                                 <h2 class="text-base font-bold text-gray-900">Target Audience (DPDP Consent Enforced)</h2>
                             </div>
@@ -384,9 +384,9 @@
                 </div>
 
                 {{-- Step 3: Schedule or Send Immediately --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm space-y-5">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 shadow-sm space-y-5">
                     <div class="flex items-center gap-2.5 border-b border-gray-100 pb-4">
-                        <span class="w-6 h-6 rounded-full bg-black text-white text-xs font-black flex items-center justify-center">3</span>
+                        <span class="w-6 h-6 rounded-full bg-gray-900 text-white text-xs font-black flex items-center justify-center">3</span>
                         <h2 class="text-base font-bold text-gray-900">Delivery Schedule (Cron Powered)</h2>
                     </div>
 
@@ -569,7 +569,7 @@
                 </div>
 
                 {{-- Send Test Message Box --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-5 shadow-sm space-y-4">
                     <div>
                         <h3 class="text-sm font-bold text-gray-900">Send Test Message First</h3>
                         <p class="text-xs text-gray-500">Verify how your template, image URL, and buttons look on your phone before launching.</p>

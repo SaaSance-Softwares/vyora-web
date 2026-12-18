@@ -25,7 +25,7 @@ class SocialLoginController extends Controller
 
         $this->configureProvider($provider);
 
-        return Socialite::driver($provider)->stateless()->redirect();
+        return Socialite::driver($provider)->redirect();
     }
 
     public function callback($provider)
@@ -37,7 +37,7 @@ class SocialLoginController extends Controller
         $this->configureProvider($provider);
 
         try {
-            $socialUser = Socialite::driver($provider)->stateless()->user();
+            $socialUser = Socialite::driver($provider)->user();
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::error("Social Login Error ({$provider}): " . $e->getMessage());
             return redirect('/login')->withErrors(['email' => 'Social Login Failed. Please try again or use another method.']);
@@ -60,6 +60,7 @@ class SocialLoginController extends Controller
         }
 
         Auth::login($user);
+        request()->session()->regenerate();
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->view('auth.social-callback', [
@@ -292,6 +293,7 @@ class SocialLoginController extends Controller
         }
 
         Auth::login($user);
+        request()->session()->regenerate();
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->view('auth.social-callback', [

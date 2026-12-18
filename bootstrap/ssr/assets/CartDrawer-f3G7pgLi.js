@@ -1,5 +1,5 @@
 import { jsxs, jsx, Fragment } from "react/jsx-runtime";
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { usePage, Link, router } from "@inertiajs/react";
 import { ArrowLeft, X, Ruler, Check, ShoppingBag, Trash2, Minus, Plus, Sparkles, Loader2, ChevronDown, ArrowRight } from "lucide-react";
 import { d as useCartDrawerStore, c as useCartStore, a as api, f as formatPrice, M as MilestoneTimeline, t as trackAddToCart } from "../ssr.js";
@@ -9,14 +9,13 @@ import "axios";
 import "clsx";
 import "tailwind-merge";
 import "react-confetti";
-import "react-use";
 import "swiper/react";
 import "swiper/modules";
 import "html5-qrcode";
 import "@inertiajs/react/server";
 import "react-dom/server";
 function CartDrawer() {
-  var _a, _b, _c, _d, _e, _f;
+  var _a, _b, _c, _d, _e, _f, _g;
   const { isOpen, closeCartDrawer } = useCartDrawerStore();
   const cart = useCartStore();
   const { settings: sharedSettings } = usePage().props;
@@ -32,6 +31,8 @@ function CartDrawer() {
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
   const [addingProductId, setAddingProductId] = useState(null);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [couponError, setCouponError] = useState(null);
+  const userDismissedRef = useRef(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedColor, setSelectedColor] = useState(null);
   const [selectedSize, setSelectedSize] = useState(null);
@@ -43,7 +44,7 @@ function CartDrawer() {
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
   const mrpTotal = cart.items.reduce((s, i) => s + Math.max(Number(i.mrp) || 0, Number(i.price)) * (i.quantity || 1), 0);
   const mrpDiscount = mrpTotal > subtotal ? mrpTotal - subtotal : 0;
-  const discount = ((_d = cart.appliedCoupon) == null ? void 0 : _d.discountAmount) || 0;
+  const discount = Number((_d = cart.appliedCoupon) == null ? void 0 : _d.discountAmount) || 0;
   let shippingLabel = "Calculated at checkout";
   if ((_e = sharedSettings == null ? void 0 : sharedSettings.shipping_rules) == null ? void 0 : _e.prepaid) {
     const p = sharedSettings.shipping_rules.prepaid;
@@ -151,13 +152,16 @@ function CartDrawer() {
     }
   }, [isOpen, fetchRecommendations]);
   const handleApplyCoupon = async (code) => {
+    var _a2, _b2;
     setApplyingCoupon(true);
+    setCouponError(null);
+    userDismissedRef.current = false;
     try {
       const items = cart.items.map((i) => ({
         product_id: i.productId,
         price: i.price,
         original_price: i.mrp || i.price,
-        quantity: i.quantity
+        quantity: i.quantity || 1
       }));
       const res = await api.post("/api/coupons/apply", {
         code,
@@ -166,10 +170,13 @@ function CartDrawer() {
       if (res.data.success) {
         cart.setAppliedCoupon({
           code: res.data.data.coupon.code,
-          discountAmount: res.data.data.discount_amount
+          discountAmount: Number(res.data.data.discount_amount) || 0
         });
+      } else {
+        setCouponError(res.data.message || "Unable to apply coupon.");
       }
     } catch (e) {
+      setCouponError(((_b2 = (_a2 = e == null ? void 0 : e.response) == null ? void 0 : _a2.data) == null ? void 0 : _b2.message) || "Unable to apply coupon to these items.");
       console.error("Failed to apply milestone coupon", e);
     } finally {
       setApplyingCoupon(false);
@@ -178,7 +185,10 @@ function CartDrawer() {
   useEffect(() => {
     var _a2, _b2;
     if (!isOpen) return;
+    let cancelled = false;
+    setCouponError(null);
     if (cart.items.length === 0) {
+      userDismissedRef.current = false;
       if (cart.appliedCoupon) {
         cart.setAppliedCoupon(null);
       }
@@ -203,7 +213,7 @@ function CartDrawer() {
       return ((_a3 = mc.code) == null ? void 0 : _a3.toUpperCase()) === currentCode;
     });
     if (bestMilestone) {
-      if (!cart.appliedCoupon || isCurrentAMilestone || isCurrentAMagic) {
+      if (!cart.appliedCoupon && !userDismissedRef.current || isCurrentAMilestone || isCurrentAMagic) {
         if (currentCode !== bestMilestone.code.toUpperCase()) {
           const autoApply = async () => {
             try {
@@ -211,16 +221,19 @@ function CartDrawer() {
                 code: bestMilestone.code,
                 cart: { subtotal: sub, items }
               });
-              if (res.data.success) {
+              if (!cancelled && res.data.success) {
                 cart.setAppliedCoupon({
                   code: res.data.data.coupon.code,
-                  discountAmount: res.data.data.discount_amount
+                  discountAmount: Number(res.data.data.discount_amount) || 0
                 });
               }
             } catch (e) {
             }
           };
           autoApply();
+          return () => {
+            cancelled = true;
+          };
         } else {
           const revalidate = async () => {
             var _a3;
@@ -229,54 +242,65 @@ function CartDrawer() {
                 code: bestMilestone.code,
                 cart: { subtotal: sub, items }
               });
+              if (cancelled) return;
               if (res.data.success) {
-                if (res.data.data.discount_amount !== ((_a3 = cart.appliedCoupon) == null ? void 0 : _a3.discountAmount)) {
+                const nextDiscount = Number(res.data.data.discount_amount) || 0;
+                if (nextDiscount !== (Number((_a3 = cart.appliedCoupon) == null ? void 0 : _a3.discountAmount) || 0)) {
                   cart.setAppliedCoupon({
                     code: res.data.data.coupon.code,
-                    discountAmount: res.data.data.discount_amount
+                    discountAmount: nextDiscount
                   });
                 }
               } else {
                 cart.setAppliedCoupon(null);
               }
             } catch (e) {
-              cart.setAppliedCoupon(null);
+              if (!cancelled) cart.setAppliedCoupon(null);
             }
           };
           revalidate();
+          return () => {
+            cancelled = true;
+          };
         }
       }
     } else {
       if (isCurrentAMilestone) {
         cart.setAppliedCoupon(null);
+        return;
       }
     }
-    if (cart.appliedCoupon && !isCurrentAMilestone) {
+    if (cart.appliedCoupon && !isCurrentAMilestone && !(bestMilestone && isCurrentAMagic)) {
       const revalidateManual = async () => {
         try {
           const res = await api.post("/api/coupons/apply", {
             code: cart.appliedCoupon.code,
             cart: { subtotal: sub, items }
           });
+          if (cancelled) return;
           if (res.data.success) {
-            if (res.data.data.discount_amount !== cart.appliedCoupon.discountAmount) {
+            const nextDiscount = Number(res.data.data.discount_amount) || 0;
+            if (nextDiscount !== (Number(cart.appliedCoupon.discountAmount) || 0)) {
               cart.setAppliedCoupon({
                 code: cart.appliedCoupon.code,
-                discountAmount: res.data.data.discount_amount
+                discountAmount: nextDiscount
               });
             }
           } else {
             cart.setAppliedCoupon(null);
           }
         } catch (e) {
-          cart.setAppliedCoupon(null);
+          if (!cancelled) cart.setAppliedCoupon(null);
         }
       };
       revalidateManual();
     }
-  }, [isOpen, subtotal, cart.items, milestones]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, subtotal, cart.items, milestones, magicCoupons, (_f = cart.appliedCoupon) == null ? void 0 : _f.code]);
   const handleQuickAdd = async (product) => {
-    var _a2, _b2, _c2, _d2, _e2, _f2, _g, _h, _i, _j, _k;
+    var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h, _i, _j, _k;
     setAddingProductId(product.id);
     try {
       const res = await api.get(`/api/products/${product.slug}`);
@@ -320,7 +344,7 @@ function CartDrawer() {
           var _a3;
           return ((_a3 = a.name) == null ? void 0 : _a3.toLowerCase()) === "color";
         });
-        const sizeAttr = (_g = v == null ? void 0 : v.attributes) == null ? void 0 : _g.find((a) => {
+        const sizeAttr = (_g2 = v == null ? void 0 : v.attributes) == null ? void 0 : _g2.find((a) => {
           var _a3;
           return ((_a3 = a.name) == null ? void 0 : _a3.toLowerCase()) === "size";
         });
@@ -668,7 +692,7 @@ function CartDrawer() {
                         /* @__PURE__ */ jsx("span", { className: "text-base font-extrabold text-gray-900", children: formatPrice((currentVariant == null ? void 0 : currentVariant.price) || selectedProduct.price) }),
                         ((currentVariant == null ? void 0 : currentVariant.mrp) || selectedProduct.mrp) && ((currentVariant == null ? void 0 : currentVariant.mrp) || selectedProduct.mrp) > ((currentVariant == null ? void 0 : currentVariant.price) || selectedProduct.price) ? /* @__PURE__ */ jsx("span", { className: "text-xs text-gray-400 line-through", children: formatPrice((currentVariant == null ? void 0 : currentVariant.mrp) || selectedProduct.mrp) }) : null
                       ] }),
-                      ((_f = selectedProduct.delivery_timeline) == null ? void 0 : _f.formatted_date) && /* @__PURE__ */ jsxs("p", { className: "text-[10px] text-emerald-700 font-medium mt-1", children: [
+                      ((_g = selectedProduct.delivery_timeline) == null ? void 0 : _g.formatted_date) && /* @__PURE__ */ jsxs("p", { className: "text-[10px] text-emerald-700 font-medium mt-1", children: [
                         "🚚 Delivery by ",
                         selectedProduct.delivery_timeline.formatted_date
                       ] })
@@ -786,17 +810,20 @@ function CartDrawer() {
                   )
                 ] }),
                 /* @__PURE__ */ jsxs("div", { className: "flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5 divide-y divide-gray-100", children: [
-                  showMilestones && milestones.length > 0 && /* @__PURE__ */ jsx("div", { className: "pt-1 first:pt-0", children: /* @__PURE__ */ jsx(
-                    MilestoneTimeline,
-                    {
-                      subtotal,
-                      milestones,
-                      appliedCoupon: cart.appliedCoupon,
-                      onApply: handleApplyCoupon,
-                      applying: applyingCoupon,
-                      showContinueShoppingLink: false
-                    }
-                  ) }),
+                  showMilestones && milestones.length > 0 && /* @__PURE__ */ jsxs("div", { className: "pt-1 first:pt-0", children: [
+                    /* @__PURE__ */ jsx(
+                      MilestoneTimeline,
+                      {
+                        subtotal,
+                        milestones,
+                        appliedCoupon: cart.appliedCoupon,
+                        onApply: handleApplyCoupon,
+                        applying: applyingCoupon,
+                        showContinueShoppingLink: false
+                      }
+                    ),
+                    couponError && /* @__PURE__ */ jsx("p", { className: "mt-2 text-[11px] font-medium text-red-600 px-1", children: couponError })
+                  ] }),
                   /* @__PURE__ */ jsx("div", { className: "pt-4 first:pt-0", children: cart.items.length === 0 ? /* @__PURE__ */ jsxs("div", { className: "py-12 text-center space-y-4", children: [
                     /* @__PURE__ */ jsx("div", { className: "w-16 h-16 mx-auto rounded-full bg-gray-50 flex items-center justify-center text-gray-300", children: /* @__PURE__ */ jsx(ShoppingBag, { size: 28 }) }),
                     /* @__PURE__ */ jsxs("div", { className: "space-y-1", children: [
@@ -1004,7 +1031,7 @@ function CartDrawer() {
                                     className: `text-gray-500 transition-transform duration-200 transform ${isBreakdownOpen ? "rotate-180 text-black" : ""}`
                                   }
                                 ),
-                                mrpDiscount > 0 && !isBreakdownOpen && /* @__PURE__ */ jsxs("span", { className: "text-[10px] font-extrabold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.5 rounded ml-1", children: [
+                                mrpDiscount + discount > 0 && !isBreakdownOpen && /* @__PURE__ */ jsxs("span", { className: "text-[10px] font-extrabold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.5 rounded ml-1", children: [
                                   "Save ",
                                   formatPrice(mrpDiscount + discount)
                                 ] })
@@ -1047,6 +1074,7 @@ function CartDrawer() {
                                       type: "button",
                                       onClick: (e) => {
                                         e.stopPropagation();
+                                        userDismissedRef.current = true;
                                         cart.setAppliedCoupon(null);
                                       },
                                       className: "text-gray-400 hover:text-red-500 p-0.5 rounded transition-colors cursor-pointer",

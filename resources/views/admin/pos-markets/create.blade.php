@@ -48,7 +48,7 @@
                                 <label class="relative inline-flex items-center cursor-pointer">
                                     <input type="hidden" name="is_active" value="0">
                                     <input type="checkbox" name="is_active" value="1" checked class="sr-only peer">
-                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                                     <span class="ml-3 text-sm font-medium text-gray-700">Active</span>
                                 </label>
                             </div>
@@ -65,7 +65,7 @@
                         <label class="relative inline-flex items-center cursor-pointer">
                             <input type="hidden" name="show_in_store" value="0">
                             <input type="checkbox" name="show_in_store" value="1" checked class="sr-only peer">
-                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-black"></div>
+                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
                             <span class="ml-3 text-sm font-medium text-gray-700">Visible on Public Storefront</span>
                         </label>
                     </div>
@@ -217,7 +217,7 @@
 
             </div>
             <div class="bg-gray-50 border-t border-gray-200 p-5 flex justify-end rounded-b-lg">
-                <button type="submit" class="bg-black text-white px-6 py-2 rounded-md hover:bg-gray-800 text-sm font-medium transition-colors">
+                <button type="submit" class="bg-gray-900 text-white px-6 py-2 rounded-md hover:bg-black text-sm font-medium transition-colors">
                     Save Store
                 </button>
             </div>

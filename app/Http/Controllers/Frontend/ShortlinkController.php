@@ -17,7 +17,12 @@ class ShortlinkController extends Controller
 
         $shortlink->increment('click_count');
 
-        $url = $shortlink->actual_link;
+        $url = trim((string) $shortlink->actual_link);
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $isSafeRelative = str_starts_with($url, '/') && ! str_starts_with($url, '//');
+        if (! $isSafeRelative && ! in_array($scheme, ['http', 'https'], true)) {
+            abort(404);
+        }
         $params = [];
         if ($shortlink->utm_source) {
             $params['utm_source'] = $shortlink->utm_source;

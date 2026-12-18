@@ -2,17 +2,53 @@ import { Link, Head } from '@inertiajs/react';
 import { CheckCircle, Package, ArrowRight, Truck } from "lucide-react";
 import { useEffect, useState } from 'react';
 import Confetti from 'react-confetti';
-import { useWindowSize } from 'react-use';
 import { trackPurchase } from '@/lib/tracking';
+import { formatPrice } from '@/lib/utils';
+import { useCartStore } from '@/store/cart';
+import api from '@/lib/api';
 
 export default function ThankYouPage({ order }: { order: any }) {
-    const { width, height } = useWindowSize();
+    const [windowSize, setWindowSize] = useState({ width: 0, height: 0 });
     const [showConfetti, setShowConfetti] = useState(true);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const updateSize = () => setWindowSize({ width: window.innerWidth, height: window.innerHeight });
+        updateSize();
+        window.addEventListener('resize', updateSize);
+        return () => window.removeEventListener('resize', updateSize);
+    }, []);
 
     useEffect(() => {
         // Stop confetti after 5 seconds
         const timer = setTimeout(() => setShowConfetti(false), 5000);
         return () => clearTimeout(timer);
+    }, []);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        const gateway = params.get('gateway');
+        const sessionId = params.get('session_id');
+        const paypalToken = params.get('token');
+
+        if (gateway === 'stripe' && sessionId) {
+            api.post('/api/payments/stripe/verify', { session_id: sessionId })
+                .then((res) => {
+                    if (res.data?.success) {
+                        useCartStore.getState().clearCart();
+                    }
+                })
+                .catch(() => {});
+        } else if (gateway === 'paypal' && paypalToken) {
+            api.post('/api/payments/paypal/capture', { paypal_order_id: paypalToken })
+                .then((res) => {
+                    if (res.data?.success) {
+                        useCartStore.getState().clearCart();
+                    }
+                })
+                .catch(() => {});
+        }
     }, []);
 
     useEffect(() => {
@@ -45,15 +81,6 @@ export default function ThankYouPage({ order }: { order: any }) {
         }
     }, [order]);
 
-    // Helper to format currency
-    const formatPrice = (price: number) => {
-        return new Intl.NumberFormat('en-IN', {
-            style: 'currency',
-            currency: 'INR',
-            maximumFractionDigits: 0
-        }).format(price);
-    };
-
     if (!order) return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50">
             <div className="w-8 h-8 border-4 border-black border-t-transparent rounded-full animate-spin"></div>
@@ -78,10 +105,10 @@ export default function ThankYouPage({ order }: { order: any }) {
         <div className="min-h-screen bg-gray-50 font-sans py-12 md:py-20">
             <Head title="Order Confirmed | Dope Style" />
             
-            {showConfetti && (
+            {showConfetti && windowSize.width > 0 && (
                 <Confetti
-                    width={width}
-                    height={height}
+                    width={windowSize.width}
+                    height={windowSize.height}
                     recycle={false}
                     numberOfPieces={300}
                     gravity={0.15}

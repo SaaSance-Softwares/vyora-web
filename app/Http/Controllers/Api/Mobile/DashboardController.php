@@ -61,7 +61,7 @@ class DashboardController extends Controller
             ]);
         }
         
-        $saasanceUrl = env('SAASANCE_RELAY_URL', 'https://saasance.com/api/sso/push-relay');
+        $saasanceUrl = config('services.saasance.relay_url', 'https://saasance.com/api/sso/push-relay');
         $parsedUrl = parse_url($saasanceUrl);
         
         $port = isset($parsedUrl['port']) ? ':' . $parsedUrl['port'] : '';

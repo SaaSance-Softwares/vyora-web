@@ -146,7 +146,7 @@
 
                     {{-- Live Preview --}}
                     <div class="flex flex-col">
-                        <p class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Live Preview</p>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-4">Live Preview</p>
                         <div class="flex-1 flex items-center">
                             <div id="mega-deal-preview"
                                 class="relative overflow-hidden rounded-2xl p-4 w-full shadow-xl border border-gray-700/50 flex flex-col gap-3"
@@ -284,7 +284,7 @@
 
                 {{-- Live Preview --}}
                 <div class="flex flex-col">
-                    <p class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Live Preview</p>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-4">Live Preview</p>
                     <div class="flex-1 flex items-center justify-center bg-gray-100 rounded-xl p-4 overflow-hidden relative" style="min-height: 400px;">
                         {{-- Modal Mockup --}}
                         <div id="preview-history-modal" class="rounded-2xl shadow-xl w-full max-w-sm flex flex-col border border-black/5" style="background-color: #ffffff;">
@@ -571,7 +571,7 @@
 
                 {{-- Live Preview --}}
                 <div class="flex flex-col">
-                    <p class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Live Preview</p>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-4">Live Preview</p>
                     <div class="flex-1 flex items-center justify-center bg-gray-50/70 rounded-2xl p-6 border border-gray-100">
                         <div id="preview-milestone-card" class="w-full max-w-md rounded-2xl p-5 shadow-xs transition-all border">
                             {{-- Header: Micro-badge & Add Items on top only once --}}
@@ -653,7 +653,7 @@
 
         <div class="flex justify-end pt-4 pb-4">
             <button type="submit"
-                class="inline-flex items-center justify-center bg-gray-900 hover:bg-black text-white px-8 py-3.5 rounded-xl font-semibold shadow-[0_4px_14px_0_rgb(0,0,0,0.25)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.23)] hover:-translate-y-0.5 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-900">
+                class="inline-flex items-center justify-center bg-gray-900 hover:bg-gray-900 text-white px-8 py-3.5 rounded-xl font-semibold shadow-[0_4px_14px_0_rgb(0,0,0,0.25)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.23)] hover:-translate-y-0.5 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-900">
                 <svg class="w-5 h-5 mr-2 -ml-1 text-white/90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                 </svg>

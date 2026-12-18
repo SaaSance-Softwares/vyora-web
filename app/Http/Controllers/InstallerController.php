@@ -15,7 +15,7 @@ class InstallerController extends Controller
     {
         // Check PHP requirements
         $requirements = [
-            'PHP Version >= 8.4' => version_compare(phpversion(), '8.4.0', '>='),
+            'PHP Version >= 8.2' => version_compare(phpversion(), '8.2.0', '>='),
             'BCMath' => extension_loaded('bcmath'),
             'Ctype' => extension_loaded('ctype'),
             'JSON' => extension_loaded('json'),

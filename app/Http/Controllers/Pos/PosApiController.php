@@ -143,14 +143,22 @@ class PosApiController extends Controller
             'orders' => 'required|array',
             'orders.*.uuid' => 'required|string',
             'orders.*.location_id' => 'required|integer',
-            'orders.*.total_amount' => 'required|numeric',
+            'orders.*.total_amount' => 'required|numeric|min:0',
+            'orders.*.discount_amount' => 'nullable|numeric|min:0',
+            'orders.*.coupon_code' => 'nullable|string',
             'orders.*.customer_name' => 'nullable|string',
             'orders.*.customer_phone' => 'nullable|string',
-            'orders.*.items' => 'required|array',
+            'orders.*.items' => 'required|array|min:1',
+            'orders.*.items.*.product_id' => 'required|integer',
+            'orders.*.items.*.sku_id' => 'required|integer',
+            'orders.*.items.*.name' => 'required|string',
+            'orders.*.items.*.image' => 'nullable|string',
+            'orders.*.items.*.qty' => 'required|integer|min:1',
+            'orders.*.items.*.price' => 'required|numeric|min:0',
             'orders.*.created_at' => 'required|string',
             'orders.*.payment_method' => 'nullable|string',
-            'orders.*.amount_cash' => 'nullable|numeric',
-            'orders.*.amount_upi' => 'nullable|numeric',
+            'orders.*.amount_cash' => 'nullable|numeric|min:0',
+            'orders.*.amount_upi' => 'nullable|numeric|min:0',
         ]);
 
         DB::beginTransaction();
@@ -162,9 +170,21 @@ class PosApiController extends Controller
             $defaultGuestName = $posSettings['default_pos_guest_name'] ?? 'POS Customer';
             
             foreach ($payload['orders'] as $posOrder) {
-                // Prevent duplicate offline syncs
-                if (DB::table('orders')->where('uuid', $posOrder['uuid'])->exists()) {
-                    continue; 
+                $pm = strtolower((string) ($posOrder['payment_method'] ?? 'cash'));
+                if ($pm === 'split') {
+                    $splitSum = (float) ($posOrder['amount_cash'] ?? 0) + (float) ($posOrder['amount_upi'] ?? 0);
+                    if (abs($splitSum - (float) $posOrder['total_amount']) > 0.01) {
+                        DB::rollBack();
+                        return response()->json([
+                            'message' => 'Split payment amounts (cash + UPI) must equal total_amount.',
+                            'errors' => ['payment_method' => ['Split payment amounts (cash + UPI) must equal total_amount.']],
+                        ], 422);
+                    }
+                }
+
+                // Prevent duplicate offline syncs under concurrency
+                if (DB::table('orders')->where('uuid', $posOrder['uuid'])->lockForUpdate()->exists()) {
+                    continue;
                 }
                 
                 // Get default order status
@@ -252,10 +272,11 @@ class PosApiController extends Controller
                     }
                 }
 
+                $posOrderNumber = 'POS-' . strtoupper(substr(uniqid(), -6));
                 $orderId = DB::table('orders')->insertGetId([
                     'uuid' => $uuid,
                     'user_id' => $userId,
-                    'order_number' => 'POS-' . strtoupper(substr(uniqid(), -6)),
+                    'order_number' => $posOrderNumber,
                     'pos_location_id' => $posOrder['location_id'],
                     'customer_name' => $name,
                     'customer_phone' => $phone,
@@ -278,6 +299,15 @@ class PosApiController extends Controller
                     'delivered_at' => \Carbon\Carbon::parse($posOrder['created_at']),
                     'updated_at' => now(),
                 ]);
+
+                \App\Models\AdminNotification::notify(
+                    'new_order',
+                    "New POS Order #{$posOrderNumber}",
+                    ($name ?: 'Walk-in Customer').' placed a POS order of '.\App\Models\ThemeSetting::storeCurrency()['symbol'].number_format((float) $posOrder['total_amount'], 2).'.',
+                    route('admin.orders.show', $orderId),
+                    'order',
+                    $orderId
+                );
 
                 if (!empty($posOrder['coupon_code'])) {
                     try {
@@ -302,12 +332,25 @@ class PosApiController extends Controller
                         'updated_at' => now(),
                     ]);
 
-                    // Decrement stock in DB
-                    DB::table('skus')->where('id', $item['sku_id'])->decrement('stock', $item['qty']);
-                    DB::table('pos_market_pricing')
+                    // Safely decrement stock in DB with row lock (prevent negative stock)
+                    $lockedSku = DB::table('skus')->where('id', $item['sku_id'])->lockForUpdate()->first();
+                    if ($lockedSku) {
+                        DB::table('skus')->where('id', $item['sku_id'])->update([
+                            'stock' => max(0, (int) $lockedSku->stock - (int) $item['qty']),
+                        ]);
+                    }
+                    $lockedMarket = DB::table('pos_market_pricing')
                         ->where('pos_location_id', $posOrder['location_id'])
                         ->where('sku_id', $item['sku_id'])
-                        ->decrement('stock', $item['qty']);
+                        ->lockForUpdate()
+                        ->first();
+                    if ($lockedMarket) {
+                        DB::table('pos_market_pricing')
+                            ->where('id', $lockedMarket->id)
+                            ->update([
+                                'stock' => max(0, (int) $lockedMarket->stock - (int) $item['qty']),
+                            ]);
+                    }
                 }
 
                 // Dynamic Notifications Trigger for Offline Sales
@@ -468,7 +511,7 @@ class PosApiController extends Controller
             'exchange_items' => 'nullable|array', // New items being bought
             'exchange_items.*.sku_id' => 'required|integer',
             'exchange_items.*.qty' => 'required|integer|min:1',
-            'exchange_items.*.price' => 'required|numeric',
+            'exchange_items.*.price' => 'required|numeric|min:0',
             'exchange_items.*.image' => 'nullable|string',
             'payment_method' => 'nullable|string|in:cash,upi,split,exchange',
             'amount_cash' => 'nullable|numeric|min:0',
@@ -477,21 +520,34 @@ class PosApiController extends Controller
 
         DB::beginTransaction();
         try {
-            $order = DB::table('orders')->where('id', $orderId)->first();
+            $order = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
             if (!$order) {
+                DB::rollBack();
                 return response()->json(['error' => 'Order not found'], 404);
             }
 
             $totalRefundAmount = 0;
 
             foreach ($payload['items'] as $returnItem) {
-                $orderItem = DB::table('order_items')->where('id', $returnItem['id'])->where('order_id', $orderId)->first();
-                if (!$orderItem) continue;
+                $orderItem = DB::table('order_items')->where('id', $returnItem['id'])->where('order_id', $orderId)->lockForUpdate()->first();
+                if (!$orderItem) {
+                    DB::rollBack();
+                    return response()->json([
+                        'message' => 'Order item not found.',
+                        'errors' => ['items' => ['Order item not found for this order.']],
+                    ], 422);
+                }
 
-                $maxReturnable = $orderItem->quantity - ($orderItem->returned_quantity ?? 0);
-                $qtyToReturn = min($returnItem['return_qty'], $maxReturnable);
+                $maxReturnable = (int) $orderItem->quantity - (int) ($orderItem->returned_quantity ?? 0);
+                if ($maxReturnable <= 0 || (int) $returnItem['return_qty'] > $maxReturnable) {
+                    DB::rollBack();
+                    return response()->json([
+                        'message' => 'Return quantity exceeds remaining returnable quantity.',
+                        'errors' => ['items' => ['Return quantity exceeds remaining returnable quantity.']],
+                    ], 422);
+                }
 
-                if ($qtyToReturn <= 0) continue;
+                $qtyToReturn = (int) $returnItem['return_qty'];
 
                 // Refund the exact effective price paid (or admin-overridden return price)
                 $unitRefundPrice = ($isAdmin && isset($returnItem['custom_price']) && $returnItem['custom_price'] !== null)
@@ -584,6 +640,14 @@ class PosApiController extends Controller
                     ? ($payload['amount_upi'] ?? ($paymentMethod === 'upi' ? $amountPaid : 0))
                     : 0;
 
+                if ($amountPaid > 0 && $paymentMethod === 'split' && abs(((float) $amountCash + (float) $amountUpi) - $amountPaid) > 0.01) {
+                    DB::rollBack();
+                    return response()->json([
+                        'message' => 'Split payment amounts (cash + UPI) must equal balance due.',
+                        'errors' => ['payment_method' => ['Split payment amounts (cash + UPI) must equal balance due.']],
+                    ], 422);
+                }
+
                 $newOrderId = DB::table('orders')->insertGetId([
                     'uuid' => $uuid,
                     'user_id' => $order->user_id,
@@ -607,8 +671,15 @@ class PosApiController extends Controller
                 ]);
 
                 foreach ($exchangeItems as $exItem) {
-                    $sku = DB::table('skus')->where('id', $exItem['sku_id'])->first();
-                    $product = DB::table('products')->where('id', $sku->product_id)->first();
+                    $sku = DB::table('skus')->where('id', $exItem['sku_id'])->lockForUpdate()->first();
+                    $product = $sku ? DB::table('products')->where('id', $sku->product_id)->first() : null;
+                    if (!$sku || !$product) {
+                        DB::rollBack();
+                        return response()->json([
+                            'message' => 'Invalid exchange SKU.',
+                            'errors' => ['exchange_items' => ['Invalid exchange SKU.']],
+                        ], 422);
+                    }
 
                     DB::table('order_items')->insert([
                         'order_id' => $newOrderId,
@@ -623,11 +694,19 @@ class PosApiController extends Controller
                         'updated_at' => now(),
                     ]);
 
-                    DB::table('skus')->where('id', $sku->id)->decrement('stock', $exItem['qty']);
-                    DB::table('pos_market_pricing')
+                    DB::table('skus')->where('id', $sku->id)->update([
+                        'stock' => max(0, (int) $sku->stock - (int) $exItem['qty']),
+                    ]);
+                    $lockedMarket = DB::table('pos_market_pricing')
                         ->where('pos_location_id', $payload['location_id'])
                         ->where('sku_id', $sku->id)
-                        ->decrement('stock', $exItem['qty']);
+                        ->lockForUpdate()
+                        ->first();
+                    if ($lockedMarket) {
+                        DB::table('pos_market_pricing')->where('id', $lockedMarket->id)->update([
+                            'stock' => max(0, (int) $lockedMarket->stock - (int) $exItem['qty']),
+                        ]);
+                    }
                 }
             }
 

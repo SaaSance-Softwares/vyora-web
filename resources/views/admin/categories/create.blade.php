@@ -4,11 +4,11 @@
 
 @section('content')
 <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
-<div class="w-full">
-    <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+<div class="w-full space-y-6">
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100">
         <div class="p-6 border-b border-gray-100 flex justify-between items-center">
-            <h1 class="text-xl font-bold text-gray-900">Create New Category</h1>
-            <a href="{{ route('admin.categories.index') }}" class="text-sm text-gray-500 hover:text-black font-medium">Cancel</a>
+            <h1 class="text-2xl font-black tracking-tight text-gray-900">Create New Category</h1>
+            <a href="{{ route('admin.categories.index') }}" class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm">Cancel</a>
         </div>
 
         <form action="{{ route('admin.categories.store') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-6">
@@ -19,7 +19,7 @@
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Category Name *</label>
                     <input type="text" name="name" value="{{ old('name') }}" required
-                        class="w-full border border-gray-300 rounded-lg py-2 px-3 text-sm focus:ring-black focus:border-black"
+                        class="w-full border border-gray-200 rounded-xl py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent"
                         placeholder="e.g. Women, T-Shirts, Hoodies">
                 </div>
 
@@ -27,14 +27,14 @@
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Slug *</label>
                     <input type="text" name="slug" value="{{ old('slug') }}" required
-                        class="w-full border border-gray-300 rounded-lg py-2 px-3 text-sm focus:ring-black focus:border-black"
+                        class="w-full border border-gray-200 rounded-xl py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent"
                         placeholder="e.g. women, t-shirts (auto-generated from name)">
                 </div>
 
                 <!-- Parent Category (Nested Category) -->
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Parent Category</label>
-                    <select name="parent_id" id="parent_id" class="w-full border border-gray-300 rounded-lg py-2.5 px-3 text-sm focus:ring-black focus:border-black bg-white">
+                    <select name="parent_id" id="parent_id" class="w-full border border-gray-200 rounded-xl py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent bg-white">
                         <option value="">None (Main / Root Category)</option>
                         @foreach($categories as $parentCat)
                             <option value="{{ $parentCat->id }}" {{ (string)old('parent_id') === (string)$parentCat->id ? 'selected' : '' }}>
@@ -176,7 +176,7 @@
                 </div>
 
                 <!-- Category Description -->
-                <div class="w-full">
+                <div class="w-full space-y-6">
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Category Description</label>
                     <div id="description-editor" class="w-full border border-gray-300 rounded-lg bg-white" style="height: 200px;">
                         {!! old('description') !!}
@@ -189,24 +189,24 @@
                 </div>
 
                 <!-- Meta Title -->
-                <div class="w-full">
+                <div class="w-full space-y-6">
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Meta Title</label>
                     <input type="text" name="meta_title" value="{{ old('meta_title') }}" placeholder="Optimized Page Title"
-                        class="w-full border border-gray-300 rounded-lg py-2 px-3 text-sm focus:ring-black focus:border-black">
+                        class="w-full border border-gray-200 rounded-xl py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
                 </div>
 
                 <!-- Meta Description -->
-                <div class="w-full">
+                <div class="w-full space-y-6">
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Meta Description</label>
                     <textarea name="meta_description" rows="3" placeholder="Brief description for search engines..."
-                        class="w-full border border-gray-300 rounded-lg py-2 px-3 text-sm focus:ring-black focus:border-black">{{ old('meta_description') }}</textarea>
+                        class="w-full border border-gray-200 rounded-xl py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">{{ old('meta_description') }}</textarea>
                 </div>
 
                 <!-- Meta Keywords -->
-                <div class="w-full">
+                <div class="w-full space-y-6">
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Meta Keywords</label>
                     <input type="text" name="meta_keywords" placeholder="Keywords for SEO, comma separated..." value="{{ old('meta_keywords') }}"
-                        class="w-full border border-gray-300 rounded-lg py-2 px-3 text-sm focus:ring-black focus:border-black">
+                        class="w-full border border-gray-200 rounded-xl py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
                 </div>
 
                 <!-- Social Image -->
@@ -265,17 +265,17 @@
                 </div>
 
                 <!-- AEO Use Case -->
-                <div class="w-full">
+                <div class="w-full space-y-6">
                     <label class="block text-sm font-semibold text-gray-700 mb-1">AEO Use Case</label>
                     <input type="text" name="aeo_use_case" placeholder="Use Case (e.g., Casual Wear, Gym Wear)" value="{{ old('aeo_use_case') }}"
-                        class="w-full border border-gray-300 rounded-lg py-2 px-3 text-sm focus:ring-black focus:border-black">
+                        class="w-full border border-gray-200 rounded-xl py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
                 </div>
             </div>
 
             @include('admin.partials.faqs-editor', ['model' => null])
             
             <div class="pt-6 border-t border-gray-100 flex justify-end">
-                <button type="submit" class="bg-black text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-gray-800 transition-colors">
+                <button type="submit" class="bg-gray-900 text-white px-8 py-2.5 rounded-lg text-sm font-bold hover:bg-black transition-colors">
                     Create Category
                 </button>
             </div>

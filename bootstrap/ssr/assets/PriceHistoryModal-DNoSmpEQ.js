@@ -5,6 +5,16 @@ import { ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, L
 import { X, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import clsx from "clsx";
 import { usePage } from "@inertiajs/react";
+import { f as formatPrice, g as getCurrencySymbol } from "../ssr.js";
+import "zustand";
+import "zustand/middleware";
+import "tailwind-merge";
+import "react-confetti";
+import "swiper/react";
+import "swiper/modules";
+import "html5-qrcode";
+import "@inertiajs/react/server";
+import "react-dom/server";
 function PriceHistoryModal({ isOpen, onClose, skuId, skuName }) {
   var _a;
   const [history, setHistory] = useState([]);
@@ -52,11 +62,11 @@ function PriceHistoryModal({ isOpen, onClose, skuId, skuName }) {
         tick: { fontSize: 12, fill: textColor }
       }
     ),
-    /* @__PURE__ */ jsx(YAxis, { tick: { fontSize: 12, fill: textColor }, domain: ["auto", "auto"], tickFormatter: (value) => `₹${value}` }),
+    /* @__PURE__ */ jsx(YAxis, { tick: { fontSize: 12, fill: textColor }, domain: ["auto", "auto"], tickFormatter: (value) => `${getCurrencySymbol()}${value}` }),
     /* @__PURE__ */ jsx(
       Tooltip,
       {
-        formatter: (value, name) => [`₹${value} (${name})`, void 0],
+        formatter: (value, name) => [`${formatPrice(value)} (${name})`, void 0],
         labelFormatter: (label, payload) => {
           var _a2, _b;
           return ((_b = (_a2 = payload == null ? void 0 : payload[0]) == null ? void 0 : _a2.payload) == null ? void 0 : _b.fullDate) || label;
@@ -87,12 +97,11 @@ function PriceHistoryModal({ isOpen, onClose, skuId, skuName }) {
       return /* @__PURE__ */ jsxs("tr", { className: "transition-colors", style: { borderBottom: `1px solid ${textColor}1A` }, children: [
         /* @__PURE__ */ jsx("td", { className: "p-3 text-sm opacity-90", children: new Date(record.created_at).toLocaleString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) }),
         /* @__PURE__ */ jsxs("td", { className: "p-3 text-sm opacity-90 text-right", children: [
-          record.mrp ? `₹${parseFloat(record.mrp).toLocaleString("en-IN")}` : "-",
+          record.mrp ? formatPrice(record.mrp) : "-",
           getTrend(record.mrp, (prevRecord == null ? void 0 : prevRecord.mrp) || null)
         ] }),
         /* @__PURE__ */ jsxs("td", { className: "p-3 text-sm font-bold text-right", children: [
-          "₹",
-          parseFloat(record.price).toLocaleString("en-IN"),
+          formatPrice(record.price),
           getTrend(record.price, (prevRecord == null ? void 0 : prevRecord.price) || null)
         ] })
       ] }, record.id);

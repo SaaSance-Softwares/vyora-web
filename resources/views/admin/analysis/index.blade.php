@@ -81,7 +81,7 @@
                     </select>
                 </div>
 
-                <button type="submit" class="px-4 py-1.5 bg-black text-white text-xs font-bold uppercase tracking-wider rounded-lg hover:bg-gray-800 transition shadow-sm">
+                <button type="submit" class="px-4 py-1.5 bg-gray-900 text-white text-xs font-bold uppercase tracking-wider rounded-lg hover:bg-black transition shadow-sm">
                     Apply Filters
                 </button>
 
@@ -209,366 +209,26 @@
     <!-- =================================================================== -->
     <!-- SECTION 1: DISCOUNTS, PREPAID DISCOUNT & COUPON INTELLIGENCE        -->
     <!-- =================================================================== -->
-    <details id="discounts-coupons" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
-        <summary class="px-6 py-4 bg-gradient-to-r from-amber-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
+    <details class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
+        <summary class="px-6 py-4 border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
             <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
+                <div class="w-9 h-9 rounded-xl bg-gray-900 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path></svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">1. Total Discounts, Prepaid Discounts & Coupon Usage</h3>
-                    <p class="text-xs text-gray-500">Breakdown of total discount value, automatic prepaid checkout discounts, and exact coupon codes redeemed</p>
+                    <h3 class="text-base font-bold text-gray-900">1. Revenue, Discounts & Order Velocity Trend</h3>
+                    <p class="text-xs text-gray-500">Daily/Monthly progression of Net Order Value vs. Total Discounts & Order Count</p>
                 </div>
             </div>
-            <div class="flex items-center gap-3">
-                <a href="{{ route('admin.analysis.export', array_merge(request()->query(), ['section' => 'coupons'])) }}"
-                   onclick="event.stopPropagation();"
-                   class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-lg shadow-sm">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                    Export Coupons CSV
-                </a>
-                <svg class="w-5 h-5 text-gray-400 chevron-icon transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-            </div>
+            <svg class="w-5 h-5 text-gray-400 chevron-icon transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
         </summary>
-
-        <div class="p-6 space-y-6">
-            <!-- 4 Discount Pillars -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div class="p-4 rounded-xl bg-amber-50/60 border border-amber-200/80">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="text-xs font-bold uppercase tracking-wider text-amber-800">Total Discount Value</span>
-                        <span class="text-[11px] font-semibold text-amber-700">{{ number_format($discountStats->discounted_orders_count ?? 0) }} orders</span>
-                    </div>
-                    <div class="text-2xl font-black text-amber-950">{{ $currencySymbol }}{{ number_format($totalDiscount, 2) }}</div>
-                    <p class="text-[11px] text-amber-700 mt-1">Effective discount rate: <strong>{{ number_format($discountRatePercent, 1) }}%</strong> of gross item value</p>
-                </div>
-
-                <div class="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200/80">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-800">Coupon Code Discount</span>
-                        <span class="text-[11px] font-semibold text-indigo-700">{{ number_format($discountStats->coupon_orders_count ?? 0) }} orders</span>
-                    </div>
-                    <div class="text-2xl font-black text-indigo-950">{{ $currencySymbol }}{{ number_format($couponDiscount, 2) }}</div>
-                    <p class="text-[11px] text-indigo-700 mt-1">
-                        {{ $totalDiscount > 0 ? number_format(($couponDiscount / $totalDiscount) * 100, 1) : 0 }}% of total discounts given
-                    </p>
-                </div>
-
-                <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Prepaid Checkout Discount</span>
-                        <span class="text-[11px] font-semibold text-emerald-700">{{ number_format($discountStats->prepaid_discount_orders_count ?? 0) }} orders</span>
-                    </div>
-                    <div class="text-2xl font-black text-emerald-950">{{ $currencySymbol }}{{ number_format($prepaidDiscount, 2) }}</div>
-                    <p class="text-[11px] text-emerald-700 mt-1">
-                        Incentivized prepaid adoption on {{ $validOrdersCount > 0 ? number_format((($discountStats->prepaid_discount_orders_count ?? 0) / $validOrdersCount) * 100, 1) : 0 }}% of orders
-                    </p>
-                </div>
-
-                <div class="p-4 rounded-xl bg-purple-50/60 border border-purple-200/80">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="text-xs font-bold uppercase tracking-wider text-purple-800">Gift Card & POS Manual</span>
-                        <span class="text-[11px] font-semibold text-purple-700">{{ number_format($discountStats->gift_card_orders_count ?? 0) }} GC orders</span>
-                    </div>
-                    <div class="text-2xl font-black text-purple-950">{{ $currencySymbol }}{{ number_format($giftCardDiscount + $otherManualDiscount, 2) }}</div>
-                    <p class="text-[11px] text-purple-700 mt-1">
-                        Gift Cards: {{ $currencySymbol }}{{ number_format($giftCardDiscount, 0) }} | Manual/Other: {{ $currencySymbol }}{{ number_format($otherManualDiscount, 0) }}
-                    </p>
-                </div>
-            </div>
-
-            <!-- Coupon Leaderboard Table -->
-            <div>
-                <div class="flex items-center justify-between mb-3">
-                    <h4 class="text-sm font-bold text-gray-800">Coupon Performance Leaderboard (Which Coupon Was Used)</h4>
-                    <span class="text-xs text-gray-500">{{ $couponBreakdown->count() }} distinct coupon {{ Str::plural('code', $couponBreakdown->count()) }} used in period</span>
-                </div>
-                <div class="overflow-x-auto border border-gray-100 rounded-xl">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-gray-50 text-gray-500 text-[11px] uppercase tracking-wider border-b border-gray-100">
-                                <th class="px-4 py-3 font-bold">Coupon Code</th>
-                                <th class="px-4 py-3 font-bold">Rule / Offer</th>
-                                <th class="px-4 py-3 font-bold text-right">Times Used</th>
-                                <th class="px-4 py-3 font-bold text-right">Coupon Discount</th>
-                                <th class="px-4 py-3 font-bold text-right">Stacked Prepaid Disc.</th>
-                                <th class="px-4 py-3 font-bold text-right">Total Order Discount</th>
-                                <th class="px-4 py-3 font-bold text-right">Net Revenue Generated</th>
-                                <th class="px-4 py-3 font-bold text-right">Coupon AOV</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100 text-sm">
-                            @forelse($couponBreakdown as $cp)
-                                <tr class="hover:bg-gray-50/80 transition-colors">
-                                    <td class="px-4 py-3 font-bold text-gray-900">
-                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-black bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">
-                                            {{ $cp->code }}
-                                        </span>
-                                    </td>
-                                    <td class="px-4 py-3 text-xs text-gray-600">
-                                        @if($cp->coupon_type === 'percentage')
-                                            {{ number_format((float)$cp->coupon_value, 0) }}% OFF
-                                        @elseif($cp->coupon_type === 'fixed')
-                                            {{ $currencySymbol }}{{ number_format((float)$cp->coupon_value, 0) }} OFF
-                                        @elseif($cp->coupon_type)
-                                            {{ strtoupper($cp->coupon_type) }}
-                                        @else
-                                            <span class="text-gray-400">Custom / Archived</span>
-                                        @endif
-                                    </td>
-                                    <td class="px-4 py-3 text-right font-bold text-gray-900">{{ number_format($cp->orders_count) }}</td>
-                                    <td class="px-4 py-3 text-right font-semibold text-indigo-700">{{ $currencySymbol }}{{ number_format($cp->coupon_discount_total, 2) }}</td>
-                                    <td class="px-4 py-3 text-right text-emerald-700">{{ $currencySymbol }}{{ number_format($cp->prepaid_discount_stacked, 2) }}</td>
-                                    <td class="px-4 py-3 text-right font-bold text-amber-700">{{ $currencySymbol }}{{ number_format($cp->total_discount_given, 2) }}</td>
-                                    <td class="px-4 py-3 text-right font-bold text-gray-900">{{ $currencySymbol }}{{ number_format($cp->total_revenue, 2) }}</td>
-                                    <td class="px-4 py-3 text-right text-gray-700">{{ $currencySymbol }}{{ number_format($cp->avg_order_value, 2) }}</td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="8" class="px-4 py-8 text-center text-gray-400 text-sm">
-                                        No coupon codes were used on valid orders in this date range.
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
+        <div class="p-6">
+            <div class="h-72 w-full">
+                <canvas id="analysisTrendChart"></canvas>
             </div>
         </div>
     </details>
 
-    <!-- =================================================================== -->
-    <!-- SECTION 2: SKU PURCHASE COST & APPROX. GROSS PROFIT TALLY           -->
-    <!-- =================================================================== -->
-    <details id="sku-profitability" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
-        <summary class="px-6 py-4 bg-gradient-to-r from-emerald-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                </div>
-                <div>
-                    <h3 class="text-base font-bold text-gray-900">2. SKU Purchase Cost vs. Sold Price & Approx. Gross Profit (Before Shipping)</h3>
-                    <p class="text-xs text-gray-500">Tallies each sold SKU against its <code class="text-emerald-700 font-semibold">purchase_price</code> configured in Product Edit &rarr; SKUs</p>
-                </div>
-            </div>
-            <div class="flex items-center gap-3">
-                <a href="{{ route('admin.analysis.export', array_merge(request()->query(), ['section' => 'sku_profitability'])) }}"
-                   onclick="event.stopPropagation();"
-                   class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-lg shadow-sm">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                    Export SKU Profit CSV
-                </a>
-                <svg class="w-5 h-5 text-gray-400 chevron-icon transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-            </div>
-        </summary>
-
-        <div class="p-6 space-y-6">
-            <!-- Profit Tally Summary Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
-                <div class="p-4 rounded-xl bg-gray-50 border border-gray-200">
-                    <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Cost Coverage</span>
-                    <div class="text-2xl font-black text-gray-900 mt-1">{{ $profitSummary['cost_coverage_pct'] }}%</div>
-                    <p class="text-[11px] text-gray-600 mt-1">
-                        <strong>{{ number_format($profitSummary['tracked_units_sold']) }}</strong> of {{ number_format($profitSummary['total_net_units_sold']) }} net units sold have Purchase Cost set
-                    </p>
-                </div>
-
-                <div class="p-4 rounded-xl bg-blue-50/50 border border-blue-200">
-                    <span class="text-xs font-bold uppercase tracking-wider text-blue-800">Sold Value (Tracked SKUs)</span>
-                    <div class="text-2xl font-black text-blue-950 mt-1">{{ $currencySymbol }}{{ number_format($profitSummary['tracked_sold_before_discount'], 2) }}</div>
-                    <p class="text-[11px] text-blue-700 mt-1">
-                        After Order Discounts: <strong>{{ $currencySymbol }}{{ number_format($profitSummary['tracked_sold_after_discount'], 2) }}</strong>
-                    </p>
-                </div>
-
-                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Approx. Purchase Cost (COGS)</span>
-                    <div class="text-2xl font-black text-slate-900 mt-1">{{ $currencySymbol }}{{ number_format($profitSummary['total_purchase_cost'], 2) }}</div>
-                    <p class="text-[11px] text-slate-600 mt-1">
-                        Across {{ number_format($profitSummary['tracked_skus_count']) }} cost-tracked {{ Str::plural('SKU', $profitSummary['tracked_skus_count']) }}
-                    </p>
-                </div>
-
-                <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Gross Profit (Before Disc.)</span>
-                    <div class="text-2xl font-black text-emerald-900 mt-1">{{ $currencySymbol }}{{ number_format($profitSummary['approx_profit_before_discount'], 2) }}</div>
-                    <p class="text-[11px] text-emerald-700 mt-1">
-                        Item-Level Margin: <strong>{{ number_format($profitSummary['margin_before_discount_pct'], 1) }}%</strong>
-                    </p>
-                </div>
-
-                <div class="p-4 rounded-xl bg-emerald-100/60 border border-emerald-300">
-                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-900">Net Gross Profit (After Disc.)</span>
-                    <div class="text-2xl font-black text-emerald-950 mt-1">{{ $currencySymbol }}{{ number_format($profitSummary['approx_profit_after_discount'], 2) }}</div>
-                    <p class="text-[11px] text-emerald-800 mt-1">
-                        Realized Margin (pre-shipping): <strong>{{ number_format($profitSummary['margin_after_discount_pct'], 1) }}%</strong>
-                    </p>
-                </div>
-            </div>
-
-            @if($profitSummary['untracked_skus_count'] > 0)
-                <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
-                    <div class="flex items-center gap-2">
-                        <svg class="w-4 h-4 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        <span>
-                            <strong>{{ number_format($profitSummary['untracked_skus_count']) }} sold {{ Str::plural('SKU', $profitSummary['untracked_skus_count']) }}</strong>
-                            ({{ number_format($profitSummary['untracked_units_sold']) }} net units) do not have a <code>Purchase Price</code> entered yet. Their revenue is excluded from the profit cards above so your margin % stays accurate. Click <strong>Set Cost ↗</strong> on any row below to add it.
-                        </span>
-                    </div>
-                    <button type="button" @click="skuFilter = 'missing'" class="px-3 py-1 bg-amber-600 text-white font-bold rounded-lg hover:bg-amber-700 transition flex-shrink-0">
-                        Filter Missing Cost SKUs ({{ $profitSummary['untracked_skus_count'] }})
-                    </button>
-                </div>
-            @endif
-
-            <!-- Filter Bar for SKU Table -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1 text-xs font-bold">
-                    <button type="button" @click="skuFilter = 'all'"
-                            :class="skuFilter === 'all' ? 'bg-white text-black shadow-sm' : 'text-gray-600 hover:text-black'"
-                            class="px-3 py-1.5 rounded-md transition">
-                        All Sold SKUs ({{ $skuProfitability->count() }})
-                    </button>
-                    <button type="button" @click="skuFilter = 'tracked'"
-                            :class="skuFilter === 'tracked' ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600 hover:text-black'"
-                            class="px-3 py-1.5 rounded-md transition">
-                        With Purchase Cost ({{ $profitSummary['tracked_skus_count'] }})
-                    </button>
-                    <button type="button" @click="skuFilter = 'missing'"
-                            :class="skuFilter === 'missing' ? 'bg-white text-amber-700 shadow-sm' : 'text-gray-600 hover:text-black'"
-                            class="px-3 py-1.5 rounded-md transition">
-                        Missing Purchase Cost ({{ $profitSummary['untracked_skus_count'] }})
-                    </button>
-                </div>
-
-                <div class="relative w-full sm:w-72">
-                    <input type="text" x-model="skuSearch" placeholder="Search product, SKU, color, size..."
-                           class="w-full text-xs border-gray-300 rounded-lg py-2 pl-3 pr-8 focus:ring-black focus:border-black">
-                </div>
-            </div>
-
-            <!-- SKU Profitability Table -->
-            <div class="overflow-x-auto border border-gray-100 rounded-xl max-h-[540px] overflow-y-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead class="sticky top-0 z-10">
-                        <tr class="bg-gray-50 text-gray-500 text-[11px] uppercase tracking-wider border-b border-gray-200">
-                            <th class="px-4 py-3 font-bold">Product & SKU Variant</th>
-                            <th class="px-3 py-3 font-bold text-right">Net Qty Sold</th>
-                            <th class="px-3 py-3 font-bold text-right">Avg Sold Price</th>
-                            <th class="px-3 py-3 font-bold text-right">Purchase Cost (Unit)</th>
-                            <th class="px-3 py-3 font-bold text-right">Sold Value (Gross)</th>
-                            <th class="px-3 py-3 font-bold text-right">Order Disc. Share</th>
-                            <th class="px-3 py-3 font-bold text-right">Total Purchase Cost</th>
-                            <th class="px-3 py-3 font-bold text-right">Profit (Before Disc.)</th>
-                            <th class="px-3 py-3 font-bold text-right">Net Profit (After Disc.)</th>
-                            <th class="px-3 py-3 font-bold text-right">Net Margin</th>
-                            <th class="px-3 py-3 font-bold text-right">Stock</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100 text-xs">
-                        @forelse($skuProfitability as $skuRow)
-                            @php
-                                $searchTarget = strtolower(($skuRow->product_name ?? '') . ' ' . ($skuRow->sku_code ?? '') . ' ' . ($skuRow->short_code ?? '') . ' ' . ($skuRow->variant_label ?? ''));
-                            @endphp
-                            <tr class="hover:bg-gray-50/90 transition-colors"
-                                x-show="(skuFilter === 'all' || (skuFilter === 'tracked' && {{ $skuRow->has_cost ? 'true' : 'false' }}) || (skuFilter === 'missing' && {{ $skuRow->has_cost ? 'false' : 'true' }})) && (skuSearch === '' || '{{ addslashes($searchTarget) }}'.includes(skuSearch.toLowerCase()))">
-                                <td class="px-4 py-3">
-                                    <div class="font-bold text-gray-900">{{ $skuRow->product_name }}</div>
-                                    <div class="flex items-center gap-2 mt-0.5 text-[11px] text-gray-500">
-                                        <span class="px-1.5 py-0.5 bg-gray-100 rounded font-semibold text-gray-700">{{ $skuRow->variant_label }}</span>
-                                        @if($skuRow->sku_code || $skuRow->short_code)
-                                            <span class="font-mono text-gray-400">{{ $skuRow->sku_code ?: $skuRow->short_code }}</span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td class="px-3 py-3 text-right">
-                                    <span class="font-bold text-gray-900">{{ number_format($skuRow->net_qty_sold) }}</span>
-                                    @if($skuRow->returned_qty > 0)
-                                        <span class="block text-[10px] text-rose-500">({{ $skuRow->gross_qty_sold }} - {{ $skuRow->returned_qty }} ret)</span>
-                                    @endif
-                                </td>
-                                <td class="px-3 py-3 text-right font-medium text-gray-800">
-                                    {{ $currencySymbol }}{{ number_format($skuRow->avg_sold_price, 2) }}
-                                </td>
-                                <td class="px-3 py-3 text-right">
-                                    @if($skuRow->has_cost)
-                                        <span class="font-bold text-blue-700">{{ $currencySymbol }}{{ number_format($skuRow->unit_cost, 2) }}</span>
-                                        @if($skuRow->product_id)
-                                            <a href="{{ route('admin.products.edit', $skuRow->product_id) }}#skus" target="_blank" class="ml-1 text-[10px] text-gray-400 hover:text-black" title="Edit SKU Cost">✎</a>
-                                        @endif
-                                    @else
-                                        @if($skuRow->product_id)
-                                            <a href="{{ route('admin.products.edit', $skuRow->product_id) }}#skus" target="_blank"
-                                               class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold text-[10px] hover:bg-amber-100">
-                                                Set Cost ↗
-                                            </a>
-                                        @else
-                                            <span class="text-gray-400 italic">Not Set</span>
-                                        @endif
-                                    @endif
-                                </td>
-                                <td class="px-3 py-3 text-right font-semibold text-gray-900">
-                                    {{ $currencySymbol }}{{ number_format($skuRow->net_sold_revenue, 2) }}
-                                </td>
-                                <td class="px-3 py-3 text-right text-amber-700">
-                                    -{{ $currencySymbol }}{{ number_format($skuRow->allocated_discount, 2) }}
-                                </td>
-                                <td class="px-3 py-3 text-right font-semibold text-slate-700">
-                                    @if($skuRow->has_cost)
-                                        {{ $currencySymbol }}{{ number_format($skuRow->total_purchase_cost, 2) }}
-                                    @else
-                                        <span class="text-gray-300">—</span>
-                                    @endif
-                                </td>
-                                <td class="px-3 py-3 text-right font-bold">
-                                    @if($skuRow->has_cost)
-                                        <span class="{{ $skuRow->profit_before_discount >= 0 ? 'text-emerald-700' : 'text-rose-600' }}">
-                                            {{ $currencySymbol }}{{ number_format($skuRow->profit_before_discount, 2) }}
-                                        </span>
-                                    @else
-                                        <span class="text-gray-300">—</span>
-                                    @endif
-                                </td>
-                                <td class="px-3 py-3 text-right font-black">
-                                    @if($skuRow->has_cost)
-                                        <span class="{{ $skuRow->profit_after_discount >= 0 ? 'text-emerald-700' : 'text-rose-600' }}">
-                                            {{ $currencySymbol }}{{ number_format($skuRow->profit_after_discount, 2) }}
-                                        </span>
-                                    @else
-                                        <span class="text-gray-300">—</span>
-                                    @endif
-                                </td>
-                                <td class="px-3 py-3 text-right">
-                                    @if($skuRow->has_cost)
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $skuRow->margin_after_discount >= 40 ? 'bg-emerald-50 text-emerald-700' : ($skuRow->margin_after_discount >= 15 ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-700') }}">
-                                            {{ number_format($skuRow->margin_after_discount, 1) }}%
-                                        </span>
-                                    @else
-                                        <span class="text-gray-300">—</span>
-                                    @endif
-                                </td>
-                                <td class="px-3 py-3 text-right">
-                                    <span class="font-semibold {{ ($skuRow->current_stock ?? 0) <= 0 ? 'text-rose-600' : (($skuRow->current_stock ?? 0) <= 5 ? 'text-amber-600' : 'text-gray-700') }}">
-                                        {{ $skuRow->current_stock ?? '—' }}
-                                    </span>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="11" class="px-4 py-8 text-center text-gray-400 text-sm">
-                                    No SKU sales recorded for this period.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </details>
-
-    <!-- =================================================================== -->
-    <!-- SECTION 2B: ONLINE VS OFFLINE SPLIT, TOP COLORS, SIZES & FITS       -->
-    <!-- =================================================================== -->
     <details id="merchandising-split" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
         <summary class="px-6 py-4 bg-gradient-to-r from-indigo-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
             <div class="flex items-center gap-3">
@@ -576,7 +236,7 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">Omnichannel & Merchandising Split: Online vs. Offline, Top Colors, Top Sizes & Top Fits</h3>
+                    <h3 class="text-base font-bold text-gray-900">2. Omnichannel & Merchandising Split: Online vs. Offline, Top Colors, Top Sizes & Top Fits</h3>
                     <p class="text-xs text-gray-500">Revenue and unit share split across Online Storefront vs. Offline POS Stores, plus attribute velocity for Colors, Sizes, and Fits</p>
                 </div>
             </div>
@@ -817,32 +477,489 @@
         </div>
     </details>
 
-    <!-- =================================================================== -->
-    <!-- SECTION 3: REVENUE & DISCOUNT TREND CHART                           -->
-    <!-- =================================================================== -->
-    <details class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
-        <summary class="px-6 py-4 border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
+    <details open class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden group">
+        <summary class="px-6 py-4 border-b border-gray-100 flex items-center justify-between cursor-pointer select-none bg-gray-50/50 hover:bg-gray-50 transition-colors">
+            <div>
+                <h3 class="text-base font-bold text-gray-900">3. Product Color &amp; Size Performance (Most Sold vs. Least Sold)</h3>
+                <p class="text-xs text-gray-500 mt-0.5">Select any product to see which color and size sold the most and the least in the selected date range &amp; channel.</p>
+            </div>
+            <svg class="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+        </summary>
+
+        <div class="p-6 space-y-6">
+            <form method="GET" action="{{ route('admin.analysis.index') }}" class="flex flex-wrap items-center gap-3">
+                <input type="hidden" name="preset" value="{{ $preset }}">
+                <input type="hidden" name="start_date" value="{{ $startDateInput }}">
+                <input type="hidden" name="end_date" value="{{ $endDateInput }}">
+                <input type="hidden" name="channel" value="{{ $channel }}">
+
+                <label for="analysis_product_id" class="text-xs font-bold uppercase tracking-wider text-gray-500">Select Product:</label>
+                <select id="analysis_product_id" name="product_id" onchange="this.form.submit()" class="rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-gray-900 min-w-[260px]">
+                    @foreach($analysisProducts as $ap)
+                        <option value="{{ $ap->id }}" {{ (int) $selectedProductId === (int) $ap->id ? 'selected' : '' }}>{{ $ap->name }}</option>
+                    @endforeach
+                </select>
+            </form>
+
+            @if($productVariantBreakdown)
+                {{-- 4 Highlights: Most/Least Sold Color & Most/Least Sold Size --}}
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Most Sold Color</div>
+                        <div class="text-lg font-black text-emerald-950 mt-1 flex items-center gap-2">
+                            @if(!empty($productVariantBreakdown['most_sold_color']?->hex_code))
+                                <span class="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0" style="background-color: {{ $productVariantBreakdown['most_sold_color']->hex_code }}"></span>
+                            @endif
+                            <span>{{ $productVariantBreakdown['most_sold_color']->label ?? 'N/A' }}</span>
+                        </div>
+                        <div class="text-xs text-emerald-800 mt-1">{{ number_format((int) ($productVariantBreakdown['most_sold_color']->net_units ?? 0)) }} units sold</div>
+                    </div>
+
+                    <div class="p-4 rounded-xl border border-rose-200 bg-rose-50/60">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Least Sold Color</div>
+                        <div class="text-lg font-black text-rose-950 mt-1 flex items-center gap-2">
+                            @if(!empty($productVariantBreakdown['least_sold_color']?->hex_code))
+                                <span class="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0" style="background-color: {{ $productVariantBreakdown['least_sold_color']->hex_code }}"></span>
+                            @endif
+                            <span>{{ $productVariantBreakdown['least_sold_color']->label ?? 'N/A' }}</span>
+                        </div>
+                        <div class="text-xs text-rose-800 mt-1">{{ number_format((int) ($productVariantBreakdown['least_sold_color']->net_units ?? 0)) }} units sold</div>
+                    </div>
+
+                    <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Most Sold Size</div>
+                        <div class="text-lg font-black text-emerald-950 mt-1">{{ $productVariantBreakdown['most_sold_size']->label ?? 'N/A' }}</div>
+                        <div class="text-xs text-emerald-800 mt-1">{{ number_format((int) ($productVariantBreakdown['most_sold_size']->net_units ?? 0)) }} units sold</div>
+                    </div>
+
+                    <div class="p-4 rounded-xl border border-rose-200 bg-rose-50/60">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Least Sold Size</div>
+                        <div class="text-lg font-black text-rose-950 mt-1">{{ $productVariantBreakdown['least_sold_size']->label ?? 'N/A' }}</div>
+                        <div class="text-xs text-rose-800 mt-1">{{ number_format((int) ($productVariantBreakdown['least_sold_size']->net_units ?? 0)) }} units sold</div>
+                    </div>
+                </div>
+
+                {{-- Full Color & Size Tables --}}
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="border border-gray-200 rounded-xl overflow-hidden">
+                        <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
+                            <h4 class="text-sm font-bold text-gray-900">Color Breakdown — {{ $productVariantBreakdown['product_name'] }}</h4>
+                        </div>
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-gray-50/70 text-gray-500 uppercase border-b border-gray-100">
+                                <tr>
+                                    <th class="px-4 py-2.5">Color</th>
+                                    <th class="px-4 py-2.5 text-right">Net Sold</th>
+                                    <th class="px-4 py-2.5 text-right">Stock</th>
+                                    <th class="px-4 py-2.5 text-right">Revenue</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($productVariantBreakdown['colors'] as $c)
+                                    <tr>
+                                        <td class="px-4 py-2.5 font-semibold text-gray-900 flex items-center gap-2">
+                                            @if($c->hex_code)
+                                                <span class="w-3 h-3 rounded-full border border-black/10 shrink-0" style="background-color: {{ $c->hex_code }}"></span>
+                                            @endif
+                                            <span>{{ $c->label }}</span>
+                                        </td>
+                                        <td class="px-4 py-2.5 text-right font-bold text-gray-900">{{ number_format((int) $c->net_units) }}</td>
+                                        <td class="px-4 py-2.5 text-right text-gray-600">{{ number_format((int) $c->stock) }}</td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-gray-800">{{ $currencySymbol }}{{ number_format((float) $c->net_revenue, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="px-4 py-6 text-center text-gray-400">No color variants found.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="border border-gray-200 rounded-xl overflow-hidden">
+                        <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
+                            <h4 class="text-sm font-bold text-gray-900">Size Breakdown — {{ $productVariantBreakdown['product_name'] }}</h4>
+                        </div>
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-gray-50/70 text-gray-500 uppercase border-b border-gray-100">
+                                <tr>
+                                    <th class="px-4 py-2.5">Size</th>
+                                    <th class="px-4 py-2.5 text-right">Net Sold</th>
+                                    <th class="px-4 py-2.5 text-right">Stock</th>
+                                    <th class="px-4 py-2.5 text-right">Revenue</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($productVariantBreakdown['sizes'] as $s)
+                                    <tr>
+                                        <td class="px-4 py-2.5 font-semibold text-gray-900">{{ $s->label }}</td>
+                                        <td class="px-4 py-2.5 text-right font-bold text-gray-900">{{ number_format((int) $s->net_units) }}</td>
+                                        <td class="px-4 py-2.5 text-right text-gray-600">{{ number_format((int) $s->stock) }}</td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-gray-800">{{ $currencySymbol }}{{ number_format((float) $s->net_revenue, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="px-4 py-6 text-center text-gray-400">No size variants found.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @endif
+        </div>
+    </details>
+
+    <details id="sku-profitability" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
+        <summary class="px-6 py-4 bg-gradient-to-r from-emerald-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
             <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-black text-white flex items-center justify-center shadow-sm">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path></svg>
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">3. Revenue, Discounts & Order Velocity Trend</h3>
-                    <p class="text-xs text-gray-500">Daily/Monthly progression of Net Order Value vs. Total Discounts & Order Count</p>
+                    <h3 class="text-base font-bold text-gray-900">4. SKU Purchase Cost vs. Sold Price & Approx. Gross Profit (Before Shipping)</h3>
+                    <p class="text-xs text-gray-500">Tallies each sold SKU against its <code class="text-emerald-700 font-semibold">purchase_price</code> configured in Product Edit &rarr; SKUs</p>
                 </div>
             </div>
-            <svg class="w-5 h-5 text-gray-400 chevron-icon transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+            <div class="flex items-center gap-3">
+                <a href="{{ route('admin.analysis.export', array_merge(request()->query(), ['section' => 'sku_profitability'])) }}"
+                   onclick="event.stopPropagation();"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-lg shadow-sm">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Export SKU Profit CSV
+                </a>
+                <svg class="w-5 h-5 text-gray-400 chevron-icon transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+            </div>
         </summary>
-        <div class="p-6">
-            <div class="h-72 w-full">
-                <canvas id="analysisTrendChart"></canvas>
+
+        <div class="p-6 space-y-6">
+            <!-- Profit Tally Summary Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+                <div class="p-4 rounded-xl bg-gray-50 border border-gray-200">
+                    <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Cost Coverage</span>
+                    <div class="text-2xl font-black text-gray-900 mt-1">{{ $profitSummary['cost_coverage_pct'] }}%</div>
+                    <p class="text-[11px] text-gray-600 mt-1">
+                        <strong>{{ number_format($profitSummary['tracked_units_sold']) }}</strong> of {{ number_format($profitSummary['total_net_units_sold']) }} net units sold have Purchase Cost set
+                    </p>
+                </div>
+
+                <div class="p-4 rounded-xl bg-blue-50/50 border border-blue-200">
+                    <span class="text-xs font-bold uppercase tracking-wider text-blue-800">Sold Value (Tracked SKUs)</span>
+                    <div class="text-2xl font-black text-blue-950 mt-1">{{ $currencySymbol }}{{ number_format($profitSummary['tracked_sold_before_discount'], 2) }}</div>
+                    <p class="text-[11px] text-blue-700 mt-1">
+                        After Order Discounts: <strong>{{ $currencySymbol }}{{ number_format($profitSummary['tracked_sold_after_discount'], 2) }}</strong>
+                    </p>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Approx. Purchase Cost (COGS)</span>
+                    <div class="text-2xl font-black text-slate-900 mt-1">{{ $currencySymbol }}{{ number_format($profitSummary['total_purchase_cost'], 2) }}</div>
+                    <p class="text-[11px] text-slate-600 mt-1">
+                        Across {{ number_format($profitSummary['tracked_skus_count']) }} cost-tracked {{ Str::plural('SKU', $profitSummary['tracked_skus_count']) }}
+                    </p>
+                </div>
+
+                <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Gross Profit (Before Disc.)</span>
+                    <div class="text-2xl font-black text-emerald-900 mt-1">{{ $currencySymbol }}{{ number_format($profitSummary['approx_profit_before_discount'], 2) }}</div>
+                    <p class="text-[11px] text-emerald-700 mt-1">
+                        Item-Level Margin: <strong>{{ number_format($profitSummary['margin_before_discount_pct'], 1) }}%</strong>
+                    </p>
+                </div>
+
+                <div class="p-4 rounded-xl bg-emerald-100/60 border border-emerald-300">
+                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-900">Net Gross Profit (After Disc.)</span>
+                    <div class="text-2xl font-black text-emerald-950 mt-1">{{ $currencySymbol }}{{ number_format($profitSummary['approx_profit_after_discount'], 2) }}</div>
+                    <p class="text-[11px] text-emerald-800 mt-1">
+                        Realized Margin (pre-shipping): <strong>{{ number_format($profitSummary['margin_after_discount_pct'], 1) }}%</strong>
+                    </p>
+                </div>
+            </div>
+
+            @if($profitSummary['untracked_skus_count'] > 0)
+                <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-4 h-4 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <span>
+                            <strong>{{ number_format($profitSummary['untracked_skus_count']) }} sold {{ Str::plural('SKU', $profitSummary['untracked_skus_count']) }}</strong>
+                            ({{ number_format($profitSummary['untracked_units_sold']) }} net units) do not have a <code>Purchase Price</code> entered yet. Their revenue is excluded from the profit cards above so your margin % stays accurate. Click <strong>Set Cost ↗</strong> on any row below to add it.
+                        </span>
+                    </div>
+                    <button type="button" @click="skuFilter = 'missing'" class="px-3 py-1 bg-amber-600 text-white font-bold rounded-lg hover:bg-amber-700 transition flex-shrink-0">
+                        Filter Missing Cost SKUs ({{ $profitSummary['untracked_skus_count'] }})
+                    </button>
+                </div>
+            @endif
+
+            <!-- Filter Bar for SKU Table -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1 text-xs font-bold">
+                    <button type="button" @click="skuFilter = 'all'"
+                            :class="skuFilter === 'all' ? 'bg-white text-black shadow-sm' : 'text-gray-600 hover:text-black'"
+                            class="px-3 py-1.5 rounded-md transition">
+                        All Sold SKUs ({{ $skuProfitability->count() }})
+                    </button>
+                    <button type="button" @click="skuFilter = 'tracked'"
+                            :class="skuFilter === 'tracked' ? 'bg-white text-emerald-700 shadow-sm' : 'text-gray-600 hover:text-black'"
+                            class="px-3 py-1.5 rounded-md transition">
+                        With Purchase Cost ({{ $profitSummary['tracked_skus_count'] }})
+                    </button>
+                    <button type="button" @click="skuFilter = 'missing'"
+                            :class="skuFilter === 'missing' ? 'bg-white text-amber-700 shadow-sm' : 'text-gray-600 hover:text-black'"
+                            class="px-3 py-1.5 rounded-md transition">
+                        Missing Purchase Cost ({{ $profitSummary['untracked_skus_count'] }})
+                    </button>
+                </div>
+
+                <div class="relative w-full sm:w-72">
+                    <input type="text" x-model="skuSearch" placeholder="Search product, SKU, color, size..."
+                           class="w-full text-xs border-gray-300 rounded-lg py-2 pl-3 pr-8 focus:ring-black focus:border-black">
+                </div>
+            </div>
+
+            <!-- SKU Profitability Table -->
+            <div class="overflow-x-auto border border-gray-100 rounded-xl max-h-[540px] overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="sticky top-0 z-10">
+                        <tr class="bg-gray-50 text-gray-500 text-[11px] uppercase tracking-wider border-b border-gray-200">
+                            <th class="px-4 py-3 font-bold">Product & SKU Variant</th>
+                            <th class="px-3 py-3 font-bold text-right">Net Qty Sold</th>
+                            <th class="px-3 py-3 font-bold text-right">Avg Sold Price</th>
+                            <th class="px-3 py-3 font-bold text-right">Purchase Cost (Unit)</th>
+                            <th class="px-3 py-3 font-bold text-right">Sold Value (Gross)</th>
+                            <th class="px-3 py-3 font-bold text-right">Order Disc. Share</th>
+                            <th class="px-3 py-3 font-bold text-right">Total Purchase Cost</th>
+                            <th class="px-3 py-3 font-bold text-right">Profit (Before Disc.)</th>
+                            <th class="px-3 py-3 font-bold text-right">Net Profit (After Disc.)</th>
+                            <th class="px-3 py-3 font-bold text-right">Net Margin</th>
+                            <th class="px-3 py-3 font-bold text-right">Stock</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 text-xs">
+                        @forelse($skuProfitability as $skuRow)
+                            @php
+                                $searchTarget = strtolower(($skuRow->product_name ?? '') . ' ' . ($skuRow->sku_code ?? '') . ' ' . ($skuRow->short_code ?? '') . ' ' . ($skuRow->variant_label ?? ''));
+                            @endphp
+                            <tr class="hover:bg-gray-50/90 transition-colors"
+                                x-show="(skuFilter === 'all' || (skuFilter === 'tracked' && {{ $skuRow->has_cost ? 'true' : 'false' }}) || (skuFilter === 'missing' && {{ $skuRow->has_cost ? 'false' : 'true' }})) && (skuSearch === '' || '{{ addslashes($searchTarget) }}'.includes(skuSearch.toLowerCase()))">
+                                <td class="px-4 py-3">
+                                    <div class="font-bold text-gray-900">{{ $skuRow->product_name }}</div>
+                                    <div class="flex items-center gap-2 mt-0.5 text-[11px] text-gray-500">
+                                        <span class="px-1.5 py-0.5 bg-gray-100 rounded font-semibold text-gray-700">{{ $skuRow->variant_label }}</span>
+                                        @if($skuRow->sku_code || $skuRow->short_code)
+                                            <span class="font-mono text-gray-400">{{ $skuRow->sku_code ?: $skuRow->short_code }}</span>
+                                        @endif
+                                    </div>
+                                </td>
+                                <td class="px-3 py-3 text-right">
+                                    <span class="font-bold text-gray-900">{{ number_format($skuRow->net_qty_sold) }}</span>
+                                    @if($skuRow->returned_qty > 0)
+                                        <span class="block text-[10px] text-rose-500">({{ $skuRow->gross_qty_sold }} - {{ $skuRow->returned_qty }} ret)</span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3 text-right font-medium text-gray-800">
+                                    {{ $currencySymbol }}{{ number_format($skuRow->avg_sold_price, 2) }}
+                                </td>
+                                <td class="px-3 py-3 text-right">
+                                    @if($skuRow->has_cost)
+                                        <span class="font-bold text-blue-700">{{ $currencySymbol }}{{ number_format($skuRow->unit_cost, 2) }}</span>
+                                        @if($skuRow->product_id)
+                                            <a href="{{ route('admin.products.edit', $skuRow->product_id) }}#skus" target="_blank" class="ml-1 text-[10px] text-gray-400 hover:text-black" title="Edit SKU Cost">✎</a>
+                                        @endif
+                                    @else
+                                        @if($skuRow->product_id)
+                                            <a href="{{ route('admin.products.edit', $skuRow->product_id) }}#skus" target="_blank"
+                                               class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold text-[10px] hover:bg-amber-100">
+                                                Set Cost ↗
+                                            </a>
+                                        @else
+                                            <span class="text-gray-400 italic">Not Set</span>
+                                        @endif
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3 text-right font-semibold text-gray-900">
+                                    {{ $currencySymbol }}{{ number_format($skuRow->net_sold_revenue, 2) }}
+                                </td>
+                                <td class="px-3 py-3 text-right text-amber-700">
+                                    -{{ $currencySymbol }}{{ number_format($skuRow->allocated_discount, 2) }}
+                                </td>
+                                <td class="px-3 py-3 text-right font-semibold text-slate-700">
+                                    @if($skuRow->has_cost)
+                                        {{ $currencySymbol }}{{ number_format($skuRow->total_purchase_cost, 2) }}
+                                    @else
+                                        <span class="text-gray-300">—</span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3 text-right font-bold">
+                                    @if($skuRow->has_cost)
+                                        <span class="{{ $skuRow->profit_before_discount >= 0 ? 'text-emerald-700' : 'text-rose-600' }}">
+                                            {{ $currencySymbol }}{{ number_format($skuRow->profit_before_discount, 2) }}
+                                        </span>
+                                    @else
+                                        <span class="text-gray-300">—</span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3 text-right font-black">
+                                    @if($skuRow->has_cost)
+                                        <span class="{{ $skuRow->profit_after_discount >= 0 ? 'text-emerald-700' : 'text-rose-600' }}">
+                                            {{ $currencySymbol }}{{ number_format($skuRow->profit_after_discount, 2) }}
+                                        </span>
+                                    @else
+                                        <span class="text-gray-300">—</span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3 text-right">
+                                    @if($skuRow->has_cost)
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $skuRow->margin_after_discount >= 40 ? 'bg-emerald-50 text-emerald-700' : ($skuRow->margin_after_discount >= 15 ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-700') }}">
+                                            {{ number_format($skuRow->margin_after_discount, 1) }}%
+                                        </span>
+                                    @else
+                                        <span class="text-gray-300">—</span>
+                                    @endif
+                                </td>
+                                <td class="px-3 py-3 text-right">
+                                    <span class="font-semibold {{ ($skuRow->current_stock ?? 0) <= 0 ? 'text-rose-600' : (($skuRow->current_stock ?? 0) <= 5 ? 'text-amber-600' : 'text-gray-700') }}">
+                                        {{ $skuRow->current_stock ?? '—' }}
+                                    </span>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="11" class="px-4 py-8 text-center text-gray-400 text-sm">
+                                    No SKU sales recorded for this period.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </div>
     </details>
 
-    <!-- =================================================================== -->
-    <!-- SECTION 4: OPERATIONS, FULFILLMENT & PAYMENT RISK INTELLIGENCE      -->
-    <!-- =================================================================== -->
+    <details id="discounts-coupons" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
+        <summary class="px-6 py-4 bg-gradient-to-r from-amber-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-gray-900">5. Total Discounts, Prepaid Discounts & Coupon Usage</h3>
+                    <p class="text-xs text-gray-500">Breakdown of total discount value, automatic prepaid checkout discounts, and exact coupon codes redeemed</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <a href="{{ route('admin.analysis.export', array_merge(request()->query(), ['section' => 'coupons'])) }}"
+                   onclick="event.stopPropagation();"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-lg shadow-sm">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Export Coupons CSV
+                </a>
+                <svg class="w-5 h-5 text-gray-400 chevron-icon transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+            </div>
+        </summary>
+
+        <div class="p-6 space-y-6">
+            <!-- 4 Discount Pillars -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="p-4 rounded-xl bg-amber-50/60 border border-amber-200/80">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-bold uppercase tracking-wider text-amber-800">Total Discount Value</span>
+                        <span class="text-[11px] font-semibold text-amber-700">{{ number_format($discountStats->discounted_orders_count ?? 0) }} orders</span>
+                    </div>
+                    <div class="text-2xl font-black text-amber-950">{{ $currencySymbol }}{{ number_format($totalDiscount, 2) }}</div>
+                    <p class="text-[11px] text-amber-700 mt-1">Effective discount rate: <strong>{{ number_format($discountRatePercent, 1) }}%</strong> of gross item value</p>
+                </div>
+
+                <div class="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200/80">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-800">Coupon Code Discount</span>
+                        <span class="text-[11px] font-semibold text-indigo-700">{{ number_format($discountStats->coupon_orders_count ?? 0) }} orders</span>
+                    </div>
+                    <div class="text-2xl font-black text-indigo-950">{{ $currencySymbol }}{{ number_format($couponDiscount, 2) }}</div>
+                    <p class="text-[11px] text-indigo-700 mt-1">
+                        {{ $totalDiscount > 0 ? number_format(($couponDiscount / $totalDiscount) * 100, 1) : 0 }}% of total discounts given
+                    </p>
+                </div>
+
+                <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Prepaid Checkout Discount</span>
+                        <span class="text-[11px] font-semibold text-emerald-700">{{ number_format($discountStats->prepaid_discount_orders_count ?? 0) }} orders</span>
+                    </div>
+                    <div class="text-2xl font-black text-emerald-950">{{ $currencySymbol }}{{ number_format($prepaidDiscount, 2) }}</div>
+                    <p class="text-[11px] text-emerald-700 mt-1">
+                        Incentivized prepaid adoption on {{ $validOrdersCount > 0 ? number_format((($discountStats->prepaid_discount_orders_count ?? 0) / $validOrdersCount) * 100, 1) : 0 }}% of orders
+                    </p>
+                </div>
+
+                <div class="p-4 rounded-xl bg-purple-50/60 border border-purple-200/80">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-bold uppercase tracking-wider text-purple-800">Gift Card & POS Manual</span>
+                        <span class="text-[11px] font-semibold text-purple-700">{{ number_format($discountStats->gift_card_orders_count ?? 0) }} GC orders</span>
+                    </div>
+                    <div class="text-2xl font-black text-purple-950">{{ $currencySymbol }}{{ number_format($giftCardDiscount + $otherManualDiscount, 2) }}</div>
+                    <p class="text-[11px] text-purple-700 mt-1">
+                        Gift Cards: {{ $currencySymbol }}{{ number_format($giftCardDiscount, 0) }} | Manual/Other: {{ $currencySymbol }}{{ number_format($otherManualDiscount, 0) }}
+                    </p>
+                </div>
+            </div>
+
+            <!-- Coupon Leaderboard Table -->
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <h4 class="text-sm font-bold text-gray-800">Coupon Performance Leaderboard (Which Coupon Was Used)</h4>
+                    <span class="text-xs text-gray-500">{{ $couponBreakdown->count() }} distinct coupon {{ Str::plural('code', $couponBreakdown->count()) }} used in period</span>
+                </div>
+                <div class="overflow-x-auto border border-gray-100 rounded-xl">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-50 text-gray-500 text-[11px] uppercase tracking-wider border-b border-gray-100">
+                                <th class="px-4 py-3 font-bold">Coupon Code</th>
+                                <th class="px-4 py-3 font-bold">Rule / Offer</th>
+                                <th class="px-4 py-3 font-bold text-right">Times Used</th>
+                                <th class="px-4 py-3 font-bold text-right">Coupon Discount</th>
+                                <th class="px-4 py-3 font-bold text-right">Stacked Prepaid Disc.</th>
+                                <th class="px-4 py-3 font-bold text-right">Total Order Discount</th>
+                                <th class="px-4 py-3 font-bold text-right">Net Revenue Generated</th>
+                                <th class="px-4 py-3 font-bold text-right">Coupon AOV</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 text-sm">
+                            @forelse($couponBreakdown as $cp)
+                                <tr class="hover:bg-gray-50/80 transition-colors">
+                                    <td class="px-4 py-3 font-bold text-gray-900">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-black bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">
+                                            {{ $cp->code }}
+                                        </span>
+                                    </td>
+                                    <td class="px-4 py-3 text-xs text-gray-600">
+                                        @if($cp->coupon_type === 'percentage')
+                                            {{ number_format((float)$cp->coupon_value, 0) }}% OFF
+                                        @elseif($cp->coupon_type === 'fixed')
+                                            {{ $currencySymbol }}{{ number_format((float)$cp->coupon_value, 0) }} OFF
+                                        @elseif($cp->coupon_type)
+                                            {{ strtoupper($cp->coupon_type) }}
+                                        @else
+                                            <span class="text-gray-400">Custom / Archived</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3 text-right font-bold text-gray-900">{{ number_format($cp->orders_count) }}</td>
+                                    <td class="px-4 py-3 text-right font-semibold text-indigo-700">{{ $currencySymbol }}{{ number_format($cp->coupon_discount_total, 2) }}</td>
+                                    <td class="px-4 py-3 text-right text-emerald-700">{{ $currencySymbol }}{{ number_format($cp->prepaid_discount_stacked, 2) }}</td>
+                                    <td class="px-4 py-3 text-right font-bold text-amber-700">{{ $currencySymbol }}{{ number_format($cp->total_discount_given, 2) }}</td>
+                                    <td class="px-4 py-3 text-right font-bold text-gray-900">{{ $currencySymbol }}{{ number_format($cp->total_revenue, 2) }}</td>
+                                    <td class="px-4 py-3 text-right text-gray-700">{{ $currencySymbol }}{{ number_format($cp->avg_order_value, 2) }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="8" class="px-4 py-8 text-center text-gray-400 text-sm">
+                                        No coupon codes were used on valid orders in this date range.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </details>
+
     <details id="operations-fulfillment" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
         <summary class="px-6 py-4 bg-gradient-to-r from-blue-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
             <div class="flex items-center gap-3">
@@ -850,7 +967,7 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">4. Operations, Fulfillment Speed & Payment Risk (Prepaid vs. COD)</h3>
+                    <h3 class="text-base font-bold text-gray-900">6. Operations, Fulfillment Speed & Payment Risk (Prepaid vs. COD)</h3>
                     <p class="text-xs text-gray-500">Order pipeline funnel, dispatch/delivery SLA turnaround times, and cancellation risk by payment mode</p>
                 </div>
             </div>
@@ -989,9 +1106,6 @@
         </div>
     </details>
 
-    <!-- =================================================================== -->
-    <!-- SECTION 5: RETURNS, EXCHANGES (RMA) & QUALITY INSIGHTS              -->
-    <!-- =================================================================== -->
     <details id="returns-rma" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
         <summary class="px-6 py-4 bg-gradient-to-r from-rose-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
             <div class="flex items-center gap-3">
@@ -999,7 +1113,7 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path></svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">5. Returns, Exchanges (RMA) & Product Quality Intelligence</h3>
+                    <h3 class="text-base font-bold text-gray-900">7. Returns, Exchanges (RMA) & Product Quality Intelligence</h3>
                     <p class="text-xs text-gray-500">Return vs. Exchange retention ratio, RMA resolution turnaround, return reasons, and most returned SKUs</p>
                 </div>
             </div>
@@ -1121,9 +1235,6 @@
         </div>
     </details>
 
-    <!-- =================================================================== -->
-    <!-- SECTION 6: GEOGRAPHY & WAREHOUSE INVENTORY VALUATION                -->
-    <!-- =================================================================== -->
     <details id="geography-inventory" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
         <summary class="px-6 py-4 bg-gradient-to-r from-purple-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
             <div class="flex items-center gap-3">
@@ -1131,7 +1242,7 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">6. Geographic Demand, RTO Hotspots & Current Stock Valuation</h3>
+                    <h3 class="text-base font-bold text-gray-900">8. Geographic Demand, RTO Hotspots & Current Stock Valuation</h3>
                     <p class="text-xs text-gray-500">Top states by revenue and cancellation/return rates + live warehouse stock value at retail vs. purchase cost</p>
                 </div>
             </div>
@@ -1223,9 +1334,170 @@
         </div>
     </details>
 
-    <!-- =================================================================== -->
-    <!-- SECTION 7: REGISTERED USERS, SIGNUP SPLIT, CONSENT & COOKIE STATUS  -->
-    <!-- =================================================================== -->
+    <details open class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden group">
+        <summary class="px-6 py-4 border-b border-gray-100 flex items-center justify-between cursor-pointer select-none bg-gray-50/50 hover:bg-gray-50 transition-colors">
+            <div>
+                <h3 class="text-base font-bold text-gray-900">9. Retention, Recovery, Referrals, Search Demand, Reviews &amp; Gift Cards</h3>
+                <p class="text-xs text-gray-500 mt-0.5">Repeat buyer LTV, abandoned cart recovery, affiliate ROI, missed search demand, WhatsApp review conversion &amp; gift card liability.</p>
+            </div>
+            <svg class="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+        </summary>
+
+        <div class="p-6 space-y-6">
+            {{-- Top Summary Cards --}}
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {{-- 1. New vs Returning & LTV --}}
+                <div class="p-5 rounded-xl border border-gray-200 bg-gray-50/50 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Customer Retention &amp; LTV</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            Repeat: {{ $growthAnalytics['repeat_rate_pct'] }}%
+                        </span>
+                    </div>
+                    <div class="text-2xl font-black text-gray-900">{{ $currencySymbol }}{{ number_format($growthAnalytics['avg_ltv'], 2) }} <span class="text-xs font-medium text-gray-500">Avg LTV</span></div>
+                    <div class="text-xs text-gray-600 flex items-center justify-between pt-1">
+                        <span>New: <strong class="text-gray-900">{{ number_format($growthAnalytics['new_customers']) }}</strong></span>
+                        <span>Returning: <strong class="text-emerald-700">{{ number_format($growthAnalytics['returning_customers']) }}</strong></span>
+                    </div>
+                </div>
+
+                {{-- 2. Abandoned Cart Recovery --}}
+                <div class="p-5 rounded-xl border border-gray-200 bg-gray-50/50 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Abandoned Cart Funnel</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                            Recovered: {{ $growthAnalytics['cart_recovery_rate'] }}%
+                        </span>
+                    </div>
+                    <div class="text-2xl font-black text-gray-900">{{ $currencySymbol }}{{ number_format($growthAnalytics['abandoned_cart_value'], 2) }} <span class="text-xs font-medium text-gray-500">At Risk</span></div>
+                    <div class="text-xs text-gray-600 flex items-center justify-between pt-1">
+                        <span>Abandoned: <strong class="text-gray-900">{{ number_format($growthAnalytics['abandoned_carts_count']) }}</strong></span>
+                        <span>Recovered: <strong class="text-emerald-700">{{ number_format($growthAnalytics['recovered_carts_count']) }}</strong></span>
+                    </div>
+                </div>
+
+                {{-- 3. Refer & Earn ROI --}}
+                <div class="p-5 rounded-xl border border-gray-200 bg-gray-50/50 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Refer &amp; Earn ROI</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Conv: {{ $growthAnalytics['referral_conv_rate'] }}%
+                        </span>
+                    </div>
+                    <div class="text-2xl font-black text-gray-900">{{ $currencySymbol }}{{ number_format($growthAnalytics['referral_revenue'], 2) }} <span class="text-xs font-medium text-gray-500">Revenue</span></div>
+                    <div class="text-xs text-gray-600 flex items-center justify-between pt-1">
+                        <span>Clicks: <strong class="text-gray-900">{{ number_format($growthAnalytics['referral_clicks']) }}</strong> ({{ $growthAnalytics['referral_orders'] }} orders)</span>
+                        <span>Comm: <strong class="text-amber-700">{{ $currencySymbol }}{{ number_format($growthAnalytics['referral_commissions'], 2) }}</strong></span>
+                    </div>
+                </div>
+
+                {{-- 4. Reviews & WhatsApp Invite Conversion --}}
+                <div class="p-5 rounded-xl border border-gray-200 bg-gray-50/50 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Reviews &amp; WA Invites</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                            Avg {{ $growthAnalytics['avg_rating'] }} ★
+                        </span>
+                    </div>
+                    <div class="text-2xl font-black text-gray-900">{{ number_format($growthAnalytics['reviews_count']) }} <span class="text-xs font-medium text-gray-500">Reviews ({{ $growthAnalytics['pending_reviews_count'] }} pending)</span></div>
+                    <div class="text-xs text-gray-600 flex items-center justify-between pt-1">
+                        <span>WA Sent: <strong class="text-gray-900">{{ number_format($growthAnalytics['invites_sent']) }}</strong></span>
+                        <span>Completed: <strong class="text-emerald-700">{{ number_format($growthAnalytics['invites_completed']) }} ({{ $growthAnalytics['review_invite_conv_rate'] }}%)</strong></span>
+                    </div>
+                </div>
+
+                {{-- 5. Gift Card Liability --}}
+                <div class="p-5 rounded-xl border border-gray-200 bg-gray-50/50 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Gift Card Liability</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                            {{ number_format($growthAnalytics['gc_issued_count']) }} Issued
+                        </span>
+                    </div>
+                    <div class="text-2xl font-black text-gray-900">{{ $currencySymbol }}{{ number_format($growthAnalytics['gc_liability'], 2) }} <span class="text-xs font-medium text-gray-500">Unredeemed</span></div>
+                    <div class="text-xs text-gray-600 flex items-center justify-between pt-1">
+                        <span>Issued: <strong class="text-gray-900">{{ $currencySymbol }}{{ number_format($growthAnalytics['gc_issued_value'], 2) }}</strong></span>
+                        <span>Used: <strong class="text-emerald-700">{{ $currencySymbol }}{{ number_format($growthAnalytics['gc_redeemed_value'], 2) }}</strong></span>
+                    </div>
+                </div>
+
+                {{-- 6. Zero-Result Search Demand --}}
+                <div class="p-5 rounded-xl border border-gray-200 bg-gray-50/50 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Missed Search Demand</span>
+                        <a href="{{ route('admin.analysis.export', array_merge(request()->query(), ['section' => 'zero_searches'])) }}" class="text-[11px] font-bold text-gray-700 hover:text-black underline">Export CSV</a>
+                    </div>
+                    <div class="text-2xl font-black text-gray-900">{{ number_format($growthAnalytics['zero_search_total']) }} <span class="text-xs font-medium text-gray-500">Zero-Result Searches</span></div>
+                    <div class="text-xs text-gray-600 pt-1">Top terms shoppers looked for with 0 matching products.</div>
+                </div>
+            </div>
+
+            {{-- Detail Tables: Top VIP Customers + Zero-Result Searches --}}
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="border border-gray-200 rounded-xl overflow-hidden">
+                    <div class="px-4 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                        <h4 class="text-sm font-bold text-gray-900">Top VIP Customers (Lifetime Net Spend)</h4>
+                        <a href="{{ route('admin.analysis.export', array_merge(request()->query(), ['section' => 'vip_customers'])) }}" class="text-xs font-bold text-gray-700 hover:text-black underline">Export CSV</a>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-gray-50/70 text-gray-500 uppercase border-b border-gray-100">
+                                <tr>
+                                    <th class="px-4 py-2.5">Customer</th>
+                                    <th class="px-4 py-2.5 text-right">Orders</th>
+                                    <th class="px-4 py-2.5 text-right">Total Spend</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($growthAnalytics['vip_customers'] as $vip)
+                                    <tr>
+                                        <td class="px-4 py-2.5">
+                                            <div class="font-bold text-gray-900">{{ $vip->name }}</div>
+                                            <div class="text-[11px] text-gray-400">{{ $vip->email }}</div>
+                                        </td>
+                                        <td class="px-4 py-2.5 text-right font-semibold text-gray-700">{{ number_format($vip->orders_count) }}</td>
+                                        <td class="px-4 py-2.5 text-right font-bold text-gray-900">{{ $currencySymbol }}{{ number_format((float) $vip->total_spend, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="px-4 py-6 text-center text-gray-400">No customer orders recorded yet.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="border border-gray-200 rounded-xl overflow-hidden">
+                    <div class="px-4 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                        <h4 class="text-sm font-bold text-gray-900">Top Zero-Result Searches (Demand Gaps)</h4>
+                        <a href="{{ route('admin.analysis.export', array_merge(request()->query(), ['section' => 'zero_searches'])) }}" class="text-xs font-bold text-gray-700 hover:text-black underline">Export CSV</a>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-gray-50/70 text-gray-500 uppercase border-b border-gray-100">
+                                <tr>
+                                    <th class="px-4 py-2.5">Search Query</th>
+                                    <th class="px-4 py-2.5 text-right">Searches</th>
+                                    <th class="px-4 py-2.5 text-right">Last Searched</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @forelse($growthAnalytics['zero_searches'] as $zs)
+                                    <tr>
+                                        <td class="px-4 py-2.5 font-semibold text-gray-900">{{ $zs->query }}</td>
+                                        <td class="px-4 py-2.5 text-right font-bold text-rose-600">{{ number_format($zs->count) }}</td>
+                                        <td class="px-4 py-2.5 text-right text-gray-500">{{ $zs->updated_at?->diffForHumans() }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="px-4 py-6 text-center text-gray-400">No zero-result searches in this period.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </details>
+
     <details id="user-consent-cookies" class="analysis-section bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden" open>
         <summary class="px-6 py-4 bg-gradient-to-r from-teal-50/70 via-white to-white border-b border-gray-100 cursor-pointer flex items-center justify-between select-none">
             <div class="flex items-center gap-3">
@@ -1233,7 +1505,7 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">7. Registered Users: Signup Split (Google vs. Email/WhatsApp), Marketing Consent & Cookie Status</h3>
+                    <h3 class="text-base font-bold text-gray-900">10. Registered Users: Signup Split (Google vs. Email/WhatsApp), Marketing Consent & Cookie Status</h3>
                     <p class="text-xs text-gray-500">Breakdown out of <strong>{{ number_format($userConsentAnalytics['total_users']) }} total registered customers</strong> ({{ number_format($userConsentAnalytics['new_users_in_period']) }} new in selected period)</p>
                 </div>
             </div>

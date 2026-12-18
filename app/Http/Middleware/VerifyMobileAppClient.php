@@ -53,17 +53,21 @@ class VerifyMobileAppClient
         $clientTimestamp = $request->header('X-Vyora-Timestamp');
         $clientSaltKey = $request->header('X-Vyora-Salt-Key');
 
+        if (!empty($clientTimestamp) && abs(time() - (int)$clientTimestamp) > 300) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Expired request timestamp.',
+            ], 401);
+        }
+
         if (!empty($storedSaltKey)) {
             if (!empty($clientSignature) && !empty($clientTimestamp)) {
-                // Prevent replay attacks (allow 5-minute clock drift)
-                if (abs(time() - (int)$clientTimestamp) <= 300) {
-                    $expectedSignature = hash_hmac('sha256', "$clientApiKey|$clientTimestamp", $storedSaltKey);
-                    if (!hash_equals($expectedSignature, $clientSignature)) {
-                        return response()->json([
-                            'success' => false,
-                            'message' => 'Invalid HMAC cryptographic signature.',
-                        ], 401);
-                    }
+                $expectedSignature = hash_hmac('sha256', "$clientApiKey|$clientTimestamp", $storedSaltKey);
+                if (!hash_equals($expectedSignature, $clientSignature)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Invalid HMAC cryptographic signature.',
+                    ], 401);
                 }
             } elseif (!empty($clientSaltKey)) {
                 if (!hash_equals($storedSaltKey, $clientSaltKey)) {

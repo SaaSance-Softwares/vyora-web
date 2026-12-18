@@ -80,7 +80,7 @@ class LocalizationController extends Controller
                 ->orderBy('postal_code')
                 ->chunk(2000, function ($rows) use ($handle) {
                     foreach ($rows as $row) {
-                        fputcsv($handle, [
+                        \App\Support\CsvHelper::putCsv($handle, [
                             $row->postal_code,
                             $row->city ?? '',
                             $row->district ?? '',

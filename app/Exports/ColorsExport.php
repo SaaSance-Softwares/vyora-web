@@ -21,9 +21,9 @@ class ColorsExport implements FromCollection, WithHeadings, WithMapping
 
     public function map($color): array
     {
-        return [
+        return \App\Support\CsvHelper::sanitizeRow([
             $color->name,
             $color->hex_code,
-        ];
+        ]);
     }
 }

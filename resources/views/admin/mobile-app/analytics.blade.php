@@ -21,7 +21,7 @@
 
     {{-- Key Metric Cards (Placeholder with luxury design) --}}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm space-y-2">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 shadow-sm space-y-2">
             <div class="flex items-center justify-between text-xs text-gray-500">
                 <span class="font-bold uppercase tracking-wider text-[10px]">Mobile Sessions</span>
                 <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -30,7 +30,7 @@
             <p class="text-xs text-gray-400">Total active app launches</p>
         </div>
 
-        <div class="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm space-y-2">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 shadow-sm space-y-2">
             <div class="flex items-center justify-between text-xs text-gray-500">
                 <span class="font-bold uppercase tracking-wider text-[10px]">Active Devices</span>
                 <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
@@ -39,7 +39,7 @@
             <p class="text-xs text-gray-400">Unique devices installed</p>
         </div>
 
-        <div class="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm space-y-2">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 shadow-sm space-y-2">
             <div class="flex items-center justify-between text-xs text-gray-500">
                 <span class="font-bold uppercase tracking-wider text-[10px]">In-App Checkout Rate</span>
                 <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -48,7 +48,7 @@
             <p class="text-xs text-gray-400">Bag to order conversion</p>
         </div>
 
-        <div class="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm space-y-2">
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 shadow-sm space-y-2">
             <div class="flex items-center justify-between text-xs text-gray-500">
                 <span class="font-bold uppercase tracking-wider text-[10px]">Avg Session Time</span>
                 <span class="w-2 h-2 rounded-full bg-amber-500"></span>

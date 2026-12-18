@@ -177,7 +177,7 @@
                         <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                         <span>Quick search...</span>
                     </span>
-                    <kbd class="px-1.5 py-0.5 text-[10px] font-medium text-gray-400 bg-white border border-gray-200 rounded">⌘K</kbd>
+                    <kbd x-text="shortcutLabel" class="px-1.5 py-0.5 text-[10px] font-medium text-gray-400 bg-white border border-gray-200 rounded whitespace-nowrap">Ctrl + K</kbd>
                 </button>
             </div>
 
@@ -468,6 +468,143 @@
                     </a>
                     @endif
 
+                    @if(Route::has('admin.notifications.index'))
+                    <div
+                        x-data="{
+                            open: false,
+                            unread: 0,
+                            items: [],
+                            loading: false,
+                            async load() {
+                                try {
+                                    const res = await fetch('{{ route('admin.notifications.index') }}', { headers: { 'Accept': 'application/json' } });
+                                    if (!res.ok) return;
+                                    const data = await res.json();
+                                    this.unread = data.unread_count ?? 0;
+                                    this.items = data.items ?? [];
+                                } catch (e) {}
+                            },
+                            init() {
+                                this.load();
+                                setInterval(() => this.load(), 15000);
+                            },
+                            async markAllRead() {
+                                try {
+                                    await fetch('{{ route('admin.notifications.read-all') }}', {
+                                        method: 'POST',
+                                        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
+                                    });
+                                    this.unread = 0;
+                                    this.items = this.items.map(i => ({ ...i, is_read: true }));
+                                } catch (e) {}
+                            },
+                            async openItem(item) {
+                                if (!item.is_read) {
+                                    try {
+                                        await fetch('{{ url(config('app.admin_path', 'occ') . '/notifications') }}/' + item.id + '/read', {
+                                            method: 'POST',
+                                            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
+                                        });
+                                        item.is_read = true;
+                                        this.unread = Math.max(0, this.unread - 1);
+                                    } catch (e) {}
+                                }
+                                if (item.url) {
+                                    window.location.href = item.url;
+                                }
+                            },
+                            badgeClass(type) {
+                                if (type === 'new_order') return 'bg-emerald-100 text-emerald-700';
+                                if (type === 'return_request') return 'bg-amber-100 text-amber-700';
+                                if (type === 'abandoned_cart') return 'bg-purple-100 text-purple-700';
+                                if (type === 'order_cancelled') return 'bg-rose-100 text-rose-700';
+                                return 'bg-blue-100 text-blue-700';
+                            },
+                            badgeLabel(type) {
+                                if (type === 'new_order') return 'Order';
+                                if (type === 'return_request') return 'Return';
+                                if (type === 'abandoned_cart') return 'Cart';
+                                if (type === 'order_cancelled') return 'Cancelled';
+                                if (type === 'new_review') return 'Review';
+                                return 'Alert';
+                            }
+                        }"
+                        @click.away="open = false"
+                        class="relative"
+                    >
+                        <button
+                            type="button"
+                            @click="open = !open; if (open) load();"
+                            class="relative inline-flex items-center justify-center w-9 h-9 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-full transition-colors active:scale-95"
+                            title="Notifications"
+                            aria-label="Notifications"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+                            </svg>
+                            <span
+                                x-show="unread > 0"
+                                x-transition
+                                x-text="unread > 99 ? '99+' : unread"
+                                style="display: none;"
+                                class="absolute top-0 right-0 transform translate-x-1/4 -translate-y-1/4 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow border-2 border-white"
+                            ></span>
+                        </button>
+
+                        <div
+                            x-show="open"
+                            x-transition
+                            style="display: none;"
+                            class="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden z-50"
+                        >
+                            <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm font-bold text-gray-900">Notifications</span>
+                                    <span x-show="unread > 0" x-text="unread + ' new'" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-600"></span>
+                                </div>
+                                <button
+                                    type="button"
+                                    x-show="unread > 0"
+                                    @click="markAllRead()"
+                                    class="text-xs font-semibold text-gray-600 hover:text-black transition-colors"
+                                >
+                                    Mark all read
+                                </button>
+                            </div>
+
+                            <div class="max-h-96 overflow-y-auto divide-y divide-gray-100">
+                                <template x-if="items.length === 0">
+                                    <div class="px-4 py-8 text-center text-xs text-gray-500">
+                                        All caught up! No notifications yet.
+                                    </div>
+                                </template>
+                                <template x-for="item in items" :key="item.id">
+                                    <button
+                                        type="button"
+                                        @click="openItem(item)"
+                                        class="w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors flex items-start gap-3"
+                                        :class="{ 'bg-blue-50/40': !item.is_read }"
+                                    >
+                                        <span
+                                            class="mt-0.5 shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide"
+                                            :class="badgeClass(item.type)"
+                                            x-text="badgeLabel(item.type)"
+                                        ></span>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <p class="text-xs font-bold text-gray-900 truncate" x-text="item.title"></p>
+                                                <span x-show="!item.is_read" class="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
+                                            </div>
+                                            <p class="text-xs text-gray-600 mt-0.5 line-clamp-2" x-text="item.message"></p>
+                                            <p class="text-[11px] text-gray-400 mt-1" x-text="item.time_ago"></p>
+                                        </div>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                    @endif
+
                     <a href="{{ url('/') }}" target="_blank" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors border border-slate-200 shadow-sm active:scale-95">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                         Visit Store
@@ -581,6 +718,9 @@
                 searchQuery: '',
                 selectedIndex: 0,
                 recents: [],
+                shortcutLabel: (typeof navigator !== 'undefined' && /Mac|iPhone|iPod|iPad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || ''))
+                    ? 'Cmd + K'
+                    : 'Ctrl + K',
                 init() {
                     try {
                         this.recents = JSON.parse(localStorage.getItem('vyora_admin_recents') || '[]');

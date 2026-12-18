@@ -7,6 +7,7 @@ use App\Models\GiftCard;
 use App\Models\GiftCardTemplate;
 use App\Models\User;
 use App\Services\GiftCardService;
+use App\Services\OrderPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -50,7 +51,7 @@ class GiftCardApiController extends Controller
         $userId = $request->user()->id;
 
         $cards = GiftCard::where('assigned_to', $userId)
-            ->with(['creator:id,name', 'purchaser:id,name', 'template:id,name,amount'])
+            ->with(['creator:id,name', 'purchaser:id,name', 'template:id,name,amount', 'transactions.order:id,order_number,uuid'])
             ->latest()
             ->get()
             ->map(fn ($card) => [
@@ -70,6 +71,16 @@ class GiftCardApiController extends Controller
                 'purchased_by' => $card->purchaser?->name,
                 'created_by' => $card->creator?->name,
                 'is_redeemable' => $card->isRedeemable(),
+                'used_orders' => $card->transactions
+                    ->filter(fn ($tx) => $tx->order_id && $tx->order && in_array($tx->type, ['redemption', 'refund']))
+                    ->map(fn ($tx) => [
+                        'order_number' => $tx->order->order_number,
+                        'order_uuid' => $tx->order->uuid,
+                        'amount_used' => (float) $tx->amount_used,
+                        'type' => $tx->type,
+                        'date' => $tx->transaction_date ?? $tx->created_at,
+                    ])
+                    ->values(),
             ]);
 
         return response()->json($cards);
@@ -104,10 +115,11 @@ class GiftCardApiController extends Controller
      * Activate a newly purchased gift card after successful payment.
      * Creates a brand-new unique card record for the buyer.
      */
-    public function activateAfterPurchase(Request $request)
+    public function activateAfterPurchase(Request $request, OrderPaymentService $orderPaymentService)
     {
         $request->strictValidate([
             'template_id' => 'required|integer|exists:gift_card_templates,id',
+            'activation_token' => 'required|string|max:128',
             'order_id' => 'nullable|integer',
         ]);
 
@@ -116,6 +128,16 @@ class GiftCardApiController extends Controller
 
         if (! $template->is_active) {
             return response()->json(['success' => false, 'message' => 'This gift card is no longer available.'], 422);
+        }
+
+        $verified = $orderPaymentService->consumeGiftCardActivationToken(
+            (string) $request->activation_token,
+            $userId,
+            (int) $template->id
+        );
+
+        if (! $verified) {
+            return response()->json(['success' => false, 'message' => 'Invalid or expired payment verification token.'], 403);
         }
 
         $card = $this->service->issueFromTemplate($template, $userId, $request->order_id);
@@ -150,7 +172,35 @@ class GiftCardApiController extends Controller
             return response()->json(['found' => false, 'message' => 'You cannot assign a gift card to yourself.'], 422);
         }
 
-        return response()->json(['found' => true, 'user' => $user]);
+        return response()->json([
+            'found' => true,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $this->maskEmail($user->email),
+                'phone' => $this->maskPhone($user->phone),
+            ],
+        ]);
+    }
+
+    private function maskEmail(?string $email): ?string
+    {
+        if (! $email || ! str_contains($email, '@')) {
+            return null;
+        }
+        [$local, $domain] = explode('@', $email, 2);
+
+        return substr($local, 0, 1).str_repeat('*', max(2, strlen($local) - 1)).'@'.$domain;
+    }
+
+    private function maskPhone(?string $phone): ?string
+    {
+        if (! $phone) {
+            return null;
+        }
+        $len = strlen($phone);
+
+        return $len > 4 ? str_repeat('*', $len - 4).substr($phone, -4) : str_repeat('*', $len);
     }
 
     /**
@@ -195,6 +245,11 @@ class GiftCardApiController extends Controller
 
         if (! $card) {
             return response()->json(['success' => false, 'message' => 'Invalid gift card token.'], 404);
+        }
+
+        $userId = $request->user()->id;
+        if ($card->assigned_to !== $userId && $card->purchased_by !== $userId) {
+            return response()->json(['success' => false, 'message' => 'You do not own this gift card.'], 403);
         }
 
         $shareUrl = url('/gift-cards/share/' . $card->share_token);

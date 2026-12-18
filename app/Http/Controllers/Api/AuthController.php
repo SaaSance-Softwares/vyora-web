@@ -144,7 +144,7 @@ class AuthController extends Controller
         
         $cached = Cache::get($cacheKey);
 
-        if (!$cached || (string)$cached['otp'] !== (string)$request->otp) {
+        if (!$cached || !hash_equals((string)$cached['otp'], (string)$request->otp)) {
             if ($cached) {
                 $attempts = ($cached['attempts'] ?? 0) + 1;
                 if ($attempts >= 3) {
@@ -306,7 +306,7 @@ class AuthController extends Controller
             
             $cached = Cache::get($cacheKey);
 
-            if (!$cached || (string)$cached['otp'] !== (string)$request->otp) {
+            if (!$cached || !hash_equals((string)$cached['otp'], (string)$request->otp)) {
                 if ($cached) {
                     $attempts = ($cached['attempts'] ?? 0) + 1;
                     if ($attempts >= 3) {
@@ -396,6 +396,11 @@ class AuthController extends Controller
 
         if (!$record || !Hash::check($request->token, $record->token)) {
             throw ValidationException::withMessages(['email' => ['This password reset token is invalid.']]);
+        }
+
+        if ($record->created_at && \Carbon\Carbon::parse($record->created_at)->addMinutes(60)->isPast()) {
+            \Illuminate\Support\Facades\DB::table('password_reset_tokens')->where('email', $request->email)->delete();
+            throw ValidationException::withMessages(['email' => ['This password reset token has expired. Please request a new one.']]);
         }
 
         $user = User::where('email', $request->email)->first();

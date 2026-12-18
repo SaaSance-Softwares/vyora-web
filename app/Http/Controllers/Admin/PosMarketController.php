@@ -45,7 +45,7 @@ class PosMarketController extends Controller
             'receipt_footer' => 'nullable|string',
             'receipt_printer_size' => 'nullable|string|in:58mm,80mm',
             'receipt_barcode_type' => 'nullable|string|in:QR,1D,None',
-            'store_image' => 'nullable|image|max:2048',
+            'store_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048', new \App\Rules\SafeMediaFile()],
             'map_link' => 'nullable|url',
         ]);
 
@@ -138,7 +138,7 @@ class PosMarketController extends Controller
             'receipt_footer' => 'nullable|string',
             'receipt_printer_size' => 'nullable|string|in:58mm,80mm',
             'receipt_barcode_type' => 'nullable|string|in:QR,1D,None',
-            'store_image' => 'nullable|image|max:2048',
+            'store_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048', new \App\Rules\SafeMediaFile()],
             'map_link' => 'nullable|url',
         ]);
 
@@ -344,7 +344,15 @@ class PosMarketController extends Controller
             });
             
         if ($q) {
-            $query->where('name', 'like', '%' . $q . '%');
+            $query->where(function ($sub) use ($q) {
+                $sub->where('name', 'like', '%' . $q . '%')
+                    ->orWhereHas('skus', function ($skuQ) use ($q) {
+                        $skuQ->where('code', 'like', '%' . $q . '%')
+                            ->orWhere('short_code', 'like', '%' . $q . '%')
+                            ->orWhere('design_sku', 'like', '%' . $q . '%')
+                            ->orWhere('product_sku', 'like', '%' . $q . '%');
+                    });
+            });
         }
         
         // Return max 50 products at a time to prevent UI lag, while still allowing searching the whole DB
@@ -431,6 +439,113 @@ class PosMarketController extends Controller
         }
 
         return back()->with('success', count($request->variants) . ' product variants added to market.');
+    }
+
+    public function scanAdd(Request $request, $slug)
+    {
+        $location = DB::table('pos_locations')->where('slug', $slug)->first();
+        if (!$location) {
+            return response()->json(['success' => false, 'message' => 'Store location not found.'], 404);
+        }
+
+        $validated = $request->validate([
+            'barcode' => 'required|string|max:255',
+        ]);
+
+        $rawCode = trim((string) $validated['barcode']);
+        $candidates = array_values(array_unique(array_filter([
+            $rawCode,
+            str_contains($rawCode, '/') ? trim((string) basename(parse_url($rawCode, PHP_URL_PATH) ?: '')) : null,
+        ])));
+
+        $skuModel = \App\Models\Sku::with(['product.images', 'color', 'size'])
+            ->where(function ($q) use ($candidates) {
+                foreach ($candidates as $candidate) {
+                    $lower = mb_strtolower($candidate);
+                    $q->orWhereRaw('LOWER(code) = ?', [$lower])
+                        ->orWhereRaw('LOWER(short_code) = ?', [$lower])
+                        ->orWhereRaw('LOWER(design_sku) = ?', [$lower])
+                        ->orWhereRaw('LOWER(product_sku) = ?', [$lower]);
+                }
+            })
+            ->first();
+
+        if (!$skuModel || !$skuModel->product) {
+            return response()->json([
+                'success' => false,
+                'message' => "No product SKU found for barcode: {$rawCode}",
+            ], 404);
+        }
+
+        if (empty($skuModel->short_code)) {
+            do {
+                $short = 'SKU-' . mt_rand(10000000, 99999999);
+            } while (\App\Models\Sku::where('short_code', $short)->exists());
+            $skuModel->short_code = $short;
+            $skuModel->save();
+        }
+
+        $existing = DB::table('pos_market_pricing')
+            ->where('pos_location_id', $location->id)
+            ->where('sku_id', $skuModel->id)
+            ->first();
+
+        if ($existing) {
+            $newStock = ((int) $existing->stock) + 1;
+            DB::table('pos_market_pricing')
+                ->where('pos_location_id', $location->id)
+                ->where('sku_id', $skuModel->id)
+                ->update([
+                    'stock' => $newStock,
+                    'updated_at' => now(),
+                ]);
+            $overridePrice = (float) $existing->override_price;
+            $isNew = false;
+        } else {
+            $newStock = 1;
+            $overridePrice = (float) $skuModel->price;
+            DB::table('pos_market_pricing')->insert([
+                'pos_location_id' => $location->id,
+                'sku_id' => $skuModel->id,
+                'override_price' => $overridePrice,
+                'stock' => $newStock,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $isNew = true;
+        }
+
+        $product = $skuModel->product;
+        $variantImageObj = $product->images->where('color_id', $skuModel->color_id)->first();
+        $variantImageUrl = $product->image_url;
+        if ($variantImageObj && $variantImageObj->image_path) {
+            $path = $variantImageObj->image_path;
+            if (str_starts_with($path, 'http')) {
+                $variantImageUrl = $path;
+            } else {
+                $cleanPath = ltrim($path, '/');
+                $variantImageUrl = (str_starts_with($cleanPath, 'storage/') || str_starts_with($cleanPath, 'uploads/'))
+                    ? asset($cleanPath)
+                    : asset('storage/' . $cleanPath);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'is_new' => $isNew,
+            'item' => [
+                'sku_id' => $skuModel->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'color_name' => $skuModel->color->name ?? 'Default',
+                'size_name' => $skuModel->size->name ?? 'Default',
+                'barcode' => $skuModel->code,
+                'short_code' => $skuModel->short_code,
+                'override_price' => $overridePrice,
+                'stock' => $newStock,
+                'image' => $variantImageUrl,
+            ],
+        ]);
     }
 
     public function updateProduct(Request $request, $slug, $skuId)

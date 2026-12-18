@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('content')
-<div class="max-w-6xl mx-auto space-y-6">
+<div class="w-full space-y-6">
 
     {{-- Header --}}
     <div class="flex items-center gap-4">
@@ -28,7 +28,7 @@
             <div class="lg:col-span-2 space-y-6">
                 
                 {{-- Status --}}
-                <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-6 shadow-sm">
                     <div class="flex items-center justify-between">
                         <div>
                             <h2 class="text-base font-bold text-gray-900 mb-1">Enable Integration</h2>
@@ -42,7 +42,7 @@
                 </div>
 
                 {{-- API Credentials --}}
-                <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden shadow-sm">
                     <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
                         <h2 class="text-base font-bold text-gray-900">Meta App Credentials</h2>
                         <span class="text-xs font-semibold text-gray-400">developers.facebook.com</span>
@@ -76,16 +76,23 @@
                                 placeholder="Your custom secret token">
                             <p class="mt-2 text-xs text-gray-500">The secret string you define in Meta Developer console to verify webhook delivery.</p>
                         </div>
+                        <div>
+                            <label class="block text-xs font-black uppercase tracking-widest text-gray-500 mb-2">Meta App Secret (Webhook Signature Verification)</label>
+                            <input type="password" name="whatsapp_app_secret" value="{{ old('whatsapp_app_secret', $saved['whatsapp_app_secret'] ?? '') }}" 
+                                class="w-full bg-gray-50 border-0 ring-1 ring-inset ring-gray-200 focus:ring-2 focus:ring-inset focus:ring-[#25D366] rounded-xl px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400"
+                                placeholder="Meta App Secret from App Settings → Basic">
+                            <p class="mt-2 text-xs text-gray-500">When configured, incoming webhook payloads are verified using <code class="bg-gray-100 px-1 py-0.5 rounded">X-Hub-Signature-256</code> to block forged messages and opt-out spoofing.</p>
+                        </div>
                     </div>
                 </div>
 
 
                 {{-- Action Buttons --}}
                 <div class="flex items-center gap-3 pt-2">
-                    <button type="submit" class="px-8 py-3 bg-[#25D366] hover:bg-[#1DA851] text-white text-sm font-bold rounded-xl transition-all shadow-sm shadow-[#25D366]/30">
+                    <button type="submit" class="px-5 py-2.5 bg-gray-900 hover:bg-black text-white text-xs font-bold rounded-xl transition-colors shadow-sm">
                         Save Configuration
                     </button>
-                    <a href="{{ route('admin.online-store.integrations.index') }}" class="px-5 py-3 border border-gray-200 text-sm font-bold rounded-xl text-gray-600 hover:bg-gray-50 transition-all">
+                    <a href="{{ route('admin.online-store.integrations.index') }}" class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 hover:border-gray-300 transition-colors shadow-sm">
                         Cancel
                     </a>
                 </div>
@@ -94,7 +101,7 @@
             {{-- Sidebar --}}
             <div class="space-y-5">
                 {{-- Webhook URL --}}
-                <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden shadow-sm">
                     <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
                         <h2 class="text-base font-bold text-gray-900">Webhook Configuration</h2>
                         <span class="text-xs font-semibold text-gray-400">Incoming Messages</span>
@@ -129,7 +136,7 @@
                 </div>
                 
                 {{-- 2-Step Verification PIN Setup --}}
-                <div class="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+                <div class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden shadow-sm">
                     <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
                         <h2 class="text-base font-bold text-gray-900">2-Step API PIN</h2>
                         <span class="text-xs font-semibold text-gray-400">Recovery</span>
@@ -172,7 +179,7 @@
                         }">
                             <div class="flex gap-2">
                                 <input type="text" x-model="pin" maxlength="6" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm text-center font-bold tracking-widest focus:ring-[#25D366]" placeholder="123456">
-                                <button type="button" @click="submitPin()" :disabled="loading" class="px-4 py-2 bg-black text-white rounded-lg text-sm font-bold hover:bg-gray-800 flex-shrink-0 disabled:opacity-50">
+                                <button type="button" @click="submitPin()" :disabled="loading" class="px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-bold hover:bg-black flex-shrink-0 disabled:opacity-50">
                                     <span x-show="!loading">Set PIN</span>
                                     <span x-show="loading">...</span>
                                 </button>

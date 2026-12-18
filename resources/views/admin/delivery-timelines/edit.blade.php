@@ -52,7 +52,7 @@
                 <a href="{{ route('admin.online-store.delivery-timelines.index') }}" class="px-4 py-2.5 text-sm font-bold text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg uppercase tracking-wider transition-colors">
                     Cancel
                 </a>
-                <button type="submit" class="bg-black text-white rounded-lg px-6 py-2.5 text-sm font-bold uppercase tracking-wider hover:bg-gray-800 transition-colors">
+                <button type="submit" class="bg-gray-900 text-white rounded-lg px-6 py-2.5 text-sm font-bold uppercase tracking-wider hover:bg-black transition-colors">
                     Save Changes
                 </button>
             </div>
